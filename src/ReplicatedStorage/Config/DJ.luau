@@ -13,6 +13,10 @@ return {
 		HotkeyLoopBeats = 4,
 		MaxCrossfadeBeats = 64,
 	},
+	Window = {
+		MaxWidth = 1400,
+		MaxHeight = 900,
+	},
 	Crates = {
 		MaxCratesPerPlayer = 20,
 		MaxTracksPerCrate = 200,

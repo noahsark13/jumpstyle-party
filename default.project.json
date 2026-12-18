@@ -30,7 +30,9 @@
         "$className": "ScreenGui",
         "DJHotkeys": { "$path": "src/StarterGui/DJGui/DJHotkeys.client.luau" },
         "GuiController": { "$path": "src/StarterGui/DJGui/GuiController.client.luau" },
-        "LightingController": { "$path": "src/StarterGui/DJGui/LightingController.client.luau" }
+        "LightingController": { "$path": "src/StarterGui/DJGui/LightingController.client.luau" },
+        "DJWindow": { "$path": "src/StarterGui/DJGui/DJWindow.client.luau" },
+        "Waveforms": { "$path": "src/StarterGui/DJGui/Waveforms.luau" }
       },
       "DJBanner": {
         "$className": "ScreenGui",

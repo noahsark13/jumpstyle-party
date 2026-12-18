@@ -1,6 +1,4 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -45,22 +43,6 @@ local COLOR = {
 	strobeOnBg = Color3.fromRGB(120, 120, 130),
 }
 
-local ROOT_HEIGHT = 440
-
-local hidden = false
-
-local function shownPosition()
-	return UDim2.new(0.5, -370, 1, -(ROOT_HEIGHT + 20))
-end
-
-local function applyRootSize()
-	root.Size = UDim2.new(root.Size.X.Scale, root.Size.X.Offset, 0, ROOT_HEIGHT)
-	if not hidden then
-		root.Position = shownPosition()
-	end
-end
-applyRootSize()
-
 local function setTab(which)
 	local lightsActive = (which == "lights")
 
@@ -80,67 +62,6 @@ tabAudio.MouseButton1Click:Connect(function()
 end)
 tabLights.MouseButton1Click:Connect(function()
 	setTab("lights")
-end)
-
-local hideButton = titleBar:WaitForChild("HideBtn")
-local peekTab = script.Parent:WaitForChild("PeekTab")
-
-local SLIDE_TIME = 0.28
-local SLIDE_TWEEN = TweenInfo.new(SLIDE_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local PEEK_HIDDEN_POS = UDim2.new(0.5, 0, 1, 28)
-local PEEK_SHOWN_POS = UDim2.fromScale(0.5, 1)
-local BOTTOM_REVEAL_PX = 60
-
-local function hiddenRootPosition()
-	return UDim2.new(0.5, -370, 1, 40)
-end
-
-local function tweenTo(object, position)
-	TweenService:Create(object, SLIDE_TWEEN, { Position = position }):Play()
-end
-
-local function hidePanel()
-	if hidden then
-		return
-	end
-	hidden = true
-	tweenTo(root, hiddenRootPosition())
-end
-
-local function showPanel()
-	if not hidden then
-		return
-	end
-	hidden = false
-	tweenTo(root, shownPosition())
-	tweenTo(peekTab, PEEK_HIDDEN_POS)
-end
-
-hideButton.MouseButton1Click:Connect(hidePanel)
-peekTab.MouseButton1Click:Connect(showPanel)
-
-local peekShown = false
-RunService.RenderStepped:Connect(function()
-	if not hidden then
-		if peekShown then
-			peekShown = false
-			tweenTo(peekTab, PEEK_HIDDEN_POS)
-		end
-		return
-	end
-
-	local camera = Workspace.CurrentCamera
-	local viewportHeight = camera and camera.ViewportSize.Y or 0
-	local mouseY = UserInputService:GetMouseLocation().Y
-	local nearBottom = (viewportHeight - mouseY) <= BOTTOM_REVEAL_PX
-
-	if nearBottom and not peekShown then
-		peekShown = true
-		tweenTo(peekTab, PEEK_SHOWN_POS)
-	elseif not nearBottom and peekShown then
-		peekShown = false
-		tweenTo(peekTab, PEEK_HIDDEN_POS)
-	end
 end)
 
 local paletteRow = panel:WaitForChild("PaletteRow")

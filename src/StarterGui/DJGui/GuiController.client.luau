@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 
 local DeckConfig = require(RS:WaitForChild("Config"):WaitForChild("DJ")).Deck
+local Waveforms = require(script.Parent:WaitForChild("Waveforms"))
 local remotes = RS:WaitForChild("Remotes")
 local DJ_Action = remotes:WaitForChild("DJ_Action")
 local DJ_StateSync = remotes:WaitForChild("DJ_StateSync")
@@ -698,17 +699,21 @@ local function probeWaveformAPI()
 	return waveformAvailable
 end
 
-local WAVE_W = 244
-local WAVE_H = 44
+local waveFrameSize = root:WaitForChild("Deck1"):WaitForChild("TrackInfo"):WaitForChild("Waveform").Size
+local WAVE_W = waveFrameSize.X.Offset
+local WAVE_H = waveFrameSize.Y.Offset
 local WINDOW_SECONDS = 24
 
 local waveData = {}
 
-local waveformCache = {}
-
 local COL_BG = Color3.fromRGB(14, 14, 18)
 local COL_WAVE = Color3.fromRGB(70, 140, 255)
 local COL_PLAYED = Color3.fromRGB(90, 90, 110)
+
+local waveformPlayers = Instance.new("Folder")
+waveformPlayers.Name = "WaveformPlayers"
+waveformPlayers.Parent = script
+Waveforms.setContainer(waveformPlayers)
 
 local function ensureWaveImage(deckIdx, panel)
 	local wd = waveData[deckIdx]
@@ -726,9 +731,7 @@ local function ensureWaveImage(deckIdx, panel)
 	wd.imageLabel = label
 	wd.waveFrame = wave
 	wd.loadingLabel = wave:FindFirstChild("Loading")
-	wd.samples = nil
 	wd.assetId = nil
-	wd.genToken = 0
 	wd.scrubRel = nil
 
 	if probeWaveformAPI() then
@@ -771,228 +774,85 @@ local function clearImage()
 	return buf
 end
 
-local function generateWaveform(deckIdx, audioPlayer)
-	local wd = waveData[deckIdx]
-	if not wd then
-		return
+local function setLoadingText(wd, text)
+	if wd.loadingLabel and wd.loadingLabel.Text ~= text then
+		wd.loadingLabel.Text = text
 	end
-	wd.genToken += 1
-	local token = wd.genToken
-	wd.samples = nil
-	wd.lastRenderRel = nil
-
-	local assetId = audioPlayer.AssetId
-
-	local cached = waveformCache[assetId]
-	if cached then
-		wd.samples = cached.samples
-		wd.duration = cached.duration
-		wd.lastRenderRel = nil
-		if wd.loadingLabel then
-			wd.loadingLabel.Text = ""
-		end
-		return
-	end
-
-	if wd.loadingLabel then
-		wd.loadingLabel.Text = "loading waveform…"
-	end
-	task.spawn(function()
-		local t0 = os.clock()
-		while (not audioPlayer.IsReady or audioPlayer.TimeLength <= 0) and os.clock() - t0 < 10 do
-			task.wait(0.15)
-			if wd.genToken ~= token then
-				return
-			end
-		end
-		if wd.genToken ~= token then
-			return
-		end
-		if not audioPlayer.IsReady or audioPlayer.TimeLength <= 0 then
-			if wd.loadingLabel then
-				wd.loadingLabel.Text = "no waveform"
-			end
-			return
-		end
-		local dur = audioPlayer.TimeLength
-		wd.duration = dur
-		if wd.fallback then
-			if wd.loadingLabel then
-				wd.loadingLabel.Text = ""
-			end
-			return
-		end
-		local sampleCount = math.clamp(math.floor(dur / 0.03), 200, 4000)
-		local ok, result = pcall(function()
-			return audioPlayer:GetWaveformAsync(NumberRange.new(0, dur), sampleCount)
-		end)
-		if wd.genToken ~= token then
-			return
-		end
-		if ok and result and #result > 0 then
-			wd.samples = result
-			wd.lastRenderRel = nil
-			waveformCache[assetId] = { samples = result, duration = dur }
-			if wd.loadingLabel then
-				wd.loadingLabel.Text = ""
-			end
-		else
-			if wd.loadingLabel then
-				wd.loadingLabel.Text = "no waveform"
-			end
-		end
-	end)
 end
 
-local function renderWaveform(deckIdx, playRel)
+local function requestDeckWaveform(deckIdx, focusTime)
 	local wd = waveData[deckIdx]
-	if not wd then
+	if not wd or wd.fallback or not wd.assetId or not script.Parent.Enabled then
 		return
 	end
-	if wd.fallback then
-		if wd.fallbackFill then
-			wd.fallbackFill.Size = UDim2.fromScale(math.clamp(playRel, 0, 1), 1)
+	Waveforms.request(wd.assetId, Waveforms.DeckPriority, focusTime)
+end
+
+local function preloadLibrary()
+	if not probeWaveformAPI() then
+		return
+	end
+	for _, track in trackLibrary do
+		if track.id then
+			Waveforms.request(track.id, Waveforms.LibraryPriority, 0)
 		end
+	end
+end
+
+local function renderWaveform(deckIdx, playRel, entry)
+	local wd = waveData[deckIdx]
+	if wd.fallback then
+		wd.fallbackFill.Size = UDim2.fromScale(math.clamp(playRel, 0, 1), 1)
 		return
 	end
-	if not wd.img or not wd.samples then
+	if not wd.img or not entry then
 		return
 	end
-	local samples = wd.samples
-	local nSamples = #samples
-	local dur = wd.duration or 1
+	local samples = entry.samples
+	local rate = Waveforms.SamplesPerSecond
+	local dur = wd.duration
+	local lastSample = math.max(1, math.ceil(dur * rate))
 
 	local buf = clearImage()
 	local centerTime = playRel * dur
 	local midX = WAVE_W / 2
-	local samplesPerSec = nSamples / dur
 
 	for x = 0, WAVE_W - 1 do
 		local tLeft = centerTime + (x / WAVE_W - 0.5) * WINDOW_SECONDS
 		local tRight = centerTime + ((x + 1) / WAVE_W - 0.5) * WINDOW_SECONDS
 		if tRight >= 0 and tLeft <= dur then
-			local s0 = math.clamp(math.floor(tLeft * samplesPerSec) + 1, 1, nSamples)
-			local s1 = math.clamp(math.floor(tRight * samplesPerSec) + 1, 1, nSamples)
-			if s1 < s0 then
-				s0, s1 = s1, s0
-			end
+			local s0 = math.clamp(math.floor(tLeft * rate) + 1, 1, lastSample)
+			local s1 = math.clamp(math.floor(tRight * rate) + 1, 1, lastSample)
 			local peak = 0
+			local hasData = false
 			for si = s0, s1 do
 				local a = samples[si]
-				if a < 0 then
-					a = -a
-				end
-				if a > peak then
-					peak = a
+				if a then
+					hasData = true
+					a = math.abs(a)
+					if a > peak then
+						peak = a
+					end
 				end
 			end
-			local barH = math.clamp(math.floor(peak * WAVE_H + 0.5), 1, WAVE_H)
-			local yTop = math.floor((WAVE_H - barH) / 2)
-			local col = (x <= midX) and COL_PLAYED or COL_WAVE
-			local cr = math.floor(col.R * 255)
-			local cg = math.floor(col.G * 255)
-			local cb = math.floor(col.B * 255)
-			for y = yTop, yTop + barH - 1 do
-				local o = (y * WAVE_W + x) * 4
-				buffer.writeu8(buf, o, cr)
-				buffer.writeu8(buf, o + 1, cg)
-				buffer.writeu8(buf, o + 2, cb)
-				buffer.writeu8(buf, o + 3, 255)
+			if hasData then
+				local barH = math.clamp(math.floor(peak * WAVE_H + 0.5), 1, WAVE_H)
+				local yTop = math.floor((WAVE_H - barH) / 2)
+				local col = (x <= midX) and COL_PLAYED or COL_WAVE
+				local cr = math.floor(col.R * 255)
+				local cg = math.floor(col.G * 255)
+				local cb = math.floor(col.B * 255)
+				for y = yTop, yTop + barH - 1 do
+					local o = (y * WAVE_W + x) * 4
+					buffer.writeu8(buf, o, cr)
+					buffer.writeu8(buf, o + 1, cg)
+					buffer.writeu8(buf, o + 2, cb)
+					buffer.writeu8(buf, o + 3, 255)
+				end
 			end
 		end
 	end
 	wd.img:WritePixelsBuffer(Vector2.zero, Vector2.new(WAVE_W, WAVE_H), buf)
-end
-
-local overlay = root:WaitForChild("LoadingOverlay")
-local overlayBar = overlay:WaitForChild("BarBg"):WaitForChild("BarFill")
-local overlayStat = overlay:WaitForChild("Status")
-
-local PRELOAD_BATCH = 6
-
-local function preloadOne(assetId, parentFolder)
-	if waveformCache[assetId] then
-		return
-	end
-	local tp = Instance.new("AudioPlayer")
-	tp.Parent = parentFolder
-	tp.AssetId = assetId
-	local t0 = os.clock()
-	while (not tp.IsReady or tp.TimeLength <= 0) and os.clock() - t0 < 12 do
-		task.wait(0.1)
-	end
-	if tp.IsReady and tp.TimeLength > 0 then
-		local dur = tp.TimeLength
-		local sampleCount = math.clamp(math.floor(dur / 0.03), 200, 4000)
-		local ok, res = pcall(function()
-			return tp:GetWaveformAsync(NumberRange.new(0, dur), sampleCount)
-		end)
-		if ok and res and #res > 0 then
-			waveformCache[assetId] = { samples = res, duration = dur }
-		end
-	end
-	tp:Destroy()
-end
-
-local preloadStarted = false
-local function preloadAllWaveforms()
-	if preloadStarted then
-		return
-	end
-	preloadStarted = true
-
-	local assets = {}
-	local seen = {}
-	for _, t in ipairs(trackLibrary) do
-		if t.id and not seen[t.id] then
-			seen[t.id] = true
-			table.insert(assets, t.id)
-		end
-	end
-
-	local total = #assets
-	if total == 0 then
-		overlay.Visible = false
-		return
-	end
-
-	overlay.Visible = true
-	overlayBar.Size = UDim2.fromScale(0, 1)
-	overlayStat.Text = "Loading waveforms… 0/" .. total
-
-	task.spawn(function()
-		local folder = Instance.new("Folder")
-		folder.Name = "WaveformPreload"
-		folder.Parent = workspace
-
-		local completed = 0
-		local idx = 1
-		while idx <= total do
-			local batchEnd = math.min(idx + PRELOAD_BATCH - 1, total)
-			local batchDone = 0
-			local batchSize = batchEnd - idx + 1
-			for b = idx, batchEnd do
-				local assetId = assets[b]
-				task.spawn(function()
-					preloadOne(assetId, folder)
-					completed += 1
-					batchDone += 1
-					overlayBar.Size = UDim2.fromScale(completed / total, 1)
-					overlayStat.Text = "Loading waveforms… " .. completed .. "/" .. total
-				end)
-			end
-			local bt0 = os.clock()
-			while batchDone < batchSize and os.clock() - bt0 < 20 do
-				task.wait(0.1)
-			end
-			idx = batchEnd + 1
-		end
-
-		folder:Destroy()
-		overlayStat.Text = "Ready"
-		task.wait(0.25)
-		overlay.Visible = false
-	end)
 end
 
 local function bindSeekBar(panel, deckIdx)
@@ -1059,6 +919,7 @@ local function bindSeekBar(panel, deckIdx)
 			if wd and wd.scrubRel and dur > 0 then
 				local target = wd.scrubRel
 				fire({ action = "SeekTo", deck = deckIdx, time = target * dur })
+				requestDeckWaveform(deckIdx, target * dur)
 				wd.pendingSeek = target
 				wd.pendingSince = os.clock()
 				wd.scrubRel = nil
@@ -1121,12 +982,15 @@ local function updateDeckDisplay(panel, deckIdx, s)
 		info.TrackMeta.Text = #metaParts > 0 and table.concat(metaParts, "  ·  ") or "---"
 		local wd = waveData[deckIdx]
 		if wd then
+			wd.duration = s.duration
 			local audioPlayer = djAudioFolder and djAudioFolder:FindFirstChild("Deck" .. deckIdx .. "_Player")
 			if audioPlayer then
 				local curAsset = audioPlayer.AssetId
 				if curAsset ~= "" and curAsset ~= wd.assetId then
 					wd.assetId = curAsset
-					generateWaveform(deckIdx, audioPlayer)
+					wd.renderedVersion = nil
+					wd.lastRenderRel = nil
+					requestDeckWaveform(deckIdx, s.timePosition or 0)
 				end
 			end
 		end
@@ -1223,13 +1087,11 @@ DJ_Action.OnClientEvent:Connect(function(args)
 	end
 	if args.action == "TakeoverGranted" then
 		script.Parent.Enabled = true
-		task.spawn(function()
-			local t0 = os.clock()
-			while #trackLibrary == 0 and os.clock() - t0 < 5 do
-				task.wait(0.1)
-			end
-			preloadAllWaveforms()
-		end)
+		for deckIdx = 1, 2 do
+			local s = deckState[deckIdx]
+			requestDeckWaveform(deckIdx, s.timePosition or 0)
+		end
+		preloadLibrary()
 	elseif args.action == "BoothReleased" then
 		script.Parent.Enabled = false
 	end
@@ -1248,35 +1110,57 @@ bindSeekBar(d2Panel, 2)
 bindVolumeSlider(d1Panel, 1)
 bindVolumeSlider(d2Panel, 2)
 
+local function livePlayRel(deckIdx, duration)
+	local ap = djAudioFolder and djAudioFolder:FindFirstChild("Deck" .. deckIdx .. "_Player")
+	local pos = ap and ap.TimePosition or 0
+	return math.clamp(pos / duration, 0, 1)
+end
+
 local renderToggle = 1
 RunService.RenderStepped:Connect(function()
+	if not script.Parent.Enabled then
+		return
+	end
 	renderToggle = (renderToggle == 1) and 2 or 1
 	local deckIdx = renderToggle
 	local wd = waveData[deckIdx]
-	if wd and wd.duration and wd.duration > 0 and (wd.samples or wd.fallback) then
-		local playRel
-		if wd.scrubRel ~= nil then
-			playRel = wd.scrubRel
-		elseif wd.pendingSeek ~= nil then
-			local ap = djAudioFolder and djAudioFolder:FindFirstChild("Deck" .. deckIdx .. "_Player")
-			local pos = ap and ap.TimePosition or 0
-			local liveRel = math.clamp(pos / wd.duration, 0, 1)
-			if math.abs(liveRel - wd.pendingSeek) < 0.01 or (os.clock() - wd.pendingSince) > 0.6 then
-				wd.pendingSeek = nil
-				playRel = liveRel
-			else
-				playRel = wd.pendingSeek
-			end
+	if not wd or not wd.assetId then
+		return
+	end
+	local entry = if wd.fallback then nil else Waveforms.get(wd.assetId)
+	if not wd.fallback then
+		if entry == nil or entry.loadedCount == 0 then
+			setLoadingText(wd, if entry and entry.failed then "no waveform" else "loading waveform…")
 		else
-			local ap = djAudioFolder and djAudioFolder:FindFirstChild("Deck" .. deckIdx .. "_Player")
-			local pos = ap and ap.TimePosition or 0
-			playRel = math.clamp(pos / wd.duration, 0, 1)
+			setLoadingText(wd, "")
 		end
-		local lastRel = wd.lastRenderRel
-		local pixelStep = (WINDOW_SECONDS / wd.duration) / WAVE_W
-		if lastRel == nil or math.abs(playRel - lastRel) >= pixelStep * 0.5 then
-			wd.lastRenderRel = playRel
-			renderWaveform(deckIdx, playRel)
+	end
+	if not wd.duration and entry and entry.duration > 0 then
+		wd.duration = entry.duration
+	end
+	if not wd.duration or wd.duration <= 0 or not (entry or wd.fallback) then
+		return
+	end
+	local playRel
+	if wd.scrubRel ~= nil then
+		playRel = wd.scrubRel
+	elseif wd.pendingSeek ~= nil then
+		local liveRel = livePlayRel(deckIdx, wd.duration)
+		if math.abs(liveRel - wd.pendingSeek) < 0.01 or (os.clock() - wd.pendingSince) > 0.6 then
+			wd.pendingSeek = nil
+			playRel = liveRel
+		else
+			playRel = wd.pendingSeek
 		end
+	else
+		playRel = livePlayRel(deckIdx, wd.duration)
+	end
+	local version = entry and entry.version
+	local lastRel = wd.lastRenderRel
+	local pixelStep = (WINDOW_SECONDS / wd.duration) / WAVE_W
+	if lastRel == nil or version ~= wd.renderedVersion or math.abs(playRel - lastRel) >= pixelStep * 0.5 then
+		wd.lastRenderRel = playRel
+		wd.renderedVersion = version
+		renderWaveform(deckIdx, playRel, entry)
 	end
 end)
