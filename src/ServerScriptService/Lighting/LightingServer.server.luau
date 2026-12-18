@@ -4,7 +4,9 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local DJSystem = require(ServerScriptService.DJ.DJSystem)
+local LightingConfig = require(ReplicatedStorage.Config.Lighting)
 local LightingTypes = require(ReplicatedStorage.Lighting.LightingTypes)
+local BuildConfig = LightingConfig.Build
 
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
@@ -43,24 +45,61 @@ local function setBPM(newBPM)
 	currentBPM = newBPM
 end
 
-local function activeBPM()
+local BEAT_ANCHOR_TOLERANCE = 0.012
+
+local function activeDeck(): (number?, number?)
 	local deck1 = DJSystem.GetState(1)
 	local deck2 = DJSystem.GetState(2)
 	local crossfader = DJSystem.GetCrossfaderPos()
 
 	local pick
 	if deck1.isPlaying and deck2.isPlaying then
-		pick = (crossfader < 0.5) and deck1 or deck2
+		pick = if crossfader < 0.5 then 1 else 2
 	elseif deck1.isPlaying then
-		pick = deck1
+		pick = 1
 	elseif deck2.isPlaying then
-		pick = deck2
+		pick = 2
 	end
 
-	if pick and pick.bpm and pick.bpm > 0 then
-		return pick.bpm
+	local state = if pick == 1 then deck1 elseif pick == 2 then deck2 else nil
+	if state and state.bpm and state.bpm > 0 then
+		return pick, state.bpm
 	end
-	return nil
+	return nil, nil
+end
+
+local function lockToDeckGrid(index: number): boolean
+	local anchor = DJSystem.GetBeatAnchor(index)
+	if not anchor then
+		return false
+	end
+	local beatLength = 60 / currentBPM
+	local drift = ((anchor - beatAnchor + beatLength / 2) % beatLength) - beatLength / 2
+	if math.abs(drift) <= BEAT_ANCHOR_TOLERANCE then
+		return false
+	end
+	beatAnchor += drift
+	return true
+end
+
+local function nextBeatAfter(time: number): number
+	local beatLength = 60 / currentBPM
+	return beatAnchor + math.ceil((time - beatAnchor) / beatLength) * beatLength
+end
+
+local function applyBuild(value: any): boolean
+	if type(value) ~= "boolean" or value == controls.build then
+		return false
+	end
+	local now = workspace:GetServerTimeNow()
+	controls.build = value
+	if value then
+		controls.buildStart = now
+		controls.dropAt = 0
+	else
+		controls.dropAt = nextBeatAfter(now + BuildConfig.DropLeadBeats * 60 / currentBPM)
+	end
+	return true
 end
 
 local function buildStatePacket()
@@ -125,6 +164,9 @@ local Validators = {
 
 	energy = numberInRange(0, 1),
 	speed = numberInRange(0, 3),
+	beamSpread = numberInRange(0, LightingConfig.Beam.MaxSpread),
+	haze = numberInRange(0, LightingConfig.Haze.Max),
+	flash = boolean,
 
 	panMin = numberInRange(-1, 1),
 	panMax = numberInRange(-1, 1),
@@ -221,7 +263,9 @@ local function applyRange(prefix, value)
 end
 
 local function applyControl(key, value)
-	if key == "group" then
+	if key == "build" then
+		return applyBuild(value)
+	elseif key == "group" then
 		return applyGroup(value)
 	elseif key == "laser" then
 		return applyLaser(value)
@@ -238,7 +282,7 @@ local function pendingSlot(key: any, value: any): string?
 		return if type(value) == "table" and type(value.name) == "string"
 			then "group:" .. string.sub(value.name, 1, MAX_GROUP_NAME_LENGTH)
 			else nil
-	elseif key == "laser" or key == "panRange" or key == "tiltRange" or Validators[key] then
+	elseif key == "laser" or key == "panRange" or key == "tiltRange" or key == "build" or Validators[key] then
 		return key
 	end
 	return nil
@@ -318,9 +362,26 @@ local sinceKeepalive = 0
 
 RunService.Heartbeat:Connect(function(dt)
 	local changed = false
-	local bpm = activeBPM()
+	local deckIndex, bpm = activeDeck()
 	if bpm and math.abs(bpm - currentBPM) > 0.01 then
 		setBPM(bpm)
+		changed = true
+	end
+	if deckIndex and lockToDeckGrid(deckIndex) then
+		changed = true
+	end
+
+	if controls.build then
+		local held = workspace:GetServerTimeNow() - controls.buildStart
+		if DJSystem.GetBoothHolder() == nil or held > BuildConfig.MaxHoldBeats * 60 / currentBPM then
+			controls.build = false
+			controls.dropAt = 0
+			changed = true
+		end
+	end
+
+	if controls.flash and DJSystem.GetBoothHolder() == nil then
+		controls.flash = false
 		changed = true
 	end
 

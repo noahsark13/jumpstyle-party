@@ -9,6 +9,9 @@ LightingTypes.FixtureType = {
 	Smoke = "Smoke",
 	Bubbles = "Bubbles",
 	Confetti = "Confetti",
+	Floor = "Floor",
+	Screen = "Screen",
+	Flash = "Flash",
 }
 
 LightingTypes.Moving = {
@@ -19,6 +22,9 @@ LightingTypes.Moving = {
 	Strobe = false,
 	Smoke = false,
 	Bubbles = false,
+	Floor = false,
+	Screen = false,
+	Flash = false,
 }
 
 local function rgb(r, g, b)
@@ -45,6 +51,42 @@ LightingTypes.Palettes = {
 	{
 		name = "Mono White",
 		colors = { rgb(255, 255, 255), rgb(220, 230, 255) },
+	},
+	{
+		name = "Red Alert",
+		colors = { rgb(255, 0, 30), rgb(255, 255, 255), rgb(190, 0, 10) },
+	},
+	{
+		name = "Acid",
+		colors = { rgb(170, 255, 0), rgb(255, 240, 0), rgb(0, 255, 140) },
+	},
+	{
+		name = "UV",
+		colors = { rgb(110, 0, 255), rgb(200, 0, 255), rgb(40, 0, 200), rgb(255, 0, 200) },
+	},
+	{
+		name = "Ice",
+		colors = { rgb(255, 255, 255), rgb(150, 220, 255), rgb(0, 190, 255), rgb(170, 170, 255) },
+	},
+	{
+		name = "Miami",
+		colors = { rgb(255, 40, 170), rgb(0, 230, 255), rgb(255, 150, 40), rgb(150, 60, 255) },
+	},
+	{
+		name = "Gold",
+		colors = { rgb(255, 200, 60), rgb(255, 130, 20), rgb(255, 240, 200), rgb(255, 90, 0) },
+	},
+	{
+		name = "Rainbow",
+		colors = {
+			rgb(255, 0, 0),
+			rgb(255, 140, 0),
+			rgb(255, 240, 0),
+			rgb(0, 255, 60),
+			rgb(0, 200, 255),
+			rgb(60, 0, 255),
+			rgb(255, 0, 200),
+		},
 	},
 }
 
@@ -79,6 +121,10 @@ function LightingTypes.defaultControls()
 		bpmSync = true,
 		unison = false,
 
+		beamSpread = 1,
+		haze = 1.5,
+		flash = false,
+
 		panMin = -0.7,
 		panMax = 0.7,
 		tiltMin = -0.5,
@@ -92,6 +138,10 @@ function LightingTypes.defaultControls()
 		bubbles = false,
 
 		groups = {},
+
+		build = false,
+		buildStart = 0,
+		dropAt = 0,
 
 		laser = LightingTypes.defaultLaser(),
 	}

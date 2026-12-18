@@ -4,6 +4,7 @@ return {
 		FadeLeadBeats = 16,
 		RecentTrackBlockCount = 6,
 		FallbackBpm = 128,
+		TempoReturnBeats = 32,
 	},
 	Deck = {
 		DefaultVolume = 0.8,
@@ -12,6 +13,8 @@ return {
 		LoopBeatOptions = { 0.5, 1, 2, 4, 8, 16 },
 		HotkeyLoopBeats = 4,
 		MaxCrossfadeBeats = 64,
+		TempoRange = 0.2,
+		NudgeAmount = 0.08,
 	},
 	Window = {
 		MaxWidth = 1400,

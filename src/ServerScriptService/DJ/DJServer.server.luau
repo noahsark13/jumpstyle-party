@@ -118,6 +118,10 @@ local function releaseBooth(player: Player)
 	end
 	DJSystem.FlatEQ(1)
 	DJSystem.FlatEQ(2)
+	DJSystem.SetFilter(1, 0)
+	DJSystem.SetFilter(2, 0)
+	DJSystem.Nudge(1, 0)
+	DJSystem.Nudge(2, 0)
 	DJSystem.CancelCrossfade()
 	log(player.Name .. " released the booth; resuming AutoDJ.")
 	AutoDJ.Resume(DJSystem)
@@ -190,6 +194,24 @@ local deckActions = {
 	SetDeckVolume = function(deck, args)
 		if isFiniteNumber(args.volume) then
 			DJSystem.SetDeckVolume(deck, args.volume)
+		end
+	end,
+	SetTempo = function(deck, args)
+		if isFiniteNumber(args.tempo) then
+			DJSystem.SetTempo(deck, args.tempo)
+		end
+	end,
+	ToggleSync = function(deck)
+		DJSystem.ToggleSync(deck)
+	end,
+	Nudge = function(deck, args)
+		if isFiniteNumber(args.direction) then
+			DJSystem.Nudge(deck, args.direction)
+		end
+	end,
+	SetFilter = function(deck, args)
+		if isFiniteNumber(args.value) then
+			DJSystem.SetFilter(deck, args.value)
 		end
 	end,
 }

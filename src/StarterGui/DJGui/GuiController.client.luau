@@ -80,7 +80,22 @@ local COL = {
 	textLoop = Color3.fromRGB(100, 255, 140),
 }
 
-local function bindSlider(track, minVal, maxVal, onChange)
+local RESET_DIM = Color3.fromRGB(95, 95, 112)
+local RESET_MOVED = Color3.fromRGB(255, 190, 70)
+local RESET_TOLERANCE = 0.01
+
+local function tintReset(button: ImageButton?, value: number, neutral: number, range: number)
+	if button then
+		button.ImageColor3 = if math.abs(value - neutral) > range * RESET_TOLERANCE then RESET_MOVED else RESET_DIM
+	end
+end
+
+local function formatBpm(bpm: number): string
+	local rounded = math.floor(bpm * 10 + 0.5) / 10
+	return (if rounded % 1 == 0 then tostring(rounded) else string.format("%.1f", rounded)) .. " BPM"
+end
+
+local function bindSlider(track, minVal, maxVal, onChange, neutral: number, resetButton: ImageButton?)
 	local fill = track:WaitForChild("Fill")
 	local handle = track:WaitForChild("Handle")
 	local dragging = false
@@ -91,6 +106,14 @@ local function bindSlider(track, minVal, maxVal, onChange)
 		t = math.clamp(t, 0, 1)
 		fill.Size = UDim2.fromScale(t, 1)
 		handle.Position = UDim2.new(t, -halfHandle, 0.5, -handle.AbsoluteSize.Y / 2)
+		tintReset(resetButton, val, neutral, maxVal - minVal)
+	end
+
+	if resetButton then
+		resetButton.MouseButton1Click:Connect(function()
+			setVisual(neutral)
+			onChange(neutral)
+		end)
 	end
 
 	handle.MouseButton1Down:Connect(function()
@@ -123,6 +146,15 @@ local eqLocal = {
 	[2] = { hi = 0, mid = 0, lo = 0 },
 }
 
+local EQ_SNAP_DB = 0.5
+
+local function formatDb(db: number): string
+	if math.abs(db) < 0.05 then
+		return "0"
+	end
+	return string.format("%+.1f", db)
+end
+
 local function sendEQ(deckIdx)
 	local e = eqLocal[deckIdx]
 	fire({ action = "SetEQ", deck = deckIdx, low = e.lo, mid = e.mid, high = e.hi })
@@ -131,19 +163,34 @@ end
 local function bindEQSliders(panel, deckIdx)
 	sliderSetters[deckIdx] = {}
 	local bands = {
-		{ name = "EQHi_Track", key = "hi" },
-		{ name = "EQMid_Track", key = "mid" },
-		{ name = "EQLo_Track", key = "lo" },
+		{ row = "EQHi", key = "hi" },
+		{ row = "EQMid", key = "mid" },
+		{ row = "EQLo", key = "lo" },
 	}
 	for _, b in ipairs(bands) do
-		local track = panel:WaitForChild(b.name)
 		local key = b.key
-		local setV = bindSlider(track, -DeckConfig.EqRangeDb, DeckConfig.EqRangeDb, function(val)
-			eqLocal[deckIdx][key] = val
-			sendEQ(deckIdx)
-		end)
-		setV(0)
-		sliderSetters[deckIdx][key] = setV
+		local valLbl = panel:WaitForChild(b.row .. "_Val")
+		local setV, isDragging = bindSlider(
+			panel:WaitForChild(b.row .. "_Track"),
+			-DeckConfig.EqRangeDb,
+			DeckConfig.EqRangeDb,
+			function(val)
+				if math.abs(val) < EQ_SNAP_DB then
+					val = 0
+				end
+				eqLocal[deckIdx][key] = val
+				valLbl.Text = formatDb(val)
+				sendEQ(deckIdx)
+			end,
+			0,
+			panel:WaitForChild(b.row .. "_Reset")
+		)
+		local function setAll(val)
+			setV(val)
+			valLbl.Text = formatDb(val)
+		end
+		setAll(0)
+		sliderSetters[deckIdx][key] = { set = setAll, dragging = isDragging }
 	end
 end
 
@@ -229,11 +276,21 @@ local xfHandle = xfTrack:WaitForChild("Handle")
 local xfFill = xfTrack:WaitForChild("Fill")
 local xfDragging = false
 
+local xfReset = xfPanel:WaitForChild("XFader_Reset")
+local XF_NEUTRAL = 0.5
+
 local function setXFVisual(pos)
 	pos = math.clamp(pos, 0, 1)
 	xfFill.Size = UDim2.fromScale(pos, 1)
 	xfHandle.Position = UDim2.new(pos, -8, 0.5, -8)
+	tintReset(xfReset, pos, XF_NEUTRAL, 1)
 end
+
+xfReset.MouseButton1Click:Connect(function()
+	fire({ action = "CancelCrossfade" })
+	setXFVisual(XF_NEUTRAL)
+	fire({ action = "SetCrossfader", position = XF_NEUTRAL })
+end)
 
 xfHandle.MouseButton1Down:Connect(function()
 	xfDragging = true
@@ -354,7 +411,7 @@ refreshBrowser = function()
 		if metaLbl then
 			local parts = {}
 			if t.bpm then
-				table.insert(parts, t.bpm .. " BPM")
+				table.insert(parts, formatBpm(t.bpm))
 			end
 			if t.key then
 				table.insert(parts, t.key)
@@ -941,13 +998,148 @@ local function bindVolumeSlider(panel, deckIdx)
 		if valLbl then
 			valLbl.Text = tostring(math.floor(val * 100 + 0.5))
 		end
-	end)
+	end, DeckConfig.DefaultVolume, panel:WaitForChild("Vol_Reset"))
 	setV(DeckConfig.DefaultVolume)
 	if valLbl then
 		valLbl.Text = tostring(math.floor(DeckConfig.DefaultVolume * 100 + 0.5))
 	end
 	volSetters[deckIdx] = setV
 	volDragging[deckIdx] = isDragging
+end
+
+local TEMPO_SNAP = 0.003
+local TEMPO_TEXT = d1Panel:WaitForChild("Tempo_Val").TextColor3
+local FILTER_SNAP = 0.05
+local SYNC_NO_GRID_BG = Color3.fromRGB(70, 60, 20)
+local SYNC_NO_GRID_TEXT = Color3.fromRGB(255, 200, 80)
+
+local tempoSetters, tempoDragging = {}, {}
+local deckTempo = { [1] = 1, [2] = 1 }
+local nudgeHeld = { [1] = 0, [2] = 0 }
+local filterSetters, filterDragging = {}, {}
+
+local function formatTempo(offset: number): string
+	if math.abs(offset) < 0.0005 then
+		return "0.0%"
+	end
+	return string.format("%+.1f%%", offset * 100)
+end
+
+local function formatFilter(value: number): string
+	if math.abs(value) < FILTER_SNAP then
+		return "OFF"
+	end
+	return (if value < 0 then "LP " else "HP ") .. tostring(math.floor(math.abs(value) * 100 + 0.5))
+end
+
+local function bindTempoSlider(panel, deckIdx)
+	local valLbl = panel:WaitForChild("Tempo_Val")
+	local setV, isDragging = bindSlider(
+		panel:WaitForChild("Tempo_Track"),
+		-DeckConfig.TempoRange,
+		DeckConfig.TempoRange,
+		function(val)
+			if math.abs(val) < TEMPO_SNAP then
+				val = 0
+			end
+			valLbl.Text = formatTempo(val)
+			fire({ action = "SetTempo", deck = deckIdx, tempo = 1 + val })
+		end,
+		0,
+		panel:WaitForChild("Tempo_Reset")
+	)
+	setV(0)
+	tempoSetters[deckIdx] = setV
+	tempoDragging[deckIdx] = isDragging
+end
+
+local function bindFilterSlider(panel, deckIdx)
+	local valLbl = panel:WaitForChild("Filter_Val")
+	local setV, isDragging = bindSlider(panel:WaitForChild("Filter_Track"), -1, 1, function(val)
+		if math.abs(val) < FILTER_SNAP then
+			val = 0
+		end
+		valLbl.Text = formatFilter(val)
+		fire({ action = "SetFilter", deck = deckIdx, value = val })
+	end, 0, panel:WaitForChild("Filter_Reset"))
+	setV(0)
+	filterSetters[deckIdx] = setV
+	filterDragging[deckIdx] = isDragging
+end
+
+local function showTempo(panel, deckIdx)
+	local held = nudgeHeld[deckIdx]
+	local label = panel.Tempo_Val
+	if held ~= 0 then
+		label.Text = formatTempo(deckTempo[deckIdx] * (1 + held * DeckConfig.NudgeAmount) - 1)
+		label.TextColor3 = COL.textInfo
+	else
+		label.Text = formatTempo(deckTempo[deckIdx] - 1)
+		label.TextColor3 = TEMPO_TEXT
+	end
+end
+
+local function bindSyncAndNudge(panel, deckIdx)
+	panel:WaitForChild("SyncBtn").MouseButton1Click:Connect(function()
+		fire({ action = "ToggleSync", deck = deckIdx })
+	end)
+	for _, entry in { { name = "NudgeDown", direction = -1 }, { name = "NudgeUp", direction = 1 } } do
+		local button = panel:WaitForChild(entry.name)
+		local idleColor = button.BackgroundColor3
+		local idleText = button.TextColor3
+		local held = false
+		local function release()
+			if held then
+				held = false
+				nudgeHeld[deckIdx] = 0
+				button.BackgroundColor3 = idleColor
+				button.TextColor3 = idleText
+				showTempo(panel, deckIdx)
+				fire({ action = "Nudge", deck = deckIdx, direction = 0 })
+			end
+		end
+		button.InputBegan:Connect(function(input)
+			if isPointerPress(input) and not held then
+				held = true
+				nudgeHeld[deckIdx] = entry.direction
+				button.BackgroundColor3 = COL.bgActive
+				button.TextColor3 = COL.textInfo
+				showTempo(panel, deckIdx)
+				fire({ action = "Nudge", deck = deckIdx, direction = entry.direction })
+			end
+		end)
+		button.InputEnded:Connect(function(input)
+			if isPointerPress(input) then
+				release()
+			end
+		end)
+		button.MouseLeave:Connect(release)
+	end
+end
+
+local function updateTempoAndFilter(panel, deckIdx, s)
+	if s.tempo and tempoSetters[deckIdx] and not tempoDragging[deckIdx]() then
+		deckTempo[deckIdx] = s.tempo
+		tempoSetters[deckIdx](s.tempo - 1)
+		showTempo(panel, deckIdx)
+	end
+	if s.filter and filterSetters[deckIdx] and not filterDragging[deckIdx]() then
+		filterSetters[deckIdx](s.filter)
+		panel.Filter_Val.Text = formatFilter(s.filter)
+	end
+	local sync = panel:FindFirstChild("SyncBtn")
+	if sync then
+		if s.synced and s.hasGrid then
+			sync.BackgroundColor3 = COL.bgFX
+			sync.TextColor3 = COL.textFX
+		elseif s.synced then
+			sync.BackgroundColor3 = SYNC_NO_GRID_BG
+			sync.TextColor3 = SYNC_NO_GRID_TEXT
+		else
+			sync.BackgroundColor3 = COL.bg
+			sync.TextColor3 = COL.textDim
+		end
+	end
 end
 
 local function updateFXBtn(panel, btnName, isOn)
@@ -974,7 +1166,7 @@ local function updateDeckDisplay(panel, deckIdx, s)
 		info.TrackName.Text = s.trackName or "No track"
 		local metaParts = {}
 		if s.bpm then
-			table.insert(metaParts, s.bpm .. " BPM")
+			table.insert(metaParts, formatBpm(s.bpm))
 		end
 		if s.trackKey then
 			table.insert(metaParts, "Key " .. s.trackKey)
@@ -1014,6 +1206,17 @@ local function updateDeckDisplay(panel, deckIdx, s)
 	local pb = panel:FindFirstChild("PlayBtn")
 	if pb then
 		pb.Text = s.isPlaying and "|| Pause" or "> Play"
+	end
+	updateTempoAndFilter(panel, deckIdx, s)
+	local eqSetters = sliderSetters[deckIdx]
+	if eqSetters then
+		for key, value in { hi = s.eqHi, mid = s.eqMid, lo = s.eqLo } do
+			local entry = eqSetters[key]
+			if entry and type(value) == "number" and not entry.dragging() then
+				eqLocal[deckIdx][key] = value
+				entry.set(value)
+			end
+		end
 	end
 	updateFXBtn(panel, "FXReverb", s.fxReverb)
 	updateFXBtn(panel, "FXEcho", s.fxEcho)
@@ -1109,6 +1312,12 @@ bindSeekBar(d1Panel, 1)
 bindSeekBar(d2Panel, 2)
 bindVolumeSlider(d1Panel, 1)
 bindVolumeSlider(d2Panel, 2)
+bindTempoSlider(d1Panel, 1)
+bindTempoSlider(d2Panel, 2)
+bindFilterSlider(d1Panel, 1)
+bindFilterSlider(d2Panel, 2)
+bindSyncAndNudge(d1Panel, 1)
+bindSyncAndNudge(d2Panel, 2)
 
 local function livePlayRel(deckIdx, duration)
 	local ap = djAudioFolder and djAudioFolder:FindFirstChild("Deck" .. deckIdx .. "_Player")

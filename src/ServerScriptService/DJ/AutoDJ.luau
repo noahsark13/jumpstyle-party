@@ -159,10 +159,12 @@ local function beginTransition()
 	local outgoingTrack = DJSystem.GetTrack(outgoing)
 
 	DJSystem.CueTo(incoming, 0)
+	DJSystem.Sync(incoming)
 	DJSystem.Play(incoming)
 	DJSystem.CrossfadeOver(Config.CrossfadeBeats, outgoing)
 
-	task.delay((60 / currentBpm()) * Config.CrossfadeBeats + TRANSITION_SETTLE_SECONDS, function()
+	local outgoingBpm = DJSystem.GetState(outgoing).bpm or currentBpm()
+	task.delay((60 / outgoingBpm) * Config.CrossfadeBeats + TRANSITION_SETTLE_SECONDS, function()
 		if DJSystem.GetTrack(outgoing) == outgoingTrack then
 			DJSystem.Pause(outgoing)
 		end
@@ -171,6 +173,10 @@ local function beginTransition()
 		end
 		state.activeDeck = incoming
 		state.incomingDeck = outgoing
+		local incomingTrack = DJSystem.GetTrack(incoming)
+		if incomingTrack and incomingTrack.bpm then
+			DJSystem.GlideTempo(incoming, 1, (60 / incomingTrack.bpm) * Config.TempoReturnBeats)
+		end
 		state.currentTrack = state.nextTrack
 		state.currentIndex = state.nextIndex
 		markPlayed(state.currentIndex)

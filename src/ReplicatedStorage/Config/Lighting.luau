@@ -1,0 +1,47 @@
+return {
+	Build = {
+		RampBeats = 16,
+		MaxHoldBeats = 64,
+		DropLeadBeats = 0.5,
+		AfterglowBeats = 8,
+		SpeedUp = 2,
+		Converge = 0.8,
+		WhiteMix = 0.6,
+		LaserNarrow = 0.85,
+		DropSpeedUp = 0.6,
+	},
+	Beam = {
+		MaxSpread = 2.5,
+		MinLightAngle = 6,
+		EaseRate = 6,
+	},
+	Haze = {
+		Max = 2.5,
+		BeamAlpha = 0.85,
+		StrobeAlpha = 0.95,
+		LaserAlpha = 0.95,
+		LaserDim = 0.5,
+		BrightBoost = 2,
+	},
+	Flash = {
+		GateDivision = 1,
+		Decay = 1.5,
+		SweepDegrees = 24,
+		SweepBeats = 8,
+		IndexPhase = 0.9,
+		WhiteMix = 0.85,
+		Alpha = 0.97,
+		BeamBrightness = 3,
+		LightBrightness = 10,
+	},
+	Floor = {
+		OffLevel = 0.12,
+		ColorStep = 0.18,
+	},
+	Screen = {
+		ScrollBeats = 16,
+		GradientSpread = 0.5,
+		BaseBrightness = 0.6,
+		PulseBrightness = 1.6,
+	},
+}

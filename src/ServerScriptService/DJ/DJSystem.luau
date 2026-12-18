@@ -15,6 +15,14 @@ local ECHO_DELAY_SECONDS = 0.375
 local ECHO_FEEDBACK = 0.4
 local FX_WET_LEVEL_DB = -6
 local DISTORTION_LEVEL = 0.4
+local FILTER_DEADZONE = 0.03
+local FILTER_LOWPASS_MIN_HZ = 250
+local FILTER_HIGHPASS_MAX_HZ = 6000
+local FILTER_OPEN_LOW_HZ = 20000
+local FILTER_OPEN_HIGH_HZ = 30
+local FILTER_Q = 1.4
+local TEMPO_FOLLOW_EPSILON = 1e-4
+local GLIDE_STEPS = 40
 
 local DJSystem = {}
 
@@ -40,6 +48,8 @@ local fxState = {
 	[1] = { reverb = false, echo = false, distortion = false },
 	[2] = { reverb = false, echo = false, distortion = false },
 }
+
+local glideTokens = { [1] = 0, [2] = 0 }
 
 local function log(message: string)
 	if DebugConfig.Logging then
@@ -75,6 +85,12 @@ local function buildDeck(index: number, parent: Instance)
 	local player = create("AudioPlayer", prefix .. "Player", parent)
 	local trim = create("AudioFader", prefix .. "Trim", parent, { Volume = Config.DefaultVolume })
 	local eq = create("AudioEqualizer", prefix .. "EQ", parent, { LowGain = 0, MidGain = 0, HighGain = 0 })
+	local filter = create("AudioFilter", prefix .. "Filter", parent, {
+		FilterType = Enum.AudioFilterType.Lowpass24dB,
+		Frequency = FILTER_OPEN_LOW_HZ,
+		Q = FILTER_Q,
+		Bypass = true,
+	})
 	local pitch = create("AudioPitchShifter", prefix .. "Pitch", parent, { Pitch = 1 })
 	local fxSend = create("AudioFader", prefix .. "FxSend", parent, { Volume = 0 })
 	local reverb = create("AudioReverb", prefix .. "Reverb", parent, {
@@ -96,7 +112,8 @@ local function buildDeck(index: number, parent: Instance)
 
 	wire(parent, player, "Output", trim, "Input")
 	wire(parent, trim, "Output", eq, "Input")
-	wire(parent, eq, "Output", pitch, "Input")
+	wire(parent, eq, "Output", filter, "Input")
+	wire(parent, filter, "Output", pitch, "Input")
 	wire(parent, pitch, "Output", crossfaderSend, "Input")
 	wire(parent, pitch, "Output", fxSend, "Input")
 	wire(parent, fxSend, "Output", reverb, "Input")
@@ -122,6 +139,12 @@ local function buildDeck(index: number, parent: Instance)
 		player = player,
 		trimFader = trim,
 		eq = eq,
+		filter = filter,
+		filterValue = 0,
+		pitch = pitch,
+		tempo = 1,
+		nudge = 0,
+		synced = false,
 		fxSend = fxSend,
 		reverbOut = reverbOut,
 		echoOut = echoOut,
@@ -152,6 +175,65 @@ end
 
 local function updateFxSend(deck, fx)
 	deck.fxSend.Volume = if fx.reverb or fx.echo or fx.distortion then 1 else 0
+end
+
+local function otherIndex(index: number): number
+	return if index == 1 then 2 else 1
+end
+
+local function applyTempo(deck, tempo: number)
+	deck.tempo = math.clamp(tempo, 1 - Config.TempoRange, 1 + Config.TempoRange)
+	local speed = deck.tempo * (1 + deck.nudge * Config.NudgeAmount)
+	deck.player.PlaybackSpeed = speed
+	deck.pitch.Pitch = 1 / speed
+end
+
+local function effectiveBpm(deck): number?
+	local track = deck.track
+	if not track or not track.bpm or track.bpm <= 0 then
+		return nil
+	end
+	return track.bpm * deck.tempo
+end
+
+local function beatPhase(deck): number?
+	local track = deck.track
+	if not track or not track.grid or not track.bpm or track.bpm <= 0 then
+		return nil
+	end
+	return ((deck.player.TimePosition - track.grid) / (60 / track.bpm)) % 1
+end
+
+local function syncRatio(deck, master): number?
+	local target = effectiveBpm(master)
+	local track = deck.track
+	if not target or not track or not track.bpm or track.bpm <= 0 then
+		return nil
+	end
+	local ratio = target / track.bpm
+	while ratio > 1.5 do
+		ratio /= 2
+	end
+	while ratio < 0.75 do
+		ratio *= 2
+	end
+	if math.abs(ratio - 1) > Config.TempoRange then
+		return nil
+	end
+	return ratio
+end
+
+local function alignPhase(index: number)
+	local deck, master = decks[index], decks[otherIndex(index)]
+	if not deck.isPlaying or not master.isPlaying then
+		return
+	end
+	local mine, theirs = beatPhase(deck), beatPhase(master)
+	if not mine or not theirs then
+		return
+	end
+	local delta = ((theirs - mine + 0.5) % 1) - 0.5
+	deck.player.TimePosition += delta * (60 / deck.track.bpm)
 end
 
 function DJSystem.Init(parent: Instance)
@@ -229,6 +311,9 @@ function DJSystem.LoadTrack(index: number, track)
 	deck.loopBeats = nil
 	deck.pausePosition = nil
 	deck.player.TimePosition = 0
+	deck.synced = false
+	glideTokens[index] += 1
+	applyTempo(deck, 1)
 	if wasPlaying then
 		deck.player:Play()
 		deck.isPlaying = true
@@ -252,6 +337,9 @@ function DJSystem.Play(index: number)
 		deck.player:Play()
 	end
 	deck.isPlaying = true
+	if deck.synced then
+		alignPhase(index)
+	end
 end
 
 function DJSystem.Pause(index: number)
@@ -325,6 +413,89 @@ function DJSystem.FlatEQ(index: number)
 	eq.LowGain, eq.MidGain, eq.HighGain = 0, 0, 0
 end
 
+function DJSystem.SetFilter(index: number, value: number)
+	local deck = decks[index]
+	value = math.clamp(value, -1, 1)
+	deck.filterValue = value
+	local filter = deck.filter
+	local amount = (math.abs(value) - FILTER_DEADZONE) / (1 - FILTER_DEADZONE)
+	if amount <= 0 then
+		filter.Bypass = true
+		return
+	end
+	if value < 0 then
+		filter.FilterType = Enum.AudioFilterType.Lowpass24dB
+		filter.Frequency = FILTER_OPEN_LOW_HZ * (FILTER_LOWPASS_MIN_HZ / FILTER_OPEN_LOW_HZ) ^ amount
+	else
+		filter.FilterType = Enum.AudioFilterType.Highpass24dB
+		filter.Frequency = FILTER_OPEN_HIGH_HZ * (FILTER_HIGHPASS_MAX_HZ / FILTER_OPEN_HIGH_HZ) ^ amount
+	end
+	filter.Bypass = false
+end
+
+function DJSystem.SetTempo(index: number, tempo: number)
+	local deck = decks[index]
+	glideTokens[index] += 1
+	deck.synced = false
+	applyTempo(deck, tempo)
+end
+
+function DJSystem.Sync(index: number): boolean
+	local deck, master = decks[index], decks[otherIndex(index)]
+	local ratio = syncRatio(deck, master)
+	if not ratio then
+		return false
+	end
+	glideTokens[index] += 1
+	deck.synced = true
+	master.synced = false
+	applyTempo(deck, ratio)
+	alignPhase(index)
+	return true
+end
+
+function DJSystem.Nudge(index: number, direction: number)
+	local deck = decks[index]
+	deck.nudge = math.clamp(math.round(direction), -1, 1)
+	applyTempo(deck, deck.tempo)
+end
+
+function DJSystem.ToggleSync(index: number): boolean
+	local deck = decks[index]
+	if deck.synced then
+		deck.synced = false
+		return false
+	end
+	return DJSystem.Sync(index)
+end
+
+function DJSystem.GlideTempo(index: number, target: number, seconds: number)
+	local deck = decks[index]
+	glideTokens[index] += 1
+	local token = glideTokens[index]
+	deck.synced = false
+	local start = deck.tempo
+	task.spawn(function()
+		for step = 1, GLIDE_STEPS do
+			task.wait(seconds / GLIDE_STEPS)
+			if glideTokens[index] ~= token then
+				return
+			end
+			applyTempo(deck, start + (target - start) * (step / GLIDE_STEPS))
+		end
+	end)
+end
+
+function DJSystem.GetBeatAnchor(index: number): number?
+	local deck = decks[index]
+	local phase = beatPhase(deck)
+	local bpm = effectiveBpm(deck)
+	if not deck.isPlaying or not phase or not bpm then
+		return nil
+	end
+	return workspace:GetServerTimeNow() - phase * (60 / bpm)
+end
+
 function DJSystem.SetCrossfader(position: number)
 	position = math.clamp(position, 0, 1)
 	local volume1, volume2
@@ -354,7 +525,7 @@ function DJSystem.CrossfadeOver(beats: number, fromDeck: number)
 	end
 	crossfadeToken += 1
 	local token = crossfadeToken
-	local interval = (60 / track.bpm) * beats / CROSSFADE_STEPS
+	local interval = (60 / (effectiveBpm(decks[fromDeck]) or track.bpm)) * beats / CROSSFADE_STEPS
 	local startPosition = if fromDeck == 1 then 0 else 1
 	local endPosition = 1 - startPosition
 	task.spawn(function()
@@ -408,9 +579,13 @@ function DJSystem.SetBeatLoop(index: number, beats: number)
 	if not bpm or bpm <= 0 then
 		return
 	end
+	local beatLength = 60 / bpm
 	local loopStart = deck.player.TimePosition
+	if deck.track.grid then
+		loopStart = deck.track.grid + math.round((loopStart - deck.track.grid) / beatLength) * beatLength
+	end
 	deck.loopStart = loopStart
-	deck.loopEnd = loopStart + beats * 60 / bpm
+	deck.loopEnd = loopStart + beats * beatLength
 	deck.loopBeats = beats
 	deck.looping = true
 end
@@ -424,7 +599,14 @@ function DJSystem.ClearLoop(index: number)
 end
 
 function DJSystem.Tick()
-	for _, deck in decks do
+	for index, deck in decks do
+		if deck.synced then
+			local master = decks[otherIndex(index)]
+			local ratio = if master.isPlaying then syncRatio(deck, master) else nil
+			if ratio and math.abs(ratio - deck.tempo) > TEMPO_FOLLOW_EPSILON then
+				applyTempo(deck, ratio)
+			end
+		end
 		if deck.looping and deck.isPlaying and deck.loopEnd then
 			if deck.player.TimePosition >= deck.loopEnd - LOOP_SNAP_SECONDS then
 				deck.player.TimePosition = deck.loopStart
@@ -450,7 +632,12 @@ function DJSystem.GetState(index: number)
 		isPlaying = deck.isPlaying,
 		trackName = if track then track.name or ("Track " .. tostring(string.match(track.id, "%d+"))) else nil,
 		trackKey = if track then track.key else nil,
-		bpm = if track then track.bpm else nil,
+		bpm = effectiveBpm(deck),
+		baseBpm = if track then track.bpm else nil,
+		tempo = deck.tempo,
+		synced = deck.synced,
+		hasGrid = track ~= nil and track.grid ~= nil,
+		filter = deck.filterValue,
 		timePosition = deck.player.TimePosition,
 		duration = if length > 0 then length else nil,
 		looping = deck.looping,

@@ -2,7 +2,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
+local BeamConfig = LightingConfig.Beam
+local HazeConfig = LightingConfig.Haze
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
 local root = script.Parent:WaitForChild("Root")
@@ -64,7 +67,7 @@ tabLights.MouseButton1Click:Connect(function()
 	setTab("lights")
 end)
 
-local paletteRow = panel:WaitForChild("PaletteRow")
+local paletteRow = panel:WaitForChild("Palette"):WaitForChild("Cards")
 local paletteCards = {}
 
 local function highlightPalette(activeIndex)
@@ -77,6 +80,7 @@ local function buildPaletteCard(index, paletteDef)
 	local card = templates.PaletteCard:Clone()
 	card.Name = "Pal_" .. index
 	card.LayoutOrder = index
+	card.Visible = true
 	card.PaletteName.Text = paletteDef.name
 
 	local colorCount = #paletteDef.colors
@@ -85,6 +89,7 @@ local function buildPaletteCard(index, paletteDef)
 		stripe.Size = UDim2.fromScale(1 / colorCount, 1)
 		stripe.BackgroundColor3 = color
 		stripe.LayoutOrder = colorIndex
+		stripe.Visible = true
 		stripe.Parent = card.Stripes
 	end
 	card.Parent = paletteRow
@@ -114,11 +119,17 @@ local function buildPalettes()
 end
 buildPalettes()
 
-local function bindFader(fader, minValue, maxValue, formatValue, onChange)
+local RESET_DIM = Color3.fromRGB(95, 95, 112)
+local RESET_MOVED = Color3.fromRGB(255, 190, 70)
+local RESET_TOLERANCE = 0.01
+local defaults = LightingTypes.defaultControls()
+
+local function bindFader(fader, minValue, maxValue, formatValue, onChange, neutral: number)
 	local track = fader:WaitForChild("Track")
 	local fill = track:WaitForChild("Fill")
 	local handle = track:WaitForChild("Handle")
 	local valueLabel = fader:WaitForChild("Value")
+	local resetButton = fader:WaitForChild("Reset")
 	local dragging = false
 
 	local function isPointerMove(input: InputObject): boolean
@@ -131,7 +142,15 @@ local function bindFader(fader, minValue, maxValue, formatValue, onChange)
 		fill.Size = UDim2.fromScale(1, t)
 		handle.Position = UDim2.fromScale(0.5, 1 - t)
 		valueLabel.Text = formatValue(value)
+		resetButton.ImageColor3 = if math.abs(value - neutral) > (maxValue - minValue) * RESET_TOLERANCE
+			then RESET_MOVED
+			else RESET_DIM
 	end
+
+	resetButton.MouseButton1Click:Connect(function()
+		setVisual(neutral)
+		onChange(neutral)
+	end)
 
 	handle.MouseButton1Down:Connect(function()
 		dragging = true
@@ -163,7 +182,11 @@ local function bindFader(fader, minValue, maxValue, formatValue, onChange)
 	end
 end
 
-local faderBank = panel:WaitForChild("FaderBank")
+local middle = panel:WaitForChild("Middle")
+local faderBank = middle:WaitForChild("Levels"):WaitForChild("Faders")
+local lasersSection = middle:WaitForChild("Lasers")
+local laserFaders = lasersSection:WaitForChild("Faders")
+local effectsSection = middle:WaitForChild("Effects")
 
 local function formatPercent(value)
 	return tostring(math.floor(value * 100 + 0.5))
@@ -172,7 +195,7 @@ end
 local setIntensity = bindFader(faderBank:WaitForChild("FaderIntensity"), 0, 1, formatPercent, function(value)
 	controls.energy = value
 	sendControl("energy", value)
-end)
+end, defaults.energy)
 setIntensity(controls.energy)
 
 local setSpeed = bindFader(faderBank:WaitForChild("FaderSpeed"), 0, 3, function(value)
@@ -180,7 +203,7 @@ local setSpeed = bindFader(faderBank:WaitForChild("FaderSpeed"), 0, 3, function(
 end, function(value)
 	controls.speed = value
 	sendControl("speed", value)
-end)
+end, defaults.speed)
 setSpeed(controls.speed)
 
 local function widthToRange(width)
@@ -196,27 +219,48 @@ local setWidth = bindFader(faderBank:WaitForChild("FaderWidth"), 0, 1, formatPer
 	controls.panMin = low
 	controls.panMax = high
 	sendControl("panRange", { min = low, max = high })
-end)
+end, rangeToWidth(defaults.panMin, defaults.panMax))
 
 local setHeight = bindFader(faderBank:WaitForChild("FaderHeight"), 0, 1, formatPercent, function(value)
 	local low, high = widthToRange(value)
 	controls.tiltMin = low
 	controls.tiltMax = high
 	sendControl("tiltRange", { min = low, max = high })
-end)
+end, rangeToWidth(defaults.tiltMin, defaults.tiltMax))
 
 setWidth(rangeToWidth(controls.panMin, controls.panMax))
 setHeight(rangeToWidth(controls.tiltMin, controls.tiltMax))
 
-local toggleRow = panel:WaitForChild("ToggleRow")
+local BEAM_SPREAD_MAX = BeamConfig.MaxSpread
+local setBeamSpread = bindFader(faderBank:WaitForChild("FaderBeam"), 0, BEAM_SPREAD_MAX, function(value)
+	return tostring(math.floor(value / BEAM_SPREAD_MAX * 100 + 0.5))
+end, function(value)
+	controls.beamSpread = value
+	sendControl("beamSpread", value)
+end, defaults.beamSpread)
+setBeamSpread(controls.beamSpread)
+
+local HAZE_MAX = HazeConfig.Max
+local setHaze = bindFader(faderBank:WaitForChild("FaderHaze"), 0, HAZE_MAX, function(value)
+	return tostring(math.floor(value / HAZE_MAX * 100 + 0.5))
+end, function(value)
+	controls.haze = value
+	sendControl("haze", value)
+end, defaults.haze)
+setHaze(controls.haze)
+
+local toggleRow = effectsSection:WaitForChild("Toggles")
+local hitsRow = effectsSection:WaitForChild("Hits")
+local toggleStyles = {}
 
 local function styleToggle(button, on, onBackground)
 	button.BackgroundColor3 = on and (onBackground or COLOR.toggleOnBg) or COLOR.toggleOffBg
 	button.TextColor3 = on and COLOR.toggleOnText or COLOR.toggleOffText
 end
 
-local function bindToggle(buttonName, key, onBackground)
-	local button = toggleRow:WaitForChild(buttonName)
+local function bindToggle(container, buttonName, key, onBackground)
+	local button = container:WaitForChild(buttonName)
+	toggleStyles[key] = { button = button, onBackground = onBackground }
 	styleToggle(button, controls[key], onBackground)
 	button.MouseButton1Click:Connect(function()
 		controls[key] = not controls[key]
@@ -226,14 +270,15 @@ local function bindToggle(buttonName, key, onBackground)
 	return button
 end
 
-bindToggle("ToggleBpmSync", "bpmSync")
-bindToggle("ToggleUnison", "unison", COLOR.unisonOnBg)
-bindToggle("ToggleSmoke", "smoke")
-bindToggle("ToggleBubbles", "bubbles")
-bindToggle("ToggleLightsOff", "lightsOff", COLOR.lightsOffOnBg)
-bindToggle("ToggleBlackout", "blackout", COLOR.blackoutOnBg)
+bindToggle(toggleRow, "ToggleBpmSync", "bpmSync")
+bindToggle(toggleRow, "ToggleUnison", "unison", COLOR.unisonOnBg)
+bindToggle(toggleRow, "ToggleSmoke", "smoke")
+bindToggle(toggleRow, "ToggleBubbles", "bubbles")
+bindToggle(hitsRow, "ToggleFlash", "flash", COLOR.strobeOnBg)
+bindToggle(hitsRow, "ToggleLightsOff", "lightsOff", COLOR.lightsOffOnBg)
+bindToggle(hitsRow, "ToggleBlackout", "blackout", COLOR.blackoutOnBg)
 
-local strobeButton = toggleRow:WaitForChild("ToggleStrobe")
+local strobeButton = hitsRow:WaitForChild("ToggleStrobe")
 local strobeHeld = false
 
 local function strobeOn()
@@ -260,7 +305,41 @@ strobeButton.MouseButton1Down:Connect(strobeOn)
 strobeButton.MouseButton1Up:Connect(strobeOff)
 strobeButton.MouseLeave:Connect(strobeOff)
 
-local confettiButton = toggleRow:WaitForChild("ToggleConfetti")
+local buildButton = hitsRow:WaitForChild("ToggleBuild")
+local buildAction = script.Parent:WaitForChild("DJControls"):WaitForChild("Build")
+local buildIdleText = buildButton.Text
+local buildHeld = false
+
+local function setBuild(held: boolean)
+	if buildHeld == held then
+		return
+	end
+	buildHeld = held
+	controls.build = held
+	styleToggle(buildButton, held, COLOR.strobeOnBg)
+	buildButton.Text = if held then "RELEASE = DROP" else buildIdleText
+	sendControl("build", held)
+end
+
+buildButton.MouseButton1Down:Connect(function()
+	setBuild(true)
+end)
+buildButton.MouseButton1Up:Connect(function()
+	setBuild(false)
+end)
+buildButton.MouseLeave:Connect(function()
+	setBuild(false)
+end)
+buildAction.Pressed:Connect(function()
+	if not UserInputService:GetFocusedTextBox() then
+		setBuild(true)
+	end
+end)
+buildAction.Released:Connect(function()
+	setBuild(false)
+end)
+
+local confettiButton = hitsRow:WaitForChild("ToggleConfetti")
 confettiButton.MouseButton1Click:Connect(function()
 	sendControl("confetti", true)
 
@@ -272,7 +351,7 @@ confettiButton.MouseButton1Click:Connect(function()
 	end)
 end)
 
-local groupRow = panel:WaitForChild("GroupRow")
+local groupRow = panel:WaitForChild("Groups"):WaitForChild("List")
 local groupEmptyHint = groupRow:WaitForChild("EmptyHint")
 local groupButtons = {}
 
@@ -317,6 +396,7 @@ local function buildGroupButtons()
 		button.Name = "Group_" .. name
 		button.Text = name
 		button.LayoutOrder = index
+		button.Visible = true
 		button.Parent = groupRow
 
 		styleGroupButton(button, isGroupOn(name))
@@ -359,7 +439,7 @@ local function sendLaser(partial)
 	lightingEvent:FireServer({ kind = "control", key = "laser", value = partial })
 end
 
-local laserModeRow = panel:WaitForChild("LaserModeRow")
+local laserModeRow = lasersSection:WaitForChild("Modes")
 local modeButtons = {
 	fan = laserModeRow:WaitForChild("ModeFan"),
 	cone = laserModeRow:WaitForChild("ModeCone"),
@@ -385,17 +465,17 @@ end
 styleLaserMode()
 
 local LASER_SPREAD_MAX = 1.2
-local setLaserSize = bindFader(faderBank:WaitForChild("FaderLaserSize"), 0, LASER_SPREAD_MAX, function(value)
+local setLaserSize = bindFader(laserFaders:WaitForChild("FaderLaserSize"), 0, LASER_SPREAD_MAX, function(value)
 	return tostring(math.floor(value / LASER_SPREAD_MAX * 100 + 0.5))
 end, function(value)
 	controls.laser.spread = value
 	sendLaser({ spread = value })
-end)
+end, defaults.laser.spread)
 setLaserSize(controls.laser.spread)
 
 local LASER_WIDTH_MIN, LASER_WIDTH_MAX = 0.05, 1.0
 local setLaserWidth = bindFader(
-	faderBank:WaitForChild("FaderLaserWidth"),
+	laserFaders:WaitForChild("FaderLaserWidth"),
 	LASER_WIDTH_MIN,
 	LASER_WIDTH_MAX,
 	function(value)
@@ -404,7 +484,8 @@ local setLaserWidth = bindFader(
 	function(value)
 		controls.laser.beamWidth = value
 		sendLaser({ beamWidth = value })
-	end
+	end,
+	defaults.laser.beamWidth
 )
 setLaserWidth(controls.laser.beamWidth)
 
@@ -419,12 +500,9 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 	setIntensity(controls.energy)
 	setSpeed(controls.speed)
 
-	styleToggle(toggleRow:WaitForChild("ToggleBpmSync"), controls.bpmSync)
-	styleToggle(toggleRow:WaitForChild("ToggleUnison"), controls.unison, COLOR.unisonOnBg)
-	styleToggle(toggleRow:WaitForChild("ToggleSmoke"), controls.smoke)
-	styleToggle(toggleRow:WaitForChild("ToggleBubbles"), controls.bubbles)
-	styleToggle(toggleRow:WaitForChild("ToggleLightsOff"), controls.lightsOff, COLOR.lightsOffOnBg)
-	styleToggle(toggleRow:WaitForChild("ToggleBlackout"), controls.blackout, COLOR.blackoutOnBg)
+	for key, entry in toggleStyles do
+		styleToggle(entry.button, controls[key], entry.onBackground)
+	end
 
 	if not strobeHeld then
 		styleToggle(strobeButton, controls.strobe, COLOR.strobeOnBg)
@@ -439,6 +517,8 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 	setLaserWidth(controls.laser.beamWidth)
 	setWidth(rangeToWidth(controls.panMin, controls.panMax))
 	setHeight(rangeToWidth(controls.tiltMin, controls.tiltMax))
+	setBeamSpread(controls.beamSpread)
+	setHaze(controls.haze)
 end)
 
 setTab("audio")
