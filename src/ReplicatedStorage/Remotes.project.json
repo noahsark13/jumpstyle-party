@@ -1,0 +1,15 @@
+{
+  "name": "Remotes",
+  "tree": {
+    "$className": "Folder",
+    "DJ_Action": { "$className": "RemoteEvent" },
+    "DJ_StateSync": { "$className": "RemoteEvent" },
+    "DJ_Crates": { "$className": "RemoteEvent" },
+    "DJ_Lighting": { "$className": "RemoteEvent" },
+    "JB_StartMinigame": { "$className": "RemoteEvent" },
+    "JB_MinigameResult": { "$className": "RemoteEvent" },
+    "JB_GiveDrink": { "$className": "RemoteEvent" },
+    "JB_UpdateStation": { "$className": "RemoteEvent" },
+    "JB_Sip": { "$className": "RemoteEvent" }
+  }
+}

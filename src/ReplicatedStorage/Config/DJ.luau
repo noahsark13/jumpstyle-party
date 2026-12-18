@@ -1,0 +1,23 @@
+return {
+	AutoDJ = {
+		CrossfadeBeats = 16,
+		FadeLeadBeats = 16,
+		RecentTrackBlockCount = 6,
+		FallbackBpm = 128,
+	},
+	Deck = {
+		DefaultVolume = 0.8,
+		MaxVolume = 1.25,
+		EqRangeDb = 14,
+		LoopBeatOptions = { 0.5, 1, 2, 4, 8, 16 },
+		HotkeyLoopBeats = 4,
+		MaxCrossfadeBeats = 64,
+	},
+	Crates = {
+		MaxCratesPerPlayer = 20,
+		MaxTracksPerCrate = 200,
+		MaxNameLength = 30,
+		SaveDelaySeconds = 4,
+		RequestSpamGuardSeconds = 0.15,
+	},
+}

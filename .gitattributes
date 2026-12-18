@@ -1,0 +1,3 @@
+# Keep every text file on LF. Studio normalises CRLF away on sync, which makes
+# a CRLF file look permanently "changed" against Studio.
+* text=auto eol=lf

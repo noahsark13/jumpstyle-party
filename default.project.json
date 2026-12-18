@@ -1,0 +1,45 @@
+{
+  "name": "jumpstyle-party",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Config": { "$path": "src/ReplicatedStorage/Config" },
+      "Remotes": { "$path": "src/ReplicatedStorage/Remotes.project.json" },
+      "Lighting": { "$path": "src/ReplicatedStorage/Lighting" },
+      "JuiceBar": {
+        "$className": "Folder",
+        "Drinks": { "$path": "src/ReplicatedStorage/JuiceBar/Drinks.luau" },
+        "DrinkTool": {
+          "$className": "Tool",
+          "DrinkLocal": { "$path": "src/ReplicatedStorage/JuiceBar/DrinkLocal.client.luau" }
+        }
+      }
+    },
+    "ServerScriptService": {
+      "DJ": { "$path": "src/ServerScriptService/DJ" },
+      "Lighting": { "$path": "src/ServerScriptService/Lighting" },
+      "JuiceBar": { "$path": "src/ServerScriptService/JuiceBar" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Lighting": { "$path": "src/StarterPlayerScripts/Lighting" }
+      }
+    },
+    "StarterGui": {
+      "DJGui": {
+        "$className": "ScreenGui",
+        "DJHotkeys": { "$path": "src/StarterGui/DJGui/DJHotkeys.client.luau" },
+        "GuiController": { "$path": "src/StarterGui/DJGui/GuiController.client.luau" },
+        "LightingController": { "$path": "src/StarterGui/DJGui/LightingController.client.luau" }
+      },
+      "DJBanner": {
+        "$className": "ScreenGui",
+        "BannerController": { "$path": "src/StarterGui/DJBanner/BannerController.client.luau" }
+      },
+      "JuiceBarGui": {
+        "$className": "ScreenGui",
+        "JuiceBarController": { "$path": "src/StarterGui/JuiceBarGui/JuiceBarController.client.luau" }
+      }
+    }
+  }
+}

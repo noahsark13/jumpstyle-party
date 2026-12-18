@@ -1,0 +1,336 @@
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
+
+local AutoDJ = require(script.Parent.AutoDJ)
+local Config = require(ReplicatedStorage.Config.DJ)
+local CrateStore = require(script.Parent.CrateStore)
+local DJSystem = require(script.Parent.DJSystem)
+local DebugConfig = require(ReplicatedStorage.Config.Debug)
+
+local STATE_SYNC_INTERVAL_SECONDS = 0.1
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local actionRemote = remotes:WaitForChild("DJ_Action")
+local stateSyncRemote = remotes:WaitForChild("DJ_StateSync")
+local cratesRemote = remotes:WaitForChild("DJ_Crates")
+local prompt = workspace:WaitForChild("DJBooth"):WaitForChild("BoothPart"):WaitForChild("ProximityPrompt")
+
+local currentDJ: Player? = nil
+local lastCrateRequestAt = {}
+local saveScheduled = {}
+local libraryPublished = false
+
+local function log(message: string)
+	if DebugConfig.Logging then
+		print("[DJ] " .. message)
+	end
+end
+
+local function isFiniteNumber(value: any): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function isDeck(value: any): boolean
+	return value == 1 or value == 2
+end
+
+local function isTrackIndex(value: any): boolean
+	return isFiniteNumber(value) and DJSystem.Library[value] ~= nil
+end
+
+local function passesSpamGuard(times: { [Player]: number }, player: Player, minInterval: number): boolean
+	local now = os.clock()
+	local previous = times[player]
+	if previous and now - previous < minInterval then
+		return false
+	end
+	times[player] = now
+	return true
+end
+
+local function publishLibrary()
+	local library = {}
+	for index, track in DJSystem.Library do
+		library[index] = { id = track.id, name = track.name, bpm = track.bpm, key = track.key }
+	end
+	stateSyncRemote:SetAttribute("Library", HttpService:JSONEncode(library))
+end
+
+local function filterCrateName(player: Player, rawName: any): string?
+	if type(rawName) ~= "string" then
+		return nil
+	end
+	local ok, result = pcall(function()
+		return TextService:FilterStringAsync(rawName, player.UserId, Enum.TextFilterContext.PublicChat)
+	end)
+	if not ok or not result then
+		warn("[DJ] Crate name filter failed: " .. tostring(result))
+		return nil
+	end
+	local ok2, filtered = pcall(function()
+		return result:GetNonChatStringForUserAsync(player.UserId)
+	end)
+	if not ok2 or type(filtered) ~= "string" then
+		warn("[DJ] GetNonChatString failed: " .. tostring(filtered))
+		return nil
+	end
+	return filtered
+end
+
+local audioFolder = Instance.new("Folder")
+audioFolder.Name = "DJAudio"
+audioFolder.Parent = workspace
+DJSystem.Init(audioFolder)
+publishLibrary()
+AutoDJ.Start(DJSystem)
+
+local presetCrates = DJSystem.ResolveCrates()
+
+local function pushCrates(player: Player)
+	local combined = table.clone(presetCrates)
+	for _, crate in DJSystem.ResolveCustomCrates(CrateStore.Get(player.UserId)) do
+		table.insert(combined, crate)
+	end
+	cratesRemote:FireClient(player, combined)
+end
+
+local function onPlayerAdded(player: Player)
+	CrateStore.Load(player.UserId)
+	if not player.Parent then
+		CrateStore.Unload(player.UserId)
+		return
+	end
+	task.defer(pushCrates, player)
+end
+
+local function releaseBooth(player: Player)
+	if currentDJ ~= player then
+		return
+	end
+	currentDJ = nil
+	DJSystem.SetBoothHolder(nil)
+	prompt.Enabled = true
+	if player.Parent then
+		actionRemote:FireClient(player, { action = "BoothReleased" })
+	end
+	DJSystem.FlatEQ(1)
+	DJSystem.FlatEQ(2)
+	DJSystem.CancelCrossfade()
+	log(player.Name .. " released the booth; resuming AutoDJ.")
+	AutoDJ.Resume(DJSystem)
+end
+
+local function scheduleSave(userId: number)
+	if saveScheduled[userId] then
+		return
+	end
+	saveScheduled[userId] = true
+	task.delay(Config.Crates.SaveDelaySeconds, function()
+		saveScheduled[userId] = nil
+		if CrateStore.IsDirty(userId) then
+			CrateStore.Save(userId)
+		end
+	end)
+end
+
+local deckActions = {
+	Play = function(deck)
+		DJSystem.Play(deck)
+	end,
+	Pause = function(deck)
+		DJSystem.Pause(deck)
+	end,
+	LoadTrack = function(deck, args)
+		if isTrackIndex(args.trackIndex) then
+			DJSystem.LoadTrack(deck, DJSystem.Library[args.trackIndex])
+		end
+	end,
+	SetEQ = function(deck, args)
+		if isFiniteNumber(args.low) and isFiniteNumber(args.mid) and isFiniteNumber(args.high) then
+			DJSystem.SetEQ(deck, args.low, args.mid, args.high)
+		end
+	end,
+	ToggleKillLow = function(deck)
+		DJSystem.ToggleKillLow(deck)
+	end,
+	ToggleKillMid = function(deck)
+		DJSystem.ToggleKillMid(deck)
+	end,
+	ToggleKillHigh = function(deck)
+		DJSystem.ToggleKillHigh(deck)
+	end,
+	FlatEQ = function(deck)
+		DJSystem.FlatEQ(deck)
+	end,
+	SetBeatLoop = function(deck, args)
+		if table.find(Config.Deck.LoopBeatOptions, args.beats) then
+			DJSystem.SetBeatLoop(deck, args.beats)
+		end
+	end,
+	ClearLoop = function(deck)
+		DJSystem.ClearLoop(deck)
+	end,
+	ToggleReverb = function(deck)
+		DJSystem.ToggleReverb(deck)
+	end,
+	ToggleEcho = function(deck)
+		DJSystem.ToggleEcho(deck)
+	end,
+	ToggleDistortion = function(deck)
+		DJSystem.ToggleDistortion(deck)
+	end,
+	SeekTo = function(deck, args)
+		if isFiniteNumber(args.time) then
+			DJSystem.SeekTo(deck, args.time)
+		end
+	end,
+	SetDeckVolume = function(deck, args)
+		if isFiniteNumber(args.volume) then
+			DJSystem.SetDeckVolume(deck, args.volume)
+		end
+	end,
+}
+
+local mixerActions = {
+	SetCrossfader = function(args)
+		if isFiniteNumber(args.position) then
+			DJSystem.CancelCrossfade()
+			DJSystem.SetCrossfader(args.position)
+		end
+	end,
+	CrossfadeOver = function(args)
+		if
+			isFiniteNumber(args.beats)
+			and args.beats > 0
+			and args.beats <= Config.Deck.MaxCrossfadeBeats
+			and isDeck(args.fromDeck)
+		then
+			DJSystem.CrossfadeOver(args.beats, args.fromDeck)
+		end
+	end,
+	CancelCrossfade = function()
+		DJSystem.CancelCrossfade()
+	end,
+}
+
+local crateActions = {
+	CreateCrate = function(player, args)
+		local name = filterCrateName(player, args.name)
+		return name ~= nil and CrateStore.Create(player.UserId, name)
+	end,
+	DeleteCrate = function(player, args)
+		return type(args.name) == "string" and CrateStore.Delete(player.UserId, args.name)
+	end,
+	AddToCrate = function(player, args)
+		return isTrackIndex(args.trackIndex)
+			and type(args.crate) == "string"
+			and CrateStore.AddTrack(player.UserId, args.crate, DJSystem.Library[args.trackIndex].id)
+	end,
+	RemoveFromCrate = function(player, args)
+		return isTrackIndex(args.trackIndex)
+			and type(args.crate) == "string"
+			and CrateStore.RemoveTrack(player.UserId, args.crate, DJSystem.Library[args.trackIndex].id)
+	end,
+	ReorderCrate = function(player, args)
+		return isTrackIndex(args.trackIndex)
+			and type(args.crate) == "string"
+			and isFiniteNumber(args.targetPos)
+			and CrateStore.MoveTrack(player.UserId, args.crate, DJSystem.Library[args.trackIndex].id, args.targetPos)
+	end,
+}
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	releaseBooth(player)
+	lastCrateRequestAt[player] = nil
+	CrateStore.Unload(player.UserId)
+end)
+
+game:BindToClose(function()
+	for _, player in Players:GetPlayers() do
+		CrateStore.Unload(player.UserId)
+	end
+end)
+
+prompt.Triggered:Connect(function(player)
+	if currentDJ ~= nil then
+		return
+	end
+	currentDJ = player
+	DJSystem.SetBoothHolder(player)
+	AutoDJ.Stop()
+	prompt.Enabled = false
+	actionRemote:FireClient(player, { action = "TakeoverGranted" })
+	log(player.Name .. " took the booth.")
+end)
+
+prompt.PromptButtonHoldBegan:Connect(function(player)
+	if currentDJ == player then
+		releaseBooth(player)
+	end
+end)
+
+local sinceSync = 0
+RunService.Heartbeat:Connect(function(dt)
+	DJSystem.Tick()
+	if DJSystem.NamesResolved and not libraryPublished then
+		libraryPublished = true
+		publishLibrary()
+	end
+	sinceSync += dt
+	if sinceSync >= STATE_SYNC_INTERVAL_SECONDS then
+		sinceSync = 0
+		stateSyncRemote:FireAllClients({
+			deck1 = DJSystem.GetState(1),
+			deck2 = DJSystem.GetState(2),
+			xfPos = DJSystem.GetCrossfaderPos(),
+			autoDJ = currentDJ == nil,
+			djName = if currentDJ then currentDJ.Name else nil,
+		})
+	end
+end)
+
+actionRemote.OnServerEvent:Connect(function(player, args)
+	if type(args) ~= "table" then
+		return
+	end
+	if args.action == "ReleaseBooth" then
+		releaseBooth(player)
+		return
+	end
+	if currentDJ ~= player then
+		return
+	end
+	local deckAction = deckActions[args.action]
+	if deckAction then
+		if isDeck(args.deck) then
+			deckAction(args.deck, args)
+		end
+		return
+	end
+	local mixerAction = mixerActions[args.action]
+	if mixerAction then
+		mixerAction(args)
+	end
+end)
+
+cratesRemote.OnServerEvent:Connect(function(player, args)
+	if type(args) ~= "table" then
+		return
+	end
+	local crateAction = crateActions[args.action]
+	if not crateAction or not passesSpamGuard(lastCrateRequestAt, player, Config.Crates.RequestSpamGuardSeconds) then
+		return
+	end
+	if crateAction(player, args) == true then
+		scheduleSave(player.UserId)
+		pushCrates(player)
+	end
+end)
