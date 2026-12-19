@@ -16,6 +16,12 @@ return {
 		TempoRange = 0.2,
 		NudgeAmount = 0.08,
 	},
+	MusicZones = {
+		FadeDistance = 14,
+		DistantCutoffHz = 650,
+		DistantVolume = 0.75,
+		SmoothingSeconds = 0.35,
+	},
 	Window = {
 		MaxWidth = 1400,
 		MaxHeight = 900,

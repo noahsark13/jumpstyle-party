@@ -22,7 +22,8 @@
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
-        "Lighting": { "$path": "src/StarterPlayerScripts/Lighting" }
+        "Lighting": { "$path": "src/StarterPlayerScripts/Lighting" },
+        "DJ": { "$path": "src/StarterPlayerScripts/DJ" }
       }
     },
     "StarterGui": {

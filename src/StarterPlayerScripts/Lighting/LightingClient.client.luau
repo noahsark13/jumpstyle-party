@@ -4,12 +4,15 @@ local Workspace = game:GetService("Workspace")
 
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
-local BuildConfig = LightingConfig.Build
 local BeamConfig = LightingConfig.Beam
 local HazeConfig = LightingConfig.Haze
+local SmokeConfig = LightingConfig.Smoke
+local FadeConfig = LightingConfig.Fade
 local FlashConfig = LightingConfig.Flash
 local FixtureConfig = LightingConfig.Fixture
 local BlinderConfig = LightingConfig.Blinder
+local SequenceConfig = LightingConfig.Sequence
+local ParticleConfig = LightingConfig.Particles
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
 local state = {
@@ -22,7 +25,7 @@ local state = {
 
 local fireConfetti
 local applyEmitterToggles
-local dropSmoke = false
+local confettiTintStale = true
 
 lightingEvent.OnClientEvent:Connect(function(packet)
 	if type(packet) ~= "table" then
@@ -77,7 +80,7 @@ end
 
 local fixtureMoverCount = 1
 
-local CONFETTI_BURST = 90
+local CONFETTI_BURST = 130
 
 fireConfetti = function()
 	for _, fixture in ipairs(fixtures) do
@@ -92,15 +95,15 @@ end
 
 applyEmitterToggles = function()
 	local controls = state.controls
-	local blackout = controls.blackout == true
 
 	for _, fixture in ipairs(fixtures) do
-		if fixture.emitter then
-			if fixture.type == LightingTypes.FixtureType.Smoke then
-				fixture.emitter.Enabled = (not blackout) and (controls.smoke == true or dropSmoke)
-			elseif fixture.type == LightingTypes.FixtureType.Bubbles then
-				fixture.emitter.Enabled = (not blackout) and (controls.bubbles == true)
+		if fixture.type == LightingTypes.FixtureType.Smoke and fixture.emitters then
+			local spraying = controls.smoke == true
+			for _, emitter in fixture.emitters do
+				emitter.Enabled = spraying
 			end
+		elseif fixture.type == LightingTypes.FixtureType.Bubbles and fixture.emitter then
+			fixture.emitter.Enabled = controls.bubbles == true
 		end
 	end
 end
@@ -230,7 +233,6 @@ local function findFlashParts(fixture, model)
 	fixture.flashHome = pose.home
 	fixture.flashDirection = pose.direction
 	fixture.flashLength = pose.length
-	fixture.flashSide = model:GetAttribute("Side")
 	if fixture.beam then
 		fixture.beam.Brightness = FlashConfig.BeamBrightness
 	end
@@ -253,6 +255,35 @@ local function captureBeamShape(fixture, shapes)
 	fixture.beamShape = shape
 end
 
+local function placeInSequence(rig)
+	local stageEnd = rig:GetAttribute("StageEnd")
+	local backEnd = rig:GetAttribute("BackEnd")
+	if not (stageEnd and backEnd) then
+		return
+	end
+
+	local span = backEnd - stageEnd
+	local axis = span.Unit
+	local across = axis:Cross(Vector3.yAxis)
+	local widest = {}
+	for _, fixture in fixtures do
+		if fixture.group ~= "" then
+			local offset = fixture.model:GetBoundingBox().Position - stageEnd
+			local lateral = offset:Dot(across)
+			fixture.station =
+				math.round(math.clamp(offset:Dot(axis) / span.Magnitude, 0, 1) * (SequenceConfig.Stations - 1))
+			fixture.side = math.round(math.sign(lateral))
+			fixture.lateral = math.abs(lateral)
+			widest[fixture.group] = math.max(widest[fixture.group] or 1, fixture.lateral)
+		end
+	end
+	for _, fixture in fixtures do
+		if fixture.lateral then
+			fixture.lateral /= widest[fixture.group]
+		end
+	end
+end
+
 local function gatherFixtures()
 	fixtures = {}
 	local shapes = {}
@@ -264,6 +295,7 @@ local function gatherFixtures()
 	end
 
 	local moverSlot = 0
+	local groupCounts = {}
 
 	for _, model in ipairs(rig:GetDescendants()) do
 		if model:IsA("Model") then
@@ -283,9 +315,18 @@ local function gatherFixtures()
 					reactive = LightingTypes.attr(model, "Reactive"),
 					movable = LightingTypes.attr(model, "Movable"),
 					group = LightingTypes.attr(model, "Group"),
+					groupDefault = LightingTypes.attr(model, "GroupActive"),
+					moveScale = LightingTypes.attr(model, "MoveScale"),
 
 					moveAmount = 0,
 				}
+
+				local side = model:GetAttribute("Side")
+				if type(side) ~= "number" then
+					side = groupCounts[fixture.group] or 0
+					groupCounts[fixture.group] = side + 1
+				end
+				fixture.flashSide = side
 
 				if yoke then
 					fixture.yokeHome = homeOf(yoke)
@@ -321,12 +362,12 @@ local function gatherFixtures()
 					moverSlot += 1
 				end
 
-				if
-					fixtureType == LightingTypes.FixtureType.Smoke
-					or fixtureType == LightingTypes.FixtureType.Bubbles
-				then
+				if fixtureType == LightingTypes.FixtureType.Bubbles then
 					fixture.emitter = findEmitter(model)
-				elseif fixtureType == LightingTypes.FixtureType.Confetti then
+				elseif
+					fixtureType == LightingTypes.FixtureType.Smoke
+					or fixtureType == LightingTypes.FixtureType.Confetti
+				then
 					fixture.emitters = findEmitters(model)
 				end
 
@@ -343,12 +384,18 @@ local function gatherFixtures()
 					findScreenParts(fixture, model)
 				elseif fixtureType == LightingTypes.FixtureType.Blinder then
 					fixture.column = model:GetAttribute("Column")
+					if fixture.column then
+						fixture.flashSide = fixture.column
+					end
 				end
 
 				table.insert(fixtures, fixture)
 			end
 		end
 	end
+
+	placeInSequence(rig)
+	confettiTintStale = true
 
 	beamShapes = shapes
 	fixtureMoverCount = math.max(1, moverSlot)
@@ -465,16 +512,62 @@ local function approach(current, target, ratePerSecond, dt)
 	return current
 end
 
+local MAX_PALETTE_LAYERS = 4
+local paletteLayers = { { palette = LightingTypes.Palettes[state.controls.paletteIndex], alpha = 1 } }
+
+local function stepPalette(palette, dt)
+	if paletteLayers[#paletteLayers].palette ~= palette then
+		if #paletteLayers >= MAX_PALETTE_LAYERS then
+			table.remove(paletteLayers, 1)
+		end
+		table.insert(paletteLayers, { palette = palette, alpha = 0 })
+	end
+	for index = 2, #paletteLayers do
+		local layer = paletteLayers[index]
+		layer.alpha = math.min(1, layer.alpha + dt / FadeConfig.PaletteSeconds)
+	end
+	while #paletteLayers > 1 and paletteLayers[2].alpha >= 1 do
+		table.remove(paletteLayers, 1)
+		confettiTintStale = true
+	end
+end
+
+local function paletteColor(phase, offset)
+	local color = gradientColor(paletteLayers[1].palette, phase, offset)
+	for index = 2, #paletteLayers do
+		local layer = paletteLayers[index]
+		color = lerpColor(color, gradientColor(layer.palette, phase, offset), smoothstep(layer.alpha))
+	end
+	return color
+end
+
 local WHITE = Color3.new(1, 1, 1)
 local Handlers = {}
+
+local function tintParticles(phase)
+	local tintConfetti = confettiTintStale or #paletteLayers > 1
+	confettiTintStale = false
+	for _, fixture in fixtures do
+		if fixture.type == LightingTypes.FixtureType.Bubbles and fixture.emitter then
+			fixture.emitter.Color = ColorSequence.new(
+				WHITE:Lerp(paletteColor(phase, 0), ParticleConfig.BubbleTint),
+				WHITE:Lerp(paletteColor(phase, ParticleConfig.BubbleColorSteps), ParticleConfig.BubbleTint)
+			)
+		elseif tintConfetti and fixture.type == LightingTypes.FixtureType.Confetti and fixture.emitters then
+			for index, emitter in fixture.emitters do
+				emitter.Color = ColorSequence.new(WHITE:Lerp(paletteColor(0, index - 1), ParticleConfig.ConfettiTint))
+			end
+		end
+	end
+end
 
 local PAN_RANGE_RAD = math.rad(120)
 local TILT_RANGE_RAD = math.rad(75)
 
 local LENS_OFF_COLOR = Color3.fromRGB(18, 18, 22)
 
-local function aimYoke(fixture, panRadians, tiltRadians, freezeMotion)
-	if not (fixture.yoke and fixture.yokeHome) or freezeMotion then
+local function aimYoke(fixture, panRadians, tiltRadians)
+	if not (fixture.yoke and fixture.yokeHome) then
 		return
 	end
 	if fixture.head then
@@ -520,7 +613,7 @@ local function hazeBrightness(haze)
 end
 
 local function renderMovingHead(fixture, params)
-	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD, params.freezeMotion)
+	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD)
 	shapeBeam(fixture, params.beamSpread)
 
 	if fixture.beam then
@@ -530,12 +623,12 @@ local function renderMovingHead(fixture, params)
 		local base = if params.strobeActive then HazeConfig.StrobeAlpha else HazeConfig.BeamAlpha
 		local shown = if params.strobeActive or params.outputOff
 			then lit
-			else FixtureConfig.BeamFloor + (1 - FixtureConfig.BeamFloor) * lit
+			else (FixtureConfig.BeamFloor + (1 - FixtureConfig.BeamFloor) * lit) * params.fade
 		local alpha = math.clamp(shown * base * params.haze, 0, 1)
 		local key = math.floor(alpha * 128)
 		if fixture._beamTransparencyKey ~= key then
 			fixture._beamTransparencyKey = key
-			fixture.beam.Transparency = NumberSequence.new(1 - alpha)
+			fixture.beam.Transparency = NumberSequence.new(if key == 0 then 1 else 1 - alpha)
 		end
 
 		local hazeKey = math.floor(params.haze * 100)
@@ -593,24 +686,12 @@ Handlers[LightingTypes.FixtureType.Blinder] = function(fixture, params)
 					* math.sin(
 						(params.beats / BlinderConfig.WaveBeats - fixture.column * BlinderConfig.WaveStep) * 2 * math.pi
 					)
-			level = BlinderConfig.IdleLevel + (BlinderConfig.PulseLevel - BlinderConfig.IdleLevel) * lit * wave
-		end
-		if params.flash then
-			local gate = params.beats * FlashConfig.GateDivision
-			local step = math.floor(gate)
-			if (step + fixture.column) % 2 == 0 then
-				level = math.max(level, 1 - (gate - step) * FlashConfig.Decay)
-			end
+			level = (BlinderConfig.IdleLevel + (BlinderConfig.PulseLevel - BlinderConfig.IdleLevel) * lit * wave)
+				* params.fade
 		end
 	end
 
-	local key = math.floor(level * 64)
-	if fixture._blinderKey == key then
-		return
-	end
-	fixture._blinderKey = key
-
-	local color = BlinderConfig.WarmColor:Lerp(BlinderConfig.HotColor, level ^ BlinderConfig.HotCurve)
+	local color = paletteColor(params.colorPhase, fixture.column * BlinderConfig.ColorStep)
 	fixture.lens.Color = LENS_OFF_COLOR:Lerp(color, level)
 	if fixture.light then
 		fixture.light.Color = color
@@ -621,28 +702,12 @@ end
 local FloorConfig = LightingConfig.Floor
 local ScreenConfig = LightingConfig.Screen
 local FLOOR_DARK = Color3.fromRGB(6, 6, 10)
-local FLASH_WHITE = Color3.new(1, 1, 1)
-
-local function mixWhite(color, whiteMix)
-	if whiteMix > 0 then
-		return color:Lerp(FLASH_WHITE, whiteMix)
-	end
-	return color
-end
-
 Handlers[LightingTypes.FixtureType.Flash] = function(fixture, params)
 	if not fixture.flashOrigin then
 		return
 	end
 
-	local level = 0
-	if params.flash and not params.outputOff then
-		local gate = params.beats * FlashConfig.GateDivision
-		local step = math.floor(gate)
-		if (step + fixture.flashSide) % 2 == 0 then
-			level = math.max(0, 1 - (gate - step) * FlashConfig.Decay)
-		end
-	end
+	local level = params.flashLevel
 
 	local key = math.floor(level * 64)
 	if key == 0 then
@@ -655,10 +720,10 @@ Handlers[LightingTypes.FixtureType.Flash] = function(fixture, params)
 
 	local yaw = math.rad(FlashConfig.SweepDegrees)
 		* math.sin(params.beats / FlashConfig.SweepBeats * 2 * math.pi + fixture.flashIndex * FlashConfig.IndexPhase)
-	local color = params.col:Lerp(WHITE, FlashConfig.WhiteMix)
+	local color = params.col
 
 	if fixture.head then
-		aimYoke(fixture, yaw, 0, false)
+		aimYoke(fixture, yaw, 0)
 		tintLens(fixture, color, level)
 		if fixture.flare then
 			fixture.flare.ImageColor3 = color
@@ -695,8 +760,8 @@ Handlers[LightingTypes.FixtureType.Floor] = function(fixture, params)
 			local on = (tile.col + tile.row + beatIndex) % 2 == 0
 			level = params.inten * (if on then 1 else FloorConfig.OffLevel)
 		end
-		local color = gradientColor(params.palette, params.colorPhase, (tile.col + tile.row) * FloorConfig.ColorStep)
-		tile.part.Color = FLOOR_DARK:Lerp(mixWhite(color, params.whiteMix), math.clamp(level, 0, 1))
+		local color = paletteColor(params.colorPhase, (tile.col + tile.row) * FloorConfig.ColorStep)
+		tile.part.Color = FLOOR_DARK:Lerp(color, math.clamp(level, 0, 1))
 	end
 end
 
@@ -704,13 +769,13 @@ Handlers[LightingTypes.FixtureType.Screen] = function(fixture, params)
 	if not fixture.gui then
 		return
 	end
-	local palette, phase, whiteMix = params.palette, params.colorPhase, params.whiteMix
+	local phase = params.colorPhase
 	if fixture.gradient then
 		local spread = ScreenConfig.GradientSpread
 		fixture.gradient.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, mixWhite(gradientColor(palette, phase, 0), whiteMix)),
-			ColorSequenceKeypoint.new(0.5, mixWhite(gradientColor(palette, phase, spread), whiteMix)),
-			ColorSequenceKeypoint.new(1, mixWhite(gradientColor(palette, phase, spread * 2), whiteMix)),
+			ColorSequenceKeypoint.new(0, paletteColor(phase, 0)),
+			ColorSequenceKeypoint.new(0.5, paletteColor(phase, spread)),
+			ColorSequenceKeypoint.new(1, paletteColor(phase, spread * 2)),
 		})
 	end
 	local scroll = (params.beats / ScreenConfig.ScrollBeats) % 1
@@ -720,7 +785,7 @@ Handlers[LightingTypes.FixtureType.Screen] = function(fixture, params)
 	end
 	fixture.gui.Brightness = if params.outputOff
 		then 0
-		else ScreenConfig.BaseBrightness + ScreenConfig.PulseBrightness * math.clamp(params.inten, 0, 1)
+		else (ScreenConfig.BaseBrightness + ScreenConfig.PulseBrightness * math.clamp(params.inten, 0, 1)) * params.fade
 end
 
 local LaserPatterns = LightingTypes.LaserPatterns
@@ -734,7 +799,9 @@ local function laserTransparency(params)
 		return 1
 	end
 	local lit = math.clamp(params.inten, 0, 1)
-	local alpha = if params.strobeActive then lit else HazeConfig.LaserAlpha - (1 - lit) * HazeConfig.LaserDim
+	local alpha = if params.strobeActive
+		then lit
+		else (HazeConfig.LaserAlpha - (1 - lit) * HazeConfig.LaserDim) * params.fade
 	return 1 - math.clamp(alpha * params.haze, 0, 1)
 end
 
@@ -755,7 +822,7 @@ local function laserRandomEndPosition(beam, spread, length, dt)
 end
 
 Handlers[LightingTypes.FixtureType.Laser] = function(fixture, params)
-	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD, params.freezeMotion)
+	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD)
 
 	if not fixture.laserBeams then
 		return
@@ -778,7 +845,7 @@ Handlers[LightingTypes.FixtureType.Laser] = function(fixture, params)
 	local transparencySeq = fixture._laserTransparencySeq
 
 	local color = ColorSequence.new(params.col)
-	tintLens(fixture, params.col, params.outputOff and 0 or 1)
+	tintLens(fixture, params.col, if params.outputOff then 0 else params.fade)
 	local width = laser.beamWidth * LASER_GLOW_WIDTH
 
 	local hazeKey = math.floor(params.haze * 100)
@@ -817,86 +884,86 @@ local function isMover(fixtureType)
 	return LightingTypes.Moving[fixtureType] == true
 end
 
-local function movementEnabled(fixture, groups)
-	if not isMover(fixture.type) then
-		return false
-	end
-	if fixture.movable == false then
-		return false
-	end
-	if fixture.group == nil or fixture.group == "" then
-		return true
-	end
-	return groups[fixture.group] == true
-end
-
 local MOVE_RAMP_TIME = 0.9
 
 local STROBE_DIV = 8
+local SWEEP_AMPLITUDE = 0.86
 
 local COLOR_SPREAD = 0.6
 
-local BUILD_STROBE_DIVISIONS = { 1, 2, 4, 8 }
-local DROP_FLASH_BEATS = 1
-
-local firedDropAt = 0
-
 local params = {}
 
-local function buildPhase(controls, now, beatLength)
-	local buildAmount = 0
-	if controls.build and controls.buildStart > 0 then
-		buildAmount = math.clamp((now - controls.buildStart) / (BuildConfig.RampBeats * beatLength), 0, 1)
+local function sequencePace()
+	return SequenceConfig.BarBeats / SequenceConfig.Stations
+end
+
+local SequencePatterns = {
+	function(fixture)
+		local hit = fixture.station * sequencePace()
+		return hit, 1, (hit + SequenceConfig.BarBeats / 2) % SequenceConfig.BarBeats, SequenceConfig.EchoLevel
+	end,
+	function(fixture)
+		local hit = fixture.station * sequencePace() / 2
+		local second = hit + SequenceConfig.BarBeats / 2
+		if fixture.side == 0 then
+			return hit, 1, second, 1
+		end
+		local leads = (fixture.station % 2 == 0) == (fixture.side > 0)
+		return if leads then hit else second, 1, nil, 0
+	end,
+	function(fixture)
+		local pace = sequencePace() / 2
+		local back = SequenceConfig.BarBeats - pace * (fixture.station + 1)
+		return fixture.station * pace, 1, back, 1
+	end,
+	function(fixture)
+		local hit = fixture.station * sequencePace() / 2 + fixture.lateral * SequenceConfig.SpreadBeats
+		return hit, 1, hit + SequenceConfig.BarBeats / 2, 1
+	end,
+}
+
+local function trail(sinceHit, tailBeats)
+	if sinceHit < 0 then
+		return 0
 	end
-	local gap = false
-	local afterglow = nil
-	local beatsSinceDrop = 0
-	if not controls.build and controls.dropAt > 0 then
-		if now < controls.dropAt then
-			gap = true
-		else
-			beatsSinceDrop = (now - controls.dropAt) / beatLength
-			if beatsSinceDrop < BuildConfig.AfterglowBeats then
-				afterglow = beatsSinceDrop / BuildConfig.AfterglowBeats
+	return math.max(0, 1 - sinceHit / tailBeats)
+end
+
+local function sequenceLevel(fixture, beats)
+	local bar = math.floor(beats / SequenceConfig.BarBeats)
+	local level
+
+	if fixture.type == LightingTypes.FixtureType.Floor then
+		level = trail(beats % 1, SequenceConfig.FloorTailBeats)
+	elseif fixture.type == LightingTypes.FixtureType.Blinder then
+		local distance = if bar % 2 == 0 then fixture.lateral else 1 - fixture.lateral
+		level = trail((beats - distance * SequenceConfig.WallRippleBeats) % 1, SequenceConfig.WallTailBeats)
+	else
+		level = 0
+		for age = 0, 1 do
+			local pattern = SequencePatterns[(bar - age) % #SequencePatterns + 1]
+			local intoBar = beats - (bar - age) * SequenceConfig.BarBeats
+			local first, firstLevel, second, secondLevel = pattern(fixture)
+			level = math.max(level, firstLevel * trail(intoBar - first, SequenceConfig.TailBeats))
+			if second then
+				level = math.max(level, secondLevel * trail(intoBar - second, SequenceConfig.TailBeats))
 			end
 		end
 	end
-	return buildAmount, gap, afterglow, beatsSinceDrop
+	return math.max(level, SequenceConfig.EmberLevel)
 end
 
 RunService.RenderStepped:Connect(function(dt)
 	local controls = state.controls
-	local palette = LightingTypes.Palettes[controls.paletteIndex] or LightingTypes.Palettes[1]
+	stepPalette(LightingTypes.Palettes[controls.paletteIndex] or LightingTypes.Palettes[1], dt)
 
 	local beats = beatPosition()
 	local beatFraction = beats % 1
 
 	local pulse = (1 - beatFraction) ^ 3
 
-	local now = Workspace:GetServerTimeNow()
-	local beatLength = 60 / state.bpm
-	local buildAmount, dropGap, afterglow, beatsSinceDrop = buildPhase(controls, now, beatLength)
-
-	if controls.dropAt > 0 and now >= controls.dropAt and firedDropAt ~= controls.dropAt then
-		firedDropAt = controls.dropAt
-		if beatsSinceDrop < DROP_FLASH_BEATS then
-			fireConfetti()
-		end
-	end
-	local smokeWanted = afterglow ~= nil
-	if smokeWanted ~= dropSmoke then
-		dropSmoke = smokeWanted
-		applyEmitterToggles()
-	end
-
 	local energy = controls.energy
-	if afterglow then
-		energy += (1 - energy) * (1 - afterglow)
-	end
-
 	local speed = math.max(0.05, controls.speed)
-		* (1 + BuildConfig.SpeedUp * buildAmount)
-		* (1 + BuildConfig.DropSpeedUp * (if afterglow then 1 - afterglow else 0))
 
 	local cyclesPerSecond
 	if controls.bpmSync then
@@ -912,7 +979,6 @@ RunService.RenderStepped:Connect(function(dt)
 	unisonRaw = approach(unisonRaw, controls.unison and 1 or 0, 1 / UNISON_TIME, dt)
 	unisonAmount = smoothstep(unisonRaw)
 
-	local amplitude = (0.3 + 0.7 * energy) * (1 - BuildConfig.Converge * buildAmount)
 	local groups = controls.groups
 
 	local moverCount = fixtureMoverCount
@@ -928,19 +994,11 @@ RunService.RenderStepped:Connect(function(dt)
 		strobeGate = ((beats * STROBE_DIV) % 1 < 0.5) and 1 or 0
 	end
 
-	local buildDivision =
-		BUILD_STROBE_DIVISIONS[math.min(#BUILD_STROBE_DIVISIONS, math.floor(buildAmount * #BUILD_STROBE_DIVISIONS) + 1)]
-	local buildGate = ((beats * buildDivision) % 1 < 0.5) and 1 or 0
-	local dropFlash = if afterglow and beatsSinceDrop < DROP_FLASH_BEATS
-		then (1 - beatsSinceDrop / DROP_FLASH_BEATS) ^ 2
-		else 0
-	local whiteMix = math.max(BuildConfig.WhiteMix * buildAmount, dropFlash)
-
 	local phase = colorPhase()
+	tintParticles(phase)
 
 	local laser = controls.laser
-	local laserSpreadTarget = laser.spread * (1 - BuildConfig.LaserNarrow * buildAmount)
-	laserSpreadCurrent += (laserSpreadTarget - laserSpreadCurrent) * math.clamp(dt * 4, 0, 1)
+	laserSpreadCurrent += (laser.spread - laserSpreadCurrent) * math.clamp(dt * 4, 0, 1)
 
 	beamSpreadCurrent += (controls.beamSpread - beamSpreadCurrent) * math.clamp(dt * BeamConfig.EaseRate, 0, 1)
 
@@ -950,24 +1008,55 @@ RunService.RenderStepped:Connect(function(dt)
 	laserRandomBlend = approach(laserRandomBlend, (laser.pattern == "random") and 1 or 0, 1 / RANDOM_BLEND_TIME, dt)
 	local randomBlendEased = smoothstep(laserRandomBlend)
 
-	local outputOff = (controls.blackout == true) or (controls.lightsOff == true) or dropGap
-	local freezeMotion = (controls.blackout == true)
+	local hardOff = controls.blackout == true
+
+	local smokeLevel = LightingTypes.smokeLevel(controls, Workspace:GetServerTimeNow(), SmokeConfig)
+	local dimmer = math.min(energy / HazeConfig.NormalBright, 1)
+	local boost = math.max(energy - HazeConfig.NormalBright, 0) / (1 - HazeConfig.NormalBright)
+	local brightHaze = HazeConfig.Normal + (HazeConfig.Max - HazeConfig.Normal) * boost
+	local beamHaze = brightHaze * (1 + SmokeConfig.BeamBoost * smokeLevel)
+
+	local flashGate = beats * FlashConfig.GateDivision
+	local flashStep = math.floor(flashGate)
+	local flashDecay = math.max(0, 1 - (flashGate - flashStep) * FlashConfig.Decay)
 
 	for index, fixture in ipairs(fixtures) do
 		local handler = Handlers[fixture.type]
 
 		if handler and fixture.reactive ~= false then
-			local color = gradientColor(palette, phase, (index - 1) * COLOR_SPREAD)
-			if whiteMix > 0 then
-				color = color:Lerp(WHITE, whiteMix)
-			end
+			local sequenced = controls.sequence and fixture.station ~= nil
+			local colorOffset = if sequenced
+				then fixture.station / SequenceConfig.Stations * SequenceConfig.ColorSpread
+				else (index - 1) * COLOR_SPREAD
+			local color = paletteColor(phase, colorOffset)
 
-			local enabled = movementEnabled(fixture, groups)
+			local groupState = groups[fixture.group]
+			local groupOn = if groupState then groupState.on else (fixture.group == "" or fixture.groupDefault)
+			fixture.fade = approach(
+				fixture.fade or (if groupOn then 1 else 0),
+				if groupOn then 1 else 0,
+				1 / (if groupOn then FadeConfig.InSeconds else FadeConfig.OutSeconds),
+				dt
+			)
+			local fade = smoothstep(fixture.fade)
+
+			local flashing = sequenced or (groupState ~= nil and groupState.flash)
+			local flashLevel = nil
+			if flashing and not hardOff then
+				if sequenced then
+					flashLevel = sequenceLevel(fixture, beats)
+				else
+					flashLevel = if (flashStep + fixture.flashSide) % 2 == 0 then flashDecay else 0
+				end
+			end
+			local fixtureOff = hardOff or not (fade > 0 or flashLevel ~= nil)
+
+			local enabled = (fade > 0 or flashing) and isMover(fixture.type) and fixture.movable ~= false
 			fixture.moveAmount = approach(fixture.moveAmount, enabled and 1 or 0, 1 / MOVE_RAMP_TIME, dt)
 			local moveEase = smoothstep(fixture.moveAmount)
 
 			local panA, tiltA = 0, 0
-			if isMover(fixture.type) and fixture.movable ~= false and not freezeMotion then
+			if isMover(fixture.type) and fixture.movable ~= false then
 				local slot = fixture.moverSlot or 0
 				local spreadOffset = (moverCount > 1) and (slot / moverCount * (2 * math.pi)) or 0
 
@@ -979,44 +1068,41 @@ RunService.RenderStepped:Connect(function(dt)
 				local panSweep = panOsc + (panOscUnison - panOsc) * unisonAmount
 				local tiltSweep = tiltOsc + (tiltOscUnison - tiltOsc) * unisonAmount
 
-				local panTarget = panMid + panHalf * panSweep * amplitude
-				local tiltTarget = tiltMid + tiltHalf * tiltSweep * amplitude
+				local panTarget = panMid + panHalf * panSweep * SWEEP_AMPLITUDE
+				local tiltTarget = tiltMid + tiltHalf * tiltSweep * SWEEP_AMPLITUDE
 
-				panA = panMid + (panTarget - panMid) * moveEase
-				tiltA = tiltMid + (tiltTarget - tiltMid) * moveEase
+				panA = panMid + (panTarget - panMid) * moveEase * fixture.moveScale
+				tiltA = tiltMid + (tiltTarget - tiltMid) * moveEase * fixture.moveScale
 			end
 
 			local intensity
-			if outputOff then
+			if fixtureOff then
 				intensity = 0
+			elseif flashLevel then
+				intensity = flashLevel * strobeGate * dimmer
 			elseif strobeActive then
-				intensity = strobeGate
-			elseif controls.bpmSync or afterglow then
+				intensity = strobeGate * dimmer
+			elseif controls.bpmSync then
 				intensity = energy * (0.3 + 0.7 * pulse)
 			else
 				intensity = energy
 			end
-			if not outputOff then
-				if buildAmount > 0 then
-					intensity += (buildGate - intensity) * buildAmount
-				end
-				intensity = math.max(intensity, dropFlash)
+			if not fixtureOff and not flashLevel then
+				intensity *= fade
 			end
 
 			params.col = color
 			params.inten = intensity
 			params.panA = panA
 			params.tiltA = tiltA
-			params.strobeActive = strobeActive or buildAmount > 0.5 or dropFlash > 0
-			params.outputOff = outputOff
-			params.freezeMotion = freezeMotion
-			params.palette = palette
+			params.strobeActive = flashLevel ~= nil or strobeActive
+			params.outputOff = fixtureOff
+			params.flashLevel = flashLevel or 0
+			params.fade = if flashLevel then 1 else fade * dimmer
 			params.colorPhase = phase
 			params.beats = beats
-			params.whiteMix = whiteMix
 			params.beamSpread = beamSpreadCurrent
-			params.haze = controls.haze
-			params.flash = controls.flash
+			params.haze = beamHaze
 			params.laser = laser
 			params.laserSpread = laserSpreadCurrent
 			params.laserPatternBlend = patternBlendEased

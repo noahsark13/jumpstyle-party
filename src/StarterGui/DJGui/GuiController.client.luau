@@ -567,8 +567,10 @@ local function rebuildCrateGrid()
 		local accent = card:FindFirstChild("CustomAccent")
 		local del = card:FindFirstChild("DeleteBtn")
 		if icon then
-			icon.Image = (e.icon and e.icon ~= "") and e.icon or ""
-			icon.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			local hasImage = e.icon ~= nil and e.icon ~= ""
+			icon.Image = if hasImage then e.icon else ""
+			icon.Initial.Visible = not hasImage
+			icon.Initial.Text = string.upper(string.sub(e.label, 1, 1))
 		end
 		if nm then
 			nm.Text = e.label
@@ -585,6 +587,7 @@ local function rebuildCrateGrid()
 			if e.custom then
 				local armed = false
 				local resetToken = 0
+				local idleBackground = del.BackgroundColor3
 				del.MouseButton1Click:Connect(function()
 					if not armed then
 						armed = true
@@ -596,7 +599,7 @@ local function rebuildCrateGrid()
 							if myToken == resetToken and armed then
 								armed = false
 								del.Text = "\u{1F5D1}"
-								del.BackgroundColor3 = Color3.fromRGB(70, 35, 40)
+								del.BackgroundColor3 = idleBackground
 							end
 						end)
 					else

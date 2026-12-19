@@ -16,7 +16,7 @@ local crossfader = root:WaitForChild("CrossfaderPanel")
 local peekTab = gui:WaitForChild("PeekTab")
 
 local SCREEN_MARGIN = 20
-local TITLE_BAR_HEIGHT = 26
+local TITLE_BAR_HEIGHT = titleBar.Size.Y.Offset
 local KEEP_ON_SCREEN_PX = 80
 local HIDDEN_DROP_PX = 40
 local BOTTOM_REVEAL_PX = 60
@@ -61,6 +61,7 @@ local scale = 1
 local wantedPos = Vector2.zero
 local windowPos = Vector2.zero
 local hidden = false
+local userPlaced = false
 local peekShown = false
 local moveStart: { input: Vector2, window: Vector2 }? = nil
 local resizeStart: { input: Vector2, size: Vector2, axes: Vector2 }? = nil
@@ -177,6 +178,7 @@ moveDetector.DragStart:Connect(function(inputPosition: Vector2)
 		return
 	end
 	stopSlide()
+	userPlaced = true
 	moveStart = { input = inputPosition, window = windowPos }
 end)
 
@@ -219,6 +221,7 @@ local function bindResizeHandle(handle: GuiObject, axes: Vector2)
 			return
 		end
 		stopSlide()
+		userPlaced = true
 		resizeStart = { input = inputPosition, size = size, axes = axes }
 		refresh()
 	end)
@@ -248,6 +251,9 @@ hideButton.MouseButton1Click:Connect(hideWindow)
 peekTab.MouseButton1Click:Connect(showWindow)
 
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	if not userPlaced then
+		placeDefault()
+	end
 	if hidden then
 		windowPos = clampPosition(wantedPos)
 		root.Position = hiddenPosition()

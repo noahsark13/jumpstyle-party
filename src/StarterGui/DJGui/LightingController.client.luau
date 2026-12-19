@@ -5,7 +5,7 @@ local Workspace = game:GetService("Workspace")
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
 local BeamConfig = LightingConfig.Beam
-local HazeConfig = LightingConfig.Haze
+local GroupHighlightConfig = LightingConfig.GroupHighlight
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
 local root = script.Parent:WaitForChild("Root")
@@ -25,8 +25,16 @@ local audioViewElements = {
 
 local controls = LightingTypes.defaultControls()
 
-local function sendControl(key, value)
+local ECHO_GUARD_SECONDS = 0.35
+local lastEditAt = 0
+
+local function sendRequest(key, value)
 	lightingEvent:FireServer({ kind = "control", key = key, value = value })
+end
+
+local function sendControl(key, value)
+	lastEditAt = os.clock()
+	sendRequest(key, value)
 end
 
 local COLOR = {
@@ -119,9 +127,10 @@ local function buildPalettes()
 end
 buildPalettes()
 
-local RESET_DIM = Color3.fromRGB(95, 95, 112)
-local RESET_MOVED = Color3.fromRGB(255, 190, 70)
 local RESET_TOLERANCE = 0.01
+local GRAB_MARGIN_PX = 3
+local HANDLE_IDLE = Color3.fromRGB(190, 205, 255)
+local HANDLE_ACTIVE = Color3.fromRGB(255, 255, 255)
 local defaults = LightingTypes.defaultControls()
 
 local function bindFader(fader, minValue, maxValue, formatValue, onChange, neutral: number)
@@ -130,21 +139,28 @@ local function bindFader(fader, minValue, maxValue, formatValue, onChange, neutr
 	local handle = track:WaitForChild("Handle")
 	local valueLabel = fader:WaitForChild("Value")
 	local resetButton = fader:WaitForChild("Reset")
-	local dragging = false
-
-	local function isPointerMove(input: InputObject): boolean
-		return input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch
-	end
+	local hit = fader:WaitForChild("Hit")
+	local dragInput: InputObject? = nil
+	local grabOffset = 0
 
 	local function setVisual(value)
 		local t = math.clamp((value - minValue) / (maxValue - minValue), 0, 1)
 		fill.Size = UDim2.fromScale(1, t)
 		handle.Position = UDim2.fromScale(0.5, 1 - t)
 		valueLabel.Text = formatValue(value)
-		resetButton.ImageColor3 = if math.abs(value - neutral) > (maxValue - minValue) * RESET_TOLERANCE
-			then RESET_MOVED
-			else RESET_DIM
+		resetButton.Visible = math.abs(value - neutral) > (maxValue - minValue) * RESET_TOLERANCE
+	end
+
+	local function moveTo(pointerY: number)
+		local rel = math.clamp((pointerY - grabOffset - track.AbsolutePosition.Y) / track.AbsoluteSize.Y, 0, 1)
+		local value = minValue + (maxValue - minValue) * (1 - rel)
+		setVisual(value)
+		onChange(value)
+	end
+
+	local function release()
+		dragInput = nil
+		handle.BackgroundColor3 = HANDLE_IDLE
 	end
 
 	resetButton.MouseButton1Click:Connect(function()
@@ -152,53 +168,72 @@ local function bindFader(fader, minValue, maxValue, formatValue, onChange, neutr
 		onChange(neutral)
 	end)
 
-	handle.MouseButton1Down:Connect(function()
-		dragging = true
+	hit.InputBegan:Connect(function(input)
+		local isTouch = input.UserInputType == Enum.UserInputType.Touch
+		if dragInput or not (isTouch or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			return
+		end
+		dragInput = input
+		handle.BackgroundColor3 = HANDLE_ACTIVE
+
+		local fromHandle = input.Position.Y - (handle.AbsolutePosition.Y + handle.AbsoluteSize.Y / 2)
+		if math.abs(fromHandle) <= handle.AbsoluteSize.Y / 2 + GRAB_MARGIN_PX then
+			grabOffset = fromHandle
+		else
+			grabOffset = 0
+			moveTo(input.Position.Y)
+		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
-		if
-			input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-		then
-			dragging = false
+		if input == dragInput then
+			release()
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if not dragging or not isPointerMove(input) then
+		local held = dragInput
+		if not held then
 			return
 		end
-		local rel = math.clamp((input.Position.Y - track.AbsolutePosition.Y) / track.AbsoluteSize.Y, 0, 1)
-		local value = minValue + (maxValue - minValue) * (1 - rel)
-		setVisual(value)
-		onChange(value)
+		if held.UserInputType == Enum.UserInputType.Touch then
+			if input == held then
+				moveTo(input.Position.Y)
+			end
+		elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+			moveTo(input.Position.Y)
+		end
 	end)
 
 	return function(value)
-		if not dragging then
+		if not dragInput then
 			setVisual(value)
 		end
 	end
 end
 
 local middle = panel:WaitForChild("Middle")
-local faderBank = middle:WaitForChild("Levels"):WaitForChild("Faders")
+local beamFaders = middle:WaitForChild("Beams"):WaitForChild("Faders")
+local movementSection = middle:WaitForChild("Movement")
+local movementFaders = movementSection:WaitForChild("Faders")
 local lasersSection = middle:WaitForChild("Lasers")
 local laserFaders = lasersSection:WaitForChild("Faders")
-local effectsSection = middle:WaitForChild("Effects")
+local pads = panel:WaitForChild("Pads")
+local holdPads = pads:WaitForChild("Hold")
+local runPads = pads:WaitForChild("Run")
+local airPads = pads:WaitForChild("Air")
 
 local function formatPercent(value)
 	return tostring(math.floor(value * 100 + 0.5))
 end
 
-local setIntensity = bindFader(faderBank:WaitForChild("FaderIntensity"), 0, 1, formatPercent, function(value)
+local setIntensity = bindFader(beamFaders:WaitForChild("FaderIntensity"), 0, 1, formatPercent, function(value)
 	controls.energy = value
 	sendControl("energy", value)
 end, defaults.energy)
 setIntensity(controls.energy)
 
-local setSpeed = bindFader(faderBank:WaitForChild("FaderSpeed"), 0, 3, function(value)
+local setSpeed = bindFader(movementFaders:WaitForChild("FaderSpeed"), 0, 3, function(value)
 	return string.format("x%.1f", value)
 end, function(value)
 	controls.speed = value
@@ -214,14 +249,14 @@ local function rangeToWidth(low, high)
 	return math.max(math.abs(low), math.abs(high))
 end
 
-local setWidth = bindFader(faderBank:WaitForChild("FaderWidth"), 0, 1, formatPercent, function(value)
+local setWidth = bindFader(movementFaders:WaitForChild("FaderWidth"), 0, 1, formatPercent, function(value)
 	local low, high = widthToRange(value)
 	controls.panMin = low
 	controls.panMax = high
 	sendControl("panRange", { min = low, max = high })
 end, rangeToWidth(defaults.panMin, defaults.panMax))
 
-local setHeight = bindFader(faderBank:WaitForChild("FaderHeight"), 0, 1, formatPercent, function(value)
+local setHeight = bindFader(movementFaders:WaitForChild("FaderHeight"), 0, 1, formatPercent, function(value)
 	local low, high = widthToRange(value)
 	controls.tiltMin = low
 	controls.tiltMax = high
@@ -232,7 +267,7 @@ setWidth(rangeToWidth(controls.panMin, controls.panMax))
 setHeight(rangeToWidth(controls.tiltMin, controls.tiltMax))
 
 local BEAM_SPREAD_MAX = BeamConfig.MaxSpread
-local setBeamSpread = bindFader(faderBank:WaitForChild("FaderBeam"), 0, BEAM_SPREAD_MAX, function(value)
+local setBeamSpread = bindFader(beamFaders:WaitForChild("FaderBeam"), 0, BEAM_SPREAD_MAX, function(value)
 	return tostring(math.floor(value / BEAM_SPREAD_MAX * 100 + 0.5))
 end, function(value)
 	controls.beamSpread = value
@@ -240,22 +275,13 @@ end, function(value)
 end, defaults.beamSpread)
 setBeamSpread(controls.beamSpread)
 
-local HAZE_MAX = HazeConfig.Max
-local setHaze = bindFader(faderBank:WaitForChild("FaderHaze"), 0, HAZE_MAX, function(value)
-	return tostring(math.floor(value / HAZE_MAX * 100 + 0.5))
-end, function(value)
-	controls.haze = value
-	sendControl("haze", value)
-end, defaults.haze)
-setHaze(controls.haze)
-
-local toggleRow = effectsSection:WaitForChild("Toggles")
-local hitsRow = effectsSection:WaitForChild("Hits")
+local movementToggles = movementSection:WaitForChild("Toggles")
 local toggleStyles = {}
 
 local function styleToggle(button, on, onBackground)
 	button.BackgroundColor3 = on and (onBackground or COLOR.toggleOnBg) or COLOR.toggleOffBg
-	button.TextColor3 = on and COLOR.toggleOnText or COLOR.toggleOffText
+	local text = button:FindFirstChild("Title") or button
+	text.TextColor3 = on and COLOR.toggleOnText or COLOR.toggleOffText
 end
 
 local function bindToggle(container, buttonName, key, onBackground)
@@ -265,157 +291,290 @@ local function bindToggle(container, buttonName, key, onBackground)
 	button.MouseButton1Click:Connect(function()
 		controls[key] = not controls[key]
 		styleToggle(button, controls[key], onBackground)
+		local swapped = LightingTypes.Swaps[key]
+		if swapped and controls[key] then
+			controls[swapped] = false
+			local other = toggleStyles[swapped]
+			styleToggle(other.button, false, other.onBackground)
+		end
 		sendControl(key, controls[key])
 	end)
 	return button
 end
 
-bindToggle(toggleRow, "ToggleBpmSync", "bpmSync")
-bindToggle(toggleRow, "ToggleUnison", "unison", COLOR.unisonOnBg)
-bindToggle(toggleRow, "ToggleSmoke", "smoke")
-bindToggle(toggleRow, "ToggleBubbles", "bubbles")
-bindToggle(hitsRow, "ToggleFlash", "flash", COLOR.strobeOnBg)
-bindToggle(hitsRow, "ToggleLightsOff", "lightsOff", COLOR.lightsOffOnBg)
-bindToggle(hitsRow, "ToggleBlackout", "blackout", COLOR.blackoutOnBg)
+bindToggle(movementToggles, "ToggleBpmSync", "bpmSync")
+bindToggle(movementToggles, "ToggleUnison", "unison", COLOR.unisonOnBg)
+bindToggle(airPads, "ToggleSmoke", "smoke")
+bindToggle(airPads, "ToggleBubbles", "bubbles")
+bindToggle(runPads, "ToggleStrobe", "strobe", COLOR.strobeOnBg)
+bindToggle(runPads, "ToggleSequence", "sequence", COLOR.unisonOnBg)
 
-local strobeButton = hitsRow:WaitForChild("ToggleStrobe")
-local strobeHeld = false
+local function bindHold(button, key, onBackground)
+	local hold = { held = false }
 
-local function strobeOn()
-	if strobeHeld then
-		return
+	function hold.set(held: boolean)
+		if hold.held == held then
+			return
+		end
+		hold.held = held
+		controls[key] = held
+		styleToggle(button, held, onBackground)
+		sendControl(key, held)
 	end
-	strobeHeld = true
-	controls.strobe = true
-	styleToggle(strobeButton, true, COLOR.strobeOnBg)
-	sendControl("strobe", true)
+
+	button.MouseButton1Down:Connect(function()
+		hold.set(true)
+	end)
+	button.MouseButton1Up:Connect(function()
+		hold.set(false)
+	end)
+	button.MouseLeave:Connect(function()
+		hold.set(false)
+	end)
+	return hold
 end
 
-local function strobeOff()
-	if not strobeHeld then
-		return
-	end
-	strobeHeld = false
-	controls.strobe = false
-	styleToggle(strobeButton, false)
-	sendControl("strobe", false)
-end
+local djControls = script.Parent:WaitForChild("DJControls")
 
-strobeButton.MouseButton1Down:Connect(strobeOn)
-strobeButton.MouseButton1Up:Connect(strobeOff)
-strobeButton.MouseLeave:Connect(strobeOff)
-
-local buildButton = hitsRow:WaitForChild("ToggleBuild")
-local buildAction = script.Parent:WaitForChild("DJControls"):WaitForChild("Build")
-local buildIdleText = buildButton.Text
-local buildHeld = false
-
-local function setBuild(held: boolean)
-	if buildHeld == held then
-		return
-	end
-	buildHeld = held
-	controls.build = held
-	styleToggle(buildButton, held, COLOR.strobeOnBg)
-	buildButton.Text = if held then "RELEASE = DROP" else buildIdleText
-	sendControl("build", held)
-end
-
-buildButton.MouseButton1Down:Connect(function()
-	setBuild(true)
-end)
-buildButton.MouseButton1Up:Connect(function()
-	setBuild(false)
-end)
-buildButton.MouseLeave:Connect(function()
-	setBuild(false)
-end)
-buildAction.Pressed:Connect(function()
+local blackoutButton = holdPads:WaitForChild("ToggleBlackout")
+local blackoutHold = bindHold(blackoutButton, "blackout", COLOR.blackoutOnBg)
+local blackoutAction = djControls:WaitForChild("Blackout")
+blackoutAction.Pressed:Connect(function()
 	if not UserInputService:GetFocusedTextBox() then
-		setBuild(true)
+		blackoutHold.set(true)
 	end
 end)
-buildAction.Released:Connect(function()
-	setBuild(false)
+blackoutAction.Released:Connect(function()
+	blackoutHold.set(false)
 end)
 
-local confettiButton = hitsRow:WaitForChild("ToggleConfetti")
+local confettiButton = airPads:WaitForChild("ToggleConfetti")
+local confettiTitle = confettiButton:WaitForChild("Title")
 confettiButton.MouseButton1Click:Connect(function()
 	sendControl("confetti", true)
 
 	confettiButton.BackgroundColor3 = Color3.fromRGB(90, 70, 30)
-	confettiButton.TextColor3 = Color3.fromRGB(255, 220, 120)
+	confettiTitle.TextColor3 = Color3.fromRGB(255, 220, 120)
 	task.delay(0.15, function()
 		confettiButton.BackgroundColor3 = COLOR.toggleOffBg
-		confettiButton.TextColor3 = COLOR.toggleOffText
+		confettiTitle.TextColor3 = COLOR.toggleOffText
 	end)
 end)
 
 local groupRow = panel:WaitForChild("Groups"):WaitForChild("List")
 local groupEmptyHint = groupRow:WaitForChild("EmptyHint")
-local groupButtons = {}
+local groupCards = {}
+local masterCard = nil
 
-local function discoverGroups()
-	local seen, names = {}, {}
+local function everyGroup(field): boolean
+	for name in groupCards do
+		local groupState = controls.groups[name]
+		if not (groupState and groupState[field]) then
+			return false
+		end
+	end
+	return next(groupCards) ~= nil
+end
+
+local function anyGroupOn(): boolean
+	for _, groupState in controls.groups do
+		if groupState.on then
+			return true
+		end
+	end
+	return false
+end
+
+local function styleMasterCard()
+	if not masterCard then
+		return
+	end
+	local dark = not anyGroupOn()
+	styleToggle(masterCard.Power, dark, COLOR.lightsOffOnBg)
+	masterCard.Power.Text = if dark then "ALL ON" else "ALL OFF"
+	styleToggle(masterCard.Flash, everyGroup("flash"), COLOR.strobeOnBg)
+end
+
+local hoveredGroup: string? = nil
+local groupHighlights = {}
+
+local function groupAdornees(name)
 	local rig = Workspace:FindFirstChild("LightingRig")
-	if rig then
-		for _, model in ipairs(rig:GetDescendants()) do
-			if model:IsA("Model") and model:GetAttribute("FixtureType") then
-				local group = model:GetAttribute("Group")
-				if type(group) == "string" and group ~= "" and not seen[group] then
-					seen[group] = true
-					table.insert(names, group)
-				end
+	if not rig then
+		return {}
+	end
+
+	local byParent = {}
+	local parents = {}
+	for _, model in rig:GetDescendants() do
+		if model:IsA("Model") and model:GetAttribute("FixtureType") then
+			local parent = model.Parent
+			local entry = byParent[parent]
+			if not entry then
+				entry = { parent = parent, inGroup = {}, others = 0 }
+				byParent[parent] = entry
+				table.insert(parents, entry)
+			end
+			if LightingTypes.attr(model, "Group") == name then
+				table.insert(entry.inGroup, model)
+			else
+				entry.others += 1
 			end
 		end
 	end
-	table.sort(names)
-	return names
-end
 
-local function styleGroupButton(button, on)
-	button.BackgroundColor3 = on and Color3.fromRGB(35, 75, 55) or COLOR.toggleOffBg
-	button.TextColor3 = on and Color3.fromRGB(120, 255, 180) or COLOR.toggleOffText
-end
-
-local function isGroupOn(name)
-	return controls.groups[name] == true
-end
-
-local function buildGroupButtons()
-	for _, button in groupButtons do
-		button:Destroy()
+	local adornees = {}
+	for _, entry in parents do
+		if #entry.inGroup > 0 then
+			if entry.others == 0 and entry.parent:IsA("Model") then
+				table.insert(adornees, entry.parent)
+			else
+				table.move(entry.inGroup, 1, #entry.inGroup, #adornees + 1, adornees)
+			end
+		end
 	end
-	groupButtons = {}
+	return adornees
+end
 
-	local groups = discoverGroups()
+local function setHoveredGroup(name: string?)
+	if hoveredGroup == name then
+		return
+	end
+	hoveredGroup = name
+
+	for _, highlight in groupHighlights do
+		highlight:Destroy()
+	end
+	groupHighlights = {}
+
+	for groupName, card in groupCards do
+		card.Hover.Transparency = if groupName == name then 0 else 1
+	end
+
+	if not name then
+		return
+	end
+	for index, adornee in groupAdornees(name) do
+		if index > GroupHighlightConfig.MaxAdornees then
+			break
+		end
+		local highlight = templates.GroupHighlight:Clone()
+		highlight.Adornee = adornee
+		highlight.Enabled = true
+		highlight.Parent = Workspace.CurrentCamera
+		table.insert(groupHighlights, highlight)
+	end
+end
+
+local function styleGroupCard(card, groupState)
+	styleToggle(card.Power, groupState.on)
+	styleToggle(card.Flash, groupState.flash, COLOR.strobeOnBg)
+end
+
+local function bindGroupField(card, button, name, field)
+	button.MouseButton1Click:Connect(function()
+		local groupState = controls.groups[name]
+		if not groupState then
+			return
+		end
+		groupState[field] = not groupState[field]
+		if field == "on" and groupState.on then
+			groupState.flash = false
+		end
+		styleGroupCard(card, groupState)
+		styleMasterCard()
+		sendControl("group", { name = name, [field] = groupState[field] })
+	end)
+end
+
+local function setEveryFlash(on: boolean)
+	for name, card in groupCards do
+		controls.groups[name].flash = on
+		styleGroupCard(card, controls.groups[name])
+		sendControl("group", { name = name, flash = on })
+	end
+	styleMasterCard()
+end
+
+local function buildMasterCard(size)
+	local card = templates.GroupCard:Clone()
+	card.Name = "AllGroups"
+	card.LayoutOrder = 0
+	card.Visible = true
+	card.Size = size
+	card.Flash.Text = "FLASH ALL"
+	card.Parent = groupRow
+	card.Power.MouseButton1Click:Connect(function()
+		sendRequest("lightsOff", true)
+	end)
+	card.Flash.MouseButton1Click:Connect(function()
+		setEveryFlash(not everyGroup("flash"))
+	end)
+	return card
+end
+
+local function buildGroupCards()
+	setHoveredGroup(nil)
+	if masterCard then
+		masterCard:Destroy()
+		masterCard = nil
+	end
+	for _, card in groupCards do
+		card:Destroy()
+	end
+	groupCards = {}
+
+	local rig = Workspace:FindFirstChild("LightingRig")
+	local groups = if rig then LightingTypes.rigGroups(rig) else {}
 	groupEmptyHint.Visible = (#groups == 0)
 
-	for index, name in ipairs(groups) do
-		local button = templates.GroupButton:Clone()
-		button.Name = "Group_" .. name
-		button.Text = name
-		button.LayoutOrder = index
-		button.Visible = true
-		button.Parent = groupRow
+	local count = #groups + 1
+	local gap = groupRow.UIListLayout.Padding.Offset
+	local cardSize = UDim2.new(1 / count, -gap * (count - 1) / count, 1, 0)
+	if #groups > 0 then
+		masterCard = buildMasterCard(cardSize)
+	end
 
-		styleGroupButton(button, isGroupOn(name))
+	for index, entry in groups do
+		local name = entry.name
+		if not controls.groups[name] then
+			controls.groups[name] = { on = entry.on, flash = entry.flash and not entry.on }
+		end
 
-		button.MouseButton1Click:Connect(function()
-			local newOn = not isGroupOn(name)
-			controls.groups[name] = newOn
-			styleGroupButton(button, newOn)
-			lightingEvent:FireServer({
-				kind = "control",
-				key = "group",
-				value = { name = name, on = newOn },
-			})
+		local card = templates.GroupCard:Clone()
+		card.Name = "Group_" .. name
+		card.LayoutOrder = index
+		card.Visible = true
+		card.Size = cardSize
+		card.Power.Text = string.upper(name)
+		card.Parent = groupRow
+
+		styleGroupCard(card, controls.groups[name])
+		bindGroupField(card, card.Power, name, "on")
+		bindGroupField(card, card.Flash, name, "flash")
+		card.MouseEnter:Connect(function()
+			setHoveredGroup(name)
+		end)
+		card.MouseLeave:Connect(function()
+			if hoveredGroup == name then
+				setHoveredGroup(nil)
+			end
 		end)
 
-		groupButtons[name] = button
+		groupCards[name] = card
+	end
+	styleMasterCard()
+end
+buildGroupCards()
+
+local function clearHoverWhenHidden()
+	if not (panel.Visible and root.Visible and script.Parent.Enabled) then
+		setHoveredGroup(nil)
 	end
 end
-buildGroupButtons()
+panel:GetPropertyChangedSignal("Visible"):Connect(clearHoverWhenHidden)
+root:GetPropertyChangedSignal("Visible"):Connect(clearHoverWhenHidden)
+script.Parent:GetPropertyChangedSignal("Enabled"):Connect(clearHoverWhenHidden)
 
 local groupRebuildPending = false
 local function scheduleGroupRebuild()
@@ -425,7 +584,7 @@ local function scheduleGroupRebuild()
 	groupRebuildPending = true
 	task.delay(0.2, function()
 		groupRebuildPending = false
-		buildGroupButtons()
+		buildGroupCards()
 	end)
 end
 
@@ -436,7 +595,7 @@ if rig then
 end
 
 local function sendLaser(partial)
-	lightingEvent:FireServer({ kind = "control", key = "laser", value = partial })
+	sendControl("laser", partial)
 end
 
 local laserModeRow = lasersSection:WaitForChild("Modes")
@@ -489,12 +648,19 @@ local setLaserWidth = bindFader(
 )
 setLaserWidth(controls.laser.beamWidth)
 
-lightingEvent.OnClientEvent:Connect(function(packet)
-	if type(packet) ~= "table" or packet.kind ~= "state" or not packet.controls then
+local latestControls = nil
+local applyScheduled = false
+
+local function applyLatest()
+	applyScheduled = false
+	local wait = ECHO_GUARD_SECONDS - (os.clock() - lastEditAt)
+	if wait > 0 then
+		applyScheduled = true
+		task.delay(wait, applyLatest)
 		return
 	end
 
-	controls = packet.controls
+	controls = latestControls
 
 	highlightPalette(controls.paletteIndex)
 	setIntensity(controls.energy)
@@ -504,13 +670,17 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 		styleToggle(entry.button, controls[key], entry.onBackground)
 	end
 
-	if not strobeHeld then
-		styleToggle(strobeButton, controls.strobe, COLOR.strobeOnBg)
+	if not blackoutHold.held then
+		styleToggle(blackoutButton, controls.blackout, COLOR.blackoutOnBg)
 	end
 
-	for name, button in groupButtons do
-		styleGroupButton(button, controls.groups[name] == true)
+	for name, card in groupCards do
+		local groupState = controls.groups[name]
+		if groupState then
+			styleGroupCard(card, groupState)
+		end
 	end
+	styleMasterCard()
 
 	styleLaserMode()
 	setLaserSize(controls.laser.spread)
@@ -518,7 +688,16 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 	setWidth(rangeToWidth(controls.panMin, controls.panMax))
 	setHeight(rangeToWidth(controls.tiltMin, controls.tiltMax))
 	setBeamSpread(controls.beamSpread)
-	setHaze(controls.haze)
+end
+
+lightingEvent.OnClientEvent:Connect(function(packet)
+	if type(packet) ~= "table" or packet.kind ~= "state" or not packet.controls then
+		return
+	end
+	latestControls = packet.controls
+	if not applyScheduled then
+		applyLatest()
+	end
 end)
 
 setTab("audio")

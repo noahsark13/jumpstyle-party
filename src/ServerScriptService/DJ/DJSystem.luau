@@ -21,6 +21,7 @@ local FILTER_HIGHPASS_MAX_HZ = 6000
 local FILTER_OPEN_LOW_HZ = 20000
 local FILTER_OPEN_HIGH_HZ = 30
 local FILTER_Q = 1.4
+local ROOM_FILTER_Q = 0.707
 local TEMPO_FOLLOW_EPSILON = 1e-4
 local GLIDE_STEPS = 40
 
@@ -32,6 +33,7 @@ DJSystem.NamesResolved = false
 
 local decks = {}
 local output = nil
+local masterInput = nil
 local boothHolder: Player? = nil
 local crossfadeToken = 0
 local indexByAsset = {}
@@ -125,7 +127,7 @@ local function buildDeck(index: number, parent: Instance)
 	wire(parent, fxSend, "Output", distortion, "Input")
 	wire(parent, distortion, "Output", distortionOut, "Input")
 	wire(parent, distortionOut, "Output", crossfaderSend, "Input")
-	wire(parent, crossfaderSend, "Output", output, "Input")
+	wire(parent, crossfaderSend, "Output", masterInput, "Input")
 
 	return {
 		index = index,
@@ -238,6 +240,16 @@ end
 
 function DJSystem.Init(parent: Instance)
 	output = create("AudioDeviceOutput", "DJ_Output", parent)
+	local roomFilter = create("AudioFilter", "DJ_RoomFilter", parent, {
+		FilterType = Enum.AudioFilterType.Lowpass24dB,
+		Frequency = FILTER_OPEN_LOW_HZ,
+		Q = ROOM_FILTER_Q,
+		Bypass = true,
+	})
+	local roomFader = create("AudioFader", "DJ_RoomFader", parent, { Volume = 1 })
+	wire(parent, roomFilter, "Output", roomFader, "Input")
+	wire(parent, roomFader, "Output", output, "Input")
+	masterInput = roomFilter
 	decks[1] = buildDeck(1, parent)
 	decks[2] = buildDeck(2, parent)
 	resolveTrackNames()

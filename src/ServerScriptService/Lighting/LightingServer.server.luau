@@ -6,7 +6,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local DJSystem = require(ServerScriptService.DJ.DJSystem)
 local LightingConfig = require(ReplicatedStorage.Config.Lighting)
 local LightingTypes = require(ReplicatedStorage.Lighting.LightingTypes)
-local BuildConfig = LightingConfig.Build
 
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
@@ -14,6 +13,7 @@ local controls = LightingTypes.defaultControls()
 
 local currentBPM = 120
 local beatAnchor = workspace:GetServerTimeNow()
+local playing = false
 
 local BEATS_PER_COLOR_STEP = 4
 local colorAnchor = workspace:GetServerTimeNow()
@@ -82,32 +82,13 @@ local function lockToDeckGrid(index: number): boolean
 	return true
 end
 
-local function nextBeatAfter(time: number): number
-	local beatLength = 60 / currentBPM
-	return beatAnchor + math.ceil((time - beatAnchor) / beatLength) * beatLength
-end
-
-local function applyBuild(value: any): boolean
-	if type(value) ~= "boolean" or value == controls.build then
-		return false
-	end
-	local now = workspace:GetServerTimeNow()
-	controls.build = value
-	if value then
-		controls.buildStart = now
-		controls.dropAt = 0
-	else
-		controls.dropAt = nextBeatAfter(now + BuildConfig.DropLeadBeats * 60 / currentBPM)
-	end
-	return true
-end
-
 local function buildStatePacket()
 	return {
 		kind = "state",
 		controls = controls,
 		bpm = currentBPM,
 		beatAnchor = beatAnchor,
+		playing = playing,
 		colorAnchor = colorAnchor,
 		colorPeriod = colorPeriod,
 	}
@@ -128,7 +109,6 @@ for _, player in ipairs(Players:GetPlayers()) do
 	task.spawn(pushTo, player)
 end
 
-local MAX_GROUPS = 64
 local MAX_GROUP_NAME_LENGTH = 40
 local MIN_CONTROL_INTERVAL = 0.03
 
@@ -165,8 +145,7 @@ local Validators = {
 	energy = numberInRange(0, 1),
 	speed = numberInRange(0, 3),
 	beamSpread = numberInRange(0, LightingConfig.Beam.MaxSpread),
-	haze = numberInRange(0, LightingConfig.Haze.Max),
-	flash = boolean,
+	sequence = boolean,
 
 	panMin = numberInRange(-1, 1),
 	panMax = numberInRange(-1, 1),
@@ -175,12 +154,22 @@ local Validators = {
 
 	bpmSync = boolean,
 	unison = boolean,
-	lightsOff = boolean,
 	blackout = boolean,
 	strobe = boolean,
 	smoke = boolean,
 	bubbles = boolean,
 }
+
+local function refreshSmoke()
+	local active = controls.smoke
+	if active == controls.smokeActive then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	controls.smokeFrom = LightingTypes.smokeLevel(controls, now, LightingConfig.Smoke)
+	controls.smokeAt = now
+	controls.smokeActive = active
+end
 
 local function applyScalar(key, value)
 	local validate = Validators[key]
@@ -194,6 +183,11 @@ local function applyScalar(key, value)
 	end
 
 	controls[key] = sanitized
+	local swapped = LightingTypes.Swaps[key]
+	if swapped and sanitized then
+		controls[swapped] = false
+	end
+	refreshSmoke()
 	return true
 end
 
@@ -201,27 +195,28 @@ local function applyGroup(value)
 	if type(value) ~= "table" then
 		return false
 	end
-	if type(value.name) ~= "string" or type(value.on) ~= "boolean" then
-		return false
-	end
-	if value.name == "" then
+	if type(value.name) ~= "string" then
 		return false
 	end
 
-	local name = string.sub(value.name, 1, MAX_GROUP_NAME_LENGTH)
-
-	if controls.groups[name] == nil then
-		local count = 0
-		for _ in pairs(controls.groups) do
-			count += 1
-		end
-		if count >= MAX_GROUPS then
-			return false
-		end
+	local group = controls.groups[string.sub(value.name, 1, MAX_GROUP_NAME_LENGTH)]
+	if not group then
+		return false
 	end
 
-	controls.groups[name] = value.on
-	return true
+	local changed = false
+	if type(value.on) == "boolean" and value.on ~= group.on then
+		group.on = value.on
+		if group.on then
+			group.flash = false
+		end
+		changed = true
+	end
+	if type(value.flash) == "boolean" and value.flash ~= group.flash then
+		group.flash = value.flash
+		changed = true
+	end
+	return changed
 end
 
 local function applyLaser(value)
@@ -249,6 +244,49 @@ local function applyLaser(value)
 	return changed
 end
 
+local restoreGroups = {}
+local defaultFlash = {}
+
+local function applyLightsOff(value)
+	if value ~= true then
+		return false
+	end
+
+	local anyOn = false
+	for _, group in controls.groups do
+		if group.on then
+			anyOn = true
+			break
+		end
+	end
+
+	if anyOn then
+		restoreGroups = {}
+		for name, group in controls.groups do
+			restoreGroups[name] = { on = group.on, flash = group.flash }
+			group.on = false
+			group.flash = false
+		end
+		controls.sequence = false
+		controls.strobe = false
+	else
+		local anyRestored = false
+		for name, group in controls.groups do
+			local saved = restoreGroups[name]
+			group.on = saved ~= nil and saved.on
+			group.flash = not group.on and (group.flash or (saved ~= nil and saved.flash))
+			anyRestored = anyRestored or group.on
+		end
+		if not anyRestored then
+			for _, group in controls.groups do
+				group.on = true
+				group.flash = false
+			end
+		end
+	end
+	return true
+end
+
 local function applyRange(prefix, value)
 	if type(value) ~= "table" then
 		return false
@@ -263,9 +301,7 @@ local function applyRange(prefix, value)
 end
 
 local function applyControl(key, value)
-	if key == "build" then
-		return applyBuild(value)
-	elseif key == "group" then
+	if key == "group" then
 		return applyGroup(value)
 	elseif key == "laser" then
 		return applyLaser(value)
@@ -273,6 +309,8 @@ local function applyControl(key, value)
 		return applyRange("pan", value)
 	elseif key == "tiltRange" then
 		return applyRange("tilt", value)
+	elseif key == "lightsOff" then
+		return applyLightsOff(value)
 	end
 	return applyScalar(key, value)
 end
@@ -282,7 +320,7 @@ local function pendingSlot(key: any, value: any): string?
 		return if type(value) == "table" and type(value.name) == "string"
 			then "group:" .. string.sub(value.name, 1, MAX_GROUP_NAME_LENGTH)
 			else nil
-	elseif key == "laser" or key == "panRange" or key == "tiltRange" or key == "build" or Validators[key] then
+	elseif key == "laser" or key == "panRange" or key == "tiltRange" or key == "lightsOff" or Validators[key] then
 		return key
 	end
 	return nil
@@ -337,7 +375,12 @@ lightingEvent.OnServerEvent:Connect(function(player, args)
 		local pending = pendingControls[player] or {}
 		pendingControls[player] = pending
 		local existing = pending[slot]
-		if args.key == "laser" and existing and type(existing.value) == "table" and type(args.value) == "table" then
+		if
+			(args.key == "laser" or args.key == "group")
+			and existing
+			and type(existing.value) == "table"
+			and type(args.value) == "table"
+		then
 			for field, fieldValue in args.value do
 				existing.value[field] = fieldValue
 			end
@@ -363,6 +406,10 @@ local sinceKeepalive = 0
 RunService.Heartbeat:Connect(function(dt)
 	local changed = false
 	local deckIndex, bpm = activeDeck()
+	if playing ~= (deckIndex ~= nil) then
+		playing = deckIndex ~= nil
+		changed = true
+	end
 	if bpm and math.abs(bpm - currentBPM) > 0.01 then
 		setBPM(bpm)
 		changed = true
@@ -371,18 +418,28 @@ RunService.Heartbeat:Connect(function(dt)
 		changed = true
 	end
 
-	if controls.build then
-		local held = workspace:GetServerTimeNow() - controls.buildStart
-		if DJSystem.GetBoothHolder() == nil or held > BuildConfig.MaxHoldBeats * 60 / currentBPM then
-			controls.build = false
-			controls.dropAt = 0
+	if DJSystem.GetBoothHolder() == nil then
+		if controls.sequence then
+			controls.sequence = false
 			changed = true
 		end
-	end
-
-	if controls.flash and DJSystem.GetBoothHolder() == nil then
-		controls.flash = false
-		changed = true
+		if controls.smoke then
+			controls.smoke = false
+			refreshSmoke()
+			changed = true
+		end
+		if controls.blackout or controls.strobe then
+			controls.blackout = false
+			controls.strobe = false
+			changed = true
+		end
+		for name, group in controls.groups do
+			local flash = defaultFlash[name] and not group.on
+			if group.flash ~= flash then
+				group.flash = flash
+				changed = true
+			end
+		end
 	end
 
 	local desiredPeriod = (60 / currentBPM) * BEATS_PER_COLOR_STEP
@@ -404,18 +461,11 @@ local function seedGroupsFromRig()
 		return
 	end
 
-	for _, model in ipairs(rig:GetDescendants()) do
-		if model:IsA("Model") and model:GetAttribute("FixtureType") then
-			local group = model:GetAttribute("Group")
-			if type(group) == "string" and group ~= "" then
-				if controls.groups[group] == nil then
-					controls.groups[group] = false
-				end
-				if model:GetAttribute("GroupActive") == true then
-					controls.groups[group] = true
-				end
-			end
-		end
+	for _, entry in LightingTypes.rigGroups(rig) do
+		local flash = entry.flash and not entry.on
+		controls.groups[entry.name] = { on = entry.on, flash = flash }
+		restoreGroups[entry.name] = { on = entry.on, flash = flash }
+		defaultFlash[entry.name] = entry.flash
 	end
 end
 

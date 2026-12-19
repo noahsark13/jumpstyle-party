@@ -97,6 +97,9 @@ LightingTypes.FixtureDefaults = {
 	Movable = true,
 	Group = "",
 	GroupActive = false,
+	GroupOrder = 0,
+	GroupFlash = false,
+	MoveScale = 1,
 }
 
 function LightingTypes.attr(instance, name)
@@ -106,6 +109,43 @@ function LightingTypes.attr(instance, name)
 	end
 	return value
 end
+
+function LightingTypes.rigGroups(rig)
+	local found = {}
+	local names = {}
+	for _, model in rig:GetDescendants() do
+		if model:IsA("Model") and model:GetAttribute("FixtureType") then
+			local group = LightingTypes.attr(model, "Group")
+			if group ~= "" then
+				local entry = found[group]
+				if not entry then
+					entry = { name = group, order = LightingTypes.attr(model, "GroupOrder"), on = false, flash = false }
+					found[group] = entry
+					table.insert(names, entry)
+				end
+				entry.order = math.min(entry.order, LightingTypes.attr(model, "GroupOrder"))
+				if LightingTypes.attr(model, "GroupActive") then
+					entry.on = true
+				end
+				if LightingTypes.attr(model, "GroupFlash") then
+					entry.flash = true
+				end
+			end
+		end
+	end
+	table.sort(names, function(a, b)
+		if a.order ~= b.order then
+			return a.order < b.order
+		end
+		return a.name < b.name
+	end)
+	return names
+end
+
+LightingTypes.Swaps = {
+	strobe = "sequence",
+	sequence = "strobe",
+}
 
 function LightingTypes.defaultLaser()
 	return {
@@ -124,29 +164,34 @@ function LightingTypes.defaultControls()
 		unison = false,
 
 		beamSpread = 1,
-		haze = 1.5,
-		flash = false,
+		sequence = false,
 
-		panMin = -0.7,
-		panMax = 0.7,
+		panMin = -0.35,
+		panMax = 0.35,
 		tiltMin = -0.5,
 		tiltMax = 0.5,
 
-		lightsOff = false,
 		blackout = false,
 
 		strobe = false,
 		smoke = false,
+		smokeActive = false,
+		smokeAt = 0,
+		smokeFrom = 0,
 		bubbles = false,
 
 		groups = {},
 
-		build = false,
-		buildStart = 0,
-		dropAt = 0,
-
 		laser = LightingTypes.defaultLaser(),
 	}
+end
+
+function LightingTypes.smokeLevel(controls, now, smokeConfig)
+	local elapsed = math.max(0, now - controls.smokeAt)
+	if controls.smokeActive then
+		return 1 - (1 - controls.smokeFrom) * math.exp(-elapsed / smokeConfig.RiseSeconds)
+	end
+	return controls.smokeFrom * math.exp(-elapsed / smokeConfig.FadeSeconds)
 end
 
 LightingTypes.LaserPatterns = {
