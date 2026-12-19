@@ -8,6 +8,8 @@ local BuildConfig = LightingConfig.Build
 local BeamConfig = LightingConfig.Beam
 local HazeConfig = LightingConfig.Haze
 local FlashConfig = LightingConfig.Flash
+local FixtureConfig = LightingConfig.Fixture
+local BlinderConfig = LightingConfig.Blinder
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
 local state = {
@@ -61,6 +63,17 @@ end)
 
 local fixtures = {}
 local beamShapes = {}
+local homePoses = {}
+local flashPoses = {}
+
+local function homeOf(part)
+	local home = homePoses[part]
+	if not home then
+		home = part.CFrame
+		homePoses[part] = home
+	end
+	return home
+end
 
 local fixtureMoverCount = 1
 
@@ -206,12 +219,17 @@ local function findFlashParts(fixture, model)
 		return
 	end
 
-	local offset = target.WorldPosition - origin.WorldPosition
+	local pose = flashPoses[origin]
+	if not pose then
+		local offset = target.WorldPosition - origin.WorldPosition
+		pose = { home = origin.WorldPosition, direction = offset.Unit, length = offset.Magnitude }
+		flashPoses[origin] = pose
+	end
 	fixture.flashOrigin = origin
 	fixture.flashTarget = target
-	fixture.flashHome = origin.WorldPosition
-	fixture.flashDirection = offset.Unit
-	fixture.flashLength = offset.Magnitude
+	fixture.flashHome = pose.home
+	fixture.flashDirection = pose.direction
+	fixture.flashLength = pose.length
 	fixture.flashSide = model:GetAttribute("Side")
 	if fixture.beam then
 		fixture.beam.Brightness = FlashConfig.BeamBrightness
@@ -270,16 +288,16 @@ local function gatherFixtures()
 				}
 
 				if yoke then
-					fixture.yokeHome = yoke.CFrame
+					fixture.yokeHome = homeOf(yoke)
 				end
 
 				local head = model:FindFirstChild("Head", true)
 				if yoke and head and head:IsA("BasePart") then
 					fixture.head = head
-					fixture.headOffset = yoke.CFrame:ToObjectSpace(head.CFrame)
+					fixture.headOffset = homeOf(yoke):ToObjectSpace(homeOf(head))
 					fixture.flare = model:FindFirstChild("Flare", true)
 					if fixture.lens then
-						fixture.lensOffset = head.CFrame:ToObjectSpace(fixture.lens.CFrame)
+						fixture.lensOffset = homeOf(head):ToObjectSpace(homeOf(fixture.lens))
 						fixture.moveParts = { yoke, head, fixture.lens }
 					else
 						fixture.moveParts = { yoke, head }
@@ -323,6 +341,8 @@ local function gatherFixtures()
 					fixture.tiles = findFloorTiles(model)
 				elseif fixtureType == LightingTypes.FixtureType.Screen then
 					findScreenParts(fixture, model)
+				elseif fixtureType == LightingTypes.FixtureType.Blinder then
+					fixture.column = model:GetAttribute("Column")
 				end
 
 				table.insert(fixtures, fixture)
@@ -350,6 +370,12 @@ local function scheduleGather()
 	end)
 end
 
+local function forgetHome(descendant)
+	homePoses[descendant] = nil
+	flashPoses[descendant] = nil
+	scheduleGather()
+end
+
 local function watchRig()
 	gatherFixtures()
 	applyEmitterToggles()
@@ -357,7 +383,7 @@ local function watchRig()
 	local rig = Workspace:FindFirstChild("LightingRig")
 	if rig then
 		rig.DescendantAdded:Connect(scheduleGather)
-		rig.DescendantRemoving:Connect(scheduleGather)
+		rig.DescendantRemoving:Connect(forgetHome)
 	end
 end
 
@@ -447,18 +473,14 @@ local TILT_RANGE_RAD = math.rad(75)
 
 local LENS_OFF_COLOR = Color3.fromRGB(18, 18, 22)
 
-local function aimYoke(fixture, params)
-	if not (fixture.yoke and fixture.yokeHome) or params.freezeMotion then
+local function aimYoke(fixture, panRadians, tiltRadians, freezeMotion)
+	if not (fixture.yoke and fixture.yokeHome) or freezeMotion then
 		return
 	end
 	if fixture.head then
-		local yokeCFrame = fixture.yokeHome * CFrame.Angles(0, params.panA * PAN_RANGE_RAD, 0)
+		local yokeCFrame = fixture.yokeHome * CFrame.Angles(0, panRadians, 0)
 		local pivot = fixture.tiltPivot
-		local headCFrame = yokeCFrame
-			* fixture.headOffset
-			* pivot
-			* CFrame.Angles(params.tiltA * TILT_RANGE_RAD, 0, 0)
-			* pivot:Inverse()
+		local headCFrame = yokeCFrame * fixture.headOffset * pivot * CFrame.Angles(tiltRadians, 0, 0) * pivot:Inverse()
 		local targets = fixture.moveTargets
 		targets[1] = yokeCFrame
 		targets[2] = headCFrame
@@ -468,9 +490,7 @@ local function aimYoke(fixture, params)
 		Workspace:BulkMoveTo(fixture.moveParts, targets, Enum.BulkMoveMode.FireCFrameChanged)
 		return
 	end
-	local rotation = CFrame.Angles(0, params.panA * PAN_RANGE_RAD, 0)
-		* CFrame.Angles(params.tiltA * TILT_RANGE_RAD, 0, 0)
-	fixture.yoke.CFrame = fixture.yokeHome * rotation
+	fixture.yoke.CFrame = fixture.yokeHome * CFrame.Angles(0, panRadians, 0) * CFrame.Angles(tiltRadians, 0, 0)
 end
 
 local function tintLens(fixture, color, lit)
@@ -500,7 +520,7 @@ local function hazeBrightness(haze)
 end
 
 local function renderMovingHead(fixture, params)
-	aimYoke(fixture, params)
+	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD, params.freezeMotion)
 	shapeBeam(fixture, params.beamSpread)
 
 	if fixture.beam then
@@ -508,7 +528,10 @@ local function renderMovingHead(fixture, params)
 
 		local lit = math.clamp(params.inten, 0, 1)
 		local base = if params.strobeActive then HazeConfig.StrobeAlpha else HazeConfig.BeamAlpha
-		local alpha = math.clamp(lit * base * params.haze, 0, 1)
+		local shown = if params.strobeActive or params.outputOff
+			then lit
+			else FixtureConfig.BeamFloor + (1 - FixtureConfig.BeamFloor) * lit
+		local alpha = math.clamp(shown * base * params.haze, 0, 1)
 		local key = math.floor(alpha * 128)
 		if fixture._beamTransparencyKey ~= key then
 			fixture._beamTransparencyKey = key
@@ -528,12 +551,13 @@ local function renderMovingHead(fixture, params)
 	end
 	if fixture.flare then
 		fixture.flare.ImageColor3 = params.col
-		fixture.flare.ImageTransparency = 1 - lit * 0.85
+		fixture.flare.ImageTransparency = 1 - lit * FixtureConfig.FlareAlpha
 	end
 
 	if fixture.light then
 		fixture.light.Color = params.col
-		fixture.light.Brightness = params.inten * (params.strobeActive and 6 or 4)
+		fixture.light.Brightness = params.inten
+			* (if params.strobeActive then FixtureConfig.MoverStrobeBrightness else FixtureConfig.MoverBrightness)
 	end
 end
 
@@ -543,11 +567,54 @@ Handlers[LightingTypes.FixtureType.Beam] = renderMovingHead
 Handlers[LightingTypes.FixtureType.Wash] = function(fixture, params)
 	if fixture.lens then
 		fixture.lens.Color = params.col
-		fixture.lens.Transparency = 1 - math.clamp(params.inten, 0, 1) * (params.strobeActive and 1 or 0.7)
+		fixture.lens.Transparency = 1
+			- math.clamp(params.inten, 0, 1) * (if params.strobeActive then 1 else FixtureConfig.WashLensAlpha)
 	end
 	if fixture.light then
 		fixture.light.Color = params.col
-		fixture.light.Brightness = params.inten * (params.strobeActive and 4 or 2.5)
+		fixture.light.Brightness = params.inten
+			* (if params.strobeActive then FixtureConfig.WashStrobeBrightness else FixtureConfig.WashBrightness)
+	end
+end
+
+Handlers[LightingTypes.FixtureType.Blinder] = function(fixture, params)
+	if not (fixture.lens and fixture.column) then
+		return
+	end
+
+	local level = 0
+	if not params.outputOff then
+		local lit = math.clamp(params.inten, 0, 1)
+		if params.strobeActive then
+			level = lit
+		else
+			local wave = 0.5
+				+ 0.5
+					* math.sin(
+						(params.beats / BlinderConfig.WaveBeats - fixture.column * BlinderConfig.WaveStep) * 2 * math.pi
+					)
+			level = BlinderConfig.IdleLevel + (BlinderConfig.PulseLevel - BlinderConfig.IdleLevel) * lit * wave
+		end
+		if params.flash then
+			local gate = params.beats * FlashConfig.GateDivision
+			local step = math.floor(gate)
+			if (step + fixture.column) % 2 == 0 then
+				level = math.max(level, 1 - (gate - step) * FlashConfig.Decay)
+			end
+		end
+	end
+
+	local key = math.floor(level * 64)
+	if fixture._blinderKey == key then
+		return
+	end
+	fixture._blinderKey = key
+
+	local color = BlinderConfig.WarmColor:Lerp(BlinderConfig.HotColor, level ^ BlinderConfig.HotCurve)
+	fixture.lens.Color = LENS_OFF_COLOR:Lerp(color, level)
+	if fixture.light then
+		fixture.light.Color = color
+		fixture.light.Brightness = level * BlinderConfig.LightBrightness
 	end
 end
 
@@ -588,18 +655,28 @@ Handlers[LightingTypes.FixtureType.Flash] = function(fixture, params)
 
 	local yaw = math.rad(FlashConfig.SweepDegrees)
 		* math.sin(params.beats / FlashConfig.SweepBeats * 2 * math.pi + fixture.flashIndex * FlashConfig.IndexPhase)
-	local direction = CFrame.Angles(0, yaw, 0) * fixture.flashDirection
-	fixture.flashOrigin.WorldCFrame = CFrame.lookAt(fixture.flashHome, fixture.flashHome + direction)
-	fixture.flashTarget.WorldPosition = fixture.flashHome + direction * fixture.flashLength
-
 	local color = params.col:Lerp(WHITE, FlashConfig.WhiteMix)
+
+	if fixture.head then
+		aimYoke(fixture, yaw, 0, false)
+		tintLens(fixture, color, level)
+		if fixture.flare then
+			fixture.flare.ImageColor3 = color
+			fixture.flare.ImageTransparency = 1 - level * FixtureConfig.FlareAlpha
+		end
+	else
+		local direction = CFrame.Angles(0, yaw, 0) * fixture.flashDirection
+		fixture.flashOrigin.WorldCFrame = CFrame.lookAt(fixture.flashHome, fixture.flashHome + direction)
+		fixture.flashTarget.WorldPosition = fixture.flashHome + direction * fixture.flashLength
+		if fixture.lens then
+			fixture.lens.Color = color
+			fixture.lens.Transparency = 1 - level
+		end
+	end
+
 	if fixture.beam then
 		fixture.beam.Color = ColorSequence.new(color)
 		fixture.beam.Transparency = NumberSequence.new(1 - level * FlashConfig.Alpha)
-	end
-	if fixture.lens then
-		fixture.lens.Color = color
-		fixture.lens.Transparency = 1 - level
 	end
 	if fixture.light then
 		fixture.light.Color = color
@@ -678,7 +755,7 @@ local function laserRandomEndPosition(beam, spread, length, dt)
 end
 
 Handlers[LightingTypes.FixtureType.Laser] = function(fixture, params)
-	aimYoke(fixture, params)
+	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD, params.freezeMotion)
 
 	if not fixture.laserBeams then
 		return

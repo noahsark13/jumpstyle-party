@@ -12,6 +12,7 @@ LightingTypes.FixtureType = {
 	Floor = "Floor",
 	Screen = "Screen",
 	Flash = "Flash",
+	Blinder = "Blinder",
 }
 
 LightingTypes.Moving = {
@@ -25,6 +26,7 @@ LightingTypes.Moving = {
 	Floor = false,
 	Screen = false,
 	Flash = false,
+	Blinder = false,
 }
 
 local function rgb(r, g, b)
@@ -115,7 +117,7 @@ end
 
 function LightingTypes.defaultControls()
 	return {
-		paletteIndex = 1,
+		paletteIndex = 5,
 		energy = 0.8,
 		speed = 1.0,
 		bpmSync = true,
