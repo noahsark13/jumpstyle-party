@@ -3,6 +3,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Drinking"))
@@ -17,6 +18,7 @@ local player = Players.LocalPlayer
 local blur = Lighting:WaitForChild("DrunkBlur")
 local grade = Lighting:WaitForChild("DrunkGrade")
 local meter = player:WaitForChild("PlayerGui"):WaitForChild("BarHud"):WaitForChild("DrunkMeter")
+local meterHome = meter.Position
 local baseFov = Workspace.CurrentCamera.FieldOfView
 
 local strength = 0
@@ -78,23 +80,29 @@ local function stageOf(level: number)
 	return current
 end
 
+local function placeMeter()
+	local position = meterHome
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		local lift = View.meterTouchLift
+		local screen = meter.Parent.AbsoluteSize
+		local small = math.min(screen.X, screen.Y) <= lift.smallScreen
+		position -= UDim2.fromOffset(0, if small then lift.small else lift.large)
+	end
+	meter.Position = position
+end
+
 local function drawMeter(dt: number)
 	local level = player:GetAttribute("Drunk") or 0
 	local passedOut = player:GetAttribute("PassedOut") == true
 	local effect = effectOf()
 	shownLevel = ease(shownLevel, level, View.meterFollow, dt)
-	local drunk = passedOut or shownLevel >= Drunk.hideBelow
-	meter.Visible = drunk or effect ~= nil
-	meter.Level.Visible = drunk
+	local stage = stageOf(shownLevel)
+	local color = if passedOut then Drunk.outColor else stage.color
+	meter.Level.Stage.Text = if passedOut then Drunk.outName else stage.name
+	meter.Level.Stage.TextColor3 = color
+	meter.Level.Bar.Fill.BackgroundColor3 = color
+	meter.Level.Bar.Fill.Size = UDim2.fromScale(math.clamp(shownLevel / Drunk.full, 0, 1), 1)
 	meter.Effect.Visible = effect ~= nil
-	if drunk then
-		local stage = stageOf(shownLevel)
-		local color = if passedOut then Drunk.outColor else stage.color
-		meter.Level.Stage.Text = if passedOut then Drunk.outName else stage.name
-		meter.Level.Stage.TextColor3 = color
-		meter.Level.Bar.Fill.BackgroundColor3 = color
-		meter.Level.Bar.Fill.Size = UDim2.fromScale(math.clamp(shownLevel / Drunk.full, 0, 1), 1)
-	end
 	if effect then
 		local left = math.max(0, (player:GetAttribute("DrinkEffectUntil") or 0) - Workspace:GetServerTimeNow())
 		meter.Effect.Title.Text = effect.name
@@ -139,6 +147,10 @@ player:GetAttributeChangedSignal("PassedOut"):Connect(function()
 		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
 end)
+
+placeMeter()
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(placeMeter)
+meter.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeMeter)
 
 RunService:BindToRenderStep("DrunkView", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	drawView(dt)

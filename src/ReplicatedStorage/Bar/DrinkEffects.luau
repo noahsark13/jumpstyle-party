@@ -23,7 +23,10 @@ function DrinkEffects.recipe(name: string?): any
 	return if name then recipes[name] else nil
 end
 
-function DrinkEffects.special(): string
+function DrinkEffects.special(): string?
+	if not Drinking.EffectsEnabled then
+		return nil
+	end
 	local window = Workspace:GetServerTimeNow() // Drinking.Special.everySeconds
 	local index = window * SPECIAL_STRIDE % #Bartending.Recipes + 1
 	return Bartending.Recipes[index].name
@@ -70,6 +73,9 @@ function DrinkEffects.of(
 	ordered: boolean,
 	layers: { Drinks.Layer }
 ): Result?
+	if not Drinking.EffectsEnabled then
+		return nil
+	end
 	local recipe = DrinkEffects.recipe(name)
 	if recipe then
 		local seconds = Timing.recipeSeconds

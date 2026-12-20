@@ -596,6 +596,8 @@ for index, recipe in Config.Recipes do
 	local effect = Drinking.Effects[recipe.effect]
 	row.Effect.Text = `{effect.name}: {string.lower(effect.blurb)}`
 	row.Effect.TextColor3 = effect.color
+	row.Effect.Visible = Drinking.EffectsEnabled
+	row.Special.Visible = false
 	row.Activated:Connect(function()
 		if staffNow then
 			pinned = if pinned == recipe then nil else recipe

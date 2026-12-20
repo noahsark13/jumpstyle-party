@@ -19,6 +19,7 @@ type View = {
 	model: Model,
 	kind: string,
 	slices: { BasePart },
+	foam: { BasePart },
 	extras: { [string]: { Model } },
 	cap: BasePart?,
 	layers: { Drinks.Layer },
@@ -47,6 +48,7 @@ function GlassView.new(model: Model)
 			model = model,
 			kind = kind,
 			slices = {},
+			foam = {},
 			extras = {},
 			layers = {},
 			fill = 0,
@@ -115,14 +117,23 @@ function GlassView.readCap(self: any)
 	end
 end
 
-function GlassView.slice(self: any, index: number): BasePart
-	local slice = self.slices[index]
-	if not slice then
-		slice = templates.Liquids[self.kind][tostring(index)]:Clone()
-		slice.Parent = self.model
-		self.slices[index] = slice
+function GlassView.drawBand(self: any, parts: { BasePart }, index: number, bottom: number, top: number, color: Color3)
+	local part = parts[index]
+	if top - bottom <= EMPTY then
+		if part then
+			part.Transparency = 1
+		end
+		return
 	end
-	return slice
+	if not part then
+		part = templates.Liquids[self.kind][tostring(index)]:Clone()
+		part.Parent = self.model
+		parts[index] = part
+	end
+	part.Transparency = 0
+	part.Color = color
+	part.Size = Vector3.new(part.Size.X, top - bottom, part.Size.Z)
+	part.CFrame = self.model:GetPivot() * CFrame.new(0, (bottom + top) / 2, 0)
 end
 
 function GlassView.drawLiquid(self: any)
@@ -130,6 +141,9 @@ function GlassView.drawLiquid(self: any)
 	local count = #shape.Heights - 1
 	if self.fill <= EMPTY or #self.layers == 0 then
 		for _, slice in self.slices do
+			slice.Transparency = 1
+		end
+		for _, slice in self.foam do
 			slice.Transparency = 1
 		end
 		self.surface = shape.Heights[1]
@@ -144,18 +158,14 @@ function GlassView.drawLiquid(self: any)
 		end
 	end
 	self.surface = surface
-	local foamFrom = if Drinks.isBeer(self.layers) then surface - Config.Foam.depth else math.huge
+	local foamFrom = surface
+	if Drinks.isBeer(self.layers) then
+		foamFrom -= math.min(Config.Foam.depth, (surface - shape.Heights[1]) * Config.Foam.share)
+	end
 	for index = 1, count do
-		local bottom, top = shape.Heights[index], math.min(shape.Heights[index + 1], surface)
-		if top - bottom > EMPTY then
-			local slice = self:slice(index)
-			slice.Transparency = 0
-			slice.Color = if (bottom + top) / 2 >= foamFrom then Config.Foam.color else self.color
-			slice.Size = Vector3.new(slice.Size.X, top - bottom, slice.Size.Z)
-			slice.CFrame = self.model:GetPivot() * CFrame.new(0, (bottom + top) / 2, 0)
-		elseif self.slices[index] then
-			self.slices[index].Transparency = 1
-		end
+		local low, high = shape.Heights[index], math.min(shape.Heights[index + 1], surface)
+		self:drawBand(self.slices, index, low, math.min(high, foamFrom), self.color)
+		self:drawBand(self.foam, index, math.max(low, foamFrom), high, Config.Foam.color)
 	end
 end
 

@@ -19,7 +19,6 @@ return {
 		full = 100,
 		tickSeconds = 0.25,
 		syncStep = 0.5,
-		hideBelow = 1,
 		stages = {
 			{ at = 0, name = "Sober", color = rgb(160, 200, 170), walk = 1 },
 			{ at = 10, name = "Buzzed", color = rgb(236, 206, 110), walk = 1 },
@@ -49,6 +48,7 @@ return {
 		outFade = 2.2,
 		fallResponsiveness = 9,
 		meterFollow = 8,
+		meterTouchLift = { small = 100, large = 220, smallScreen = 500 },
 	},
 	Timing = {
 		neatSeconds = 45,
@@ -62,6 +62,7 @@ return {
 		beerOunces = 12,
 		recipeShare = 0.75,
 	},
+	EffectsEnabled = false,
 	Special = { everySeconds = 600 },
 	Orders = { range = 16, keepSeconds = 300, maxShown = 5 },
 	Effects = {

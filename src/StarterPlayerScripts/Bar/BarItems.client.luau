@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Ba
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local GlassShapes = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassShapes"))
 local GlassView = require(script.Parent:WaitForChild("GlassView"))
+local HoldArm = require(script.Parent:WaitForChild("HoldArm"))
 local ItemPoses = require(script.Parent:WaitForChild("ItemPoses"))
 local PourStream = require(script.Parent:WaitForChild("PourStream"))
 local StepUp = require(script.Parent:WaitForChild("StepUp"))
@@ -66,7 +67,7 @@ local function characterOf(userId: number): (Model?, BasePart?)
 	return character, root
 end
 
-local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean)
+local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean, BasePart?)
 	local now = os.clock()
 	local glass = item.target.Value
 	if glass then
@@ -86,6 +87,11 @@ local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean)
 		if head then
 			return ItemPoses.drink(root, head, item.tilt, item.height, item.lip), false
 		end
+	end
+	local hand = HoldArm.carry(character)
+	if hand then
+		local grip = item.grip
+		return HoldArm.pose(character, root, item.height * grip.height, item.radius * grip.depth), false, hand
 	end
 	return ItemPoses.hold(root), false
 end
@@ -133,16 +139,17 @@ end
 
 local function moveItem(item, dt: number)
 	local character, root = characterOf(item.holder)
-	local goal, pouring = item.home, false
+	local goal, pouring, hand = item.home, false, nil
 	stepChug(item)
 	if character and root then
-		goal, pouring = poseOf(item, character, root)
+		goal, pouring, hand = poseOf(item, character, root)
 	end
-	if item.frame ~= root then
-		item.frame = root
-		item.offset = if root then root.CFrame:ToObjectSpace(item.current) else item.current
+	local frame = hand or root
+	if item.frame ~= frame then
+		item.frame = frame
+		item.offset = if frame then frame.CFrame:ToObjectSpace(item.current) else item.current
 	end
-	local base = if root then root.CFrame else CFrame.identity
+	local base = if frame then frame.CFrame else CFrame.identity
 	local wanted = base:ToObjectSpace(goal)
 	item.offset = item.offset:Lerp(wanted, 1 - math.exp(-dt * Config.Poses.follow))
 	if not root and (item.offset.Position - wanted.Position).Magnitude < Config.Poses.settle then
@@ -151,7 +158,7 @@ local function moveItem(item, dt: number)
 	end
 	item.current = base * item.offset
 	item.model:PivotTo(item.current)
-	if character and root then
+	if character and root and not hand then
 		if item.model:GetAttribute("Shaking") then
 			grab(item, character, "Right", Config.Grip.shakeBase)
 			grab(item, character, "Left", Config.Grip.shakeTop)
@@ -315,4 +322,5 @@ RunService:BindToRenderStep("BarItems", Enum.RenderPriority.Character.Value + 1,
 	PourStream.step(dt)
 	StepUp.step(dt)
 	ArmReach.step(dt)
+	HoldArm.step(dt)
 end)
