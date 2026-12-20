@@ -5,7 +5,10 @@ local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 
 local DeckConfig = require(RS:WaitForChild("Config"):WaitForChild("DJ")).Deck
-local Waveforms = require(script.Parent:WaitForChild("Waveforms"))
+local BoothTheme = require(script.Parent:WaitForChild("BoothTheme"))
+local ClubAccent = require(RS:WaitForChild("Lighting"):WaitForChild("ClubAccent"))
+local Waveforms = require(RS:WaitForChild("DJ"):WaitForChild("Waveforms"))
+local Colors = BoothTheme.Colors
 local remotes = RS:WaitForChild("Remotes")
 local DJ_Action = remotes:WaitForChild("DJ_Action")
 local DJ_StateSync = remotes:WaitForChild("DJ_StateSync")
@@ -31,8 +34,8 @@ local deckState = { [1] = {}, [2] = {} }
 local sliderSetters = {}
 
 local playedTracks = {}
-local NAME_UNPLAYED = Color3.fromRGB(220, 220, 230)
-local NAME_PLAYED = Color3.fromRGB(80, 150, 255)
+local NAME_UNPLAYED = Colors.White
+local NAME_PLAYED = Colors.Muted
 
 local crates = {}
 local selectedCrate = "All"
@@ -67,21 +70,8 @@ local function isPointerMove(input: InputObject): boolean
 	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch
 end
 
-local COL = {
-	bg = Color3.fromRGB(40, 40, 50),
-	bgActive = Color3.fromRGB(30, 60, 90),
-	bgKilled = Color3.fromRGB(80, 25, 25),
-	bgFX = Color3.fromRGB(30, 65, 45),
-	bgLoop = Color3.fromRGB(25, 60, 30),
-	textDim = Color3.fromRGB(200, 200, 210),
-	textInfo = Color3.fromRGB(100, 180, 255),
-	textKill = Color3.fromRGB(255, 100, 100),
-	textFX = Color3.fromRGB(100, 255, 160),
-	textLoop = Color3.fromRGB(100, 255, 140),
-}
-
-local RESET_DIM = Color3.fromRGB(95, 95, 112)
-local RESET_MOVED = Color3.fromRGB(255, 190, 70)
+local RESET_DIM = Colors.Faint
+local RESET_MOVED = Colors.White
 local RESET_TOLERANCE = 0.01
 
 local function tintReset(button: ImageButton?, value: number, neutral: number, range: number)
@@ -99,13 +89,16 @@ local function bindSlider(track, minVal, maxVal, onChange, neutral: number, rese
 	local fill = track:WaitForChild("Fill")
 	local handle = track:WaitForChild("Handle")
 	local dragging = false
-	local halfHandle = handle.AbsoluteSize.X > 0 and (handle.AbsoluteSize.X / 2) or 5
+	local halfHandle = handle.Size.X.Offset / 2
+	local center = if minVal < 0 then -minVal / (maxVal - minVal) else 0
+	BoothTheme.accent(fill, "BackgroundColor3")
 
 	local function setVisual(val)
 		local t = (val - minVal) / (maxVal - minVal)
 		t = math.clamp(t, 0, 1)
-		fill.Size = UDim2.fromScale(t, 1)
-		handle.Position = UDim2.new(t, -halfHandle, 0.5, -handle.AbsoluteSize.Y / 2)
+		fill.Position = UDim2.fromScale(math.min(t, center), 0)
+		fill.Size = UDim2.fromScale(math.abs(t - center), 1)
+		handle.Position = UDim2.new(t, -halfHandle, 0.5, -handle.Size.Y.Offset / 2)
 		tintReset(resetButton, val, neutral, maxVal - minVal)
 	end
 
@@ -204,14 +197,7 @@ local function bindFXButtons(panel, deckIdx)
 		local btn = panel:WaitForChild(f.btn)
 		btn.MouseButton1Click:Connect(function()
 			fire({ action = f.action, deck = deckIdx })
-			local isOn = not deckState[deckIdx][f.key]
-			if isOn then
-				btn.BackgroundColor3 = COL.bgFX
-				btn.TextColor3 = COL.textFX
-			else
-				btn.BackgroundColor3 = COL.bg
-				btn.TextColor3 = COL.textDim
-			end
+			BoothTheme.toggle(btn, not deckState[deckIdx][f.key])
 		end)
 	end
 end
@@ -242,13 +228,7 @@ local function setLoopBtnActive(panel, activeBeats)
 		if not btn then
 			continue
 		end
-		if lb.beats == activeBeats then
-			btn.BackgroundColor3 = Color3.fromRGB(25, 60, 30)
-			btn.TextColor3 = Color3.fromRGB(100, 255, 140)
-		else
-			btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-			btn.TextColor3 = Color3.fromRGB(200, 200, 210)
-		end
+		BoothTheme.toggle(btn, lb.beats == activeBeats)
 	end
 end
 
@@ -273,7 +253,6 @@ end
 
 local xfTrack = xfPanel:WaitForChild("XFaderTrack")
 local xfHandle = xfTrack:WaitForChild("Handle")
-local xfFill = xfTrack:WaitForChild("Fill")
 local xfDragging = false
 
 local xfReset = xfPanel:WaitForChild("XFader_Reset")
@@ -281,7 +260,6 @@ local XF_NEUTRAL = 0.5
 
 local function setXFVisual(pos)
 	pos = math.clamp(pos, 0, 1)
-	xfFill.Size = UDim2.fromScale(pos, 1)
 	xfHandle.Position = UDim2.new(pos, -8, 0.5, -8)
 	tintReset(xfReset, pos, XF_NEUTRAL, 1)
 end
@@ -445,8 +423,8 @@ refreshBrowser = function()
 			local canReorder = isCustom and manualSort
 			grab.Visible = canReorder
 			if reorderArmedIdx == idx then
-				row.BackgroundColor3 = Color3.fromRGB(40, 60, 90)
-				grab.BackgroundColor3 = Color3.fromRGB(90, 130, 200)
+				row.BackgroundColor3 = Colors.Selected
+				BoothTheme.toggle(grab, true)
 				grab.Text = "●"
 			end
 			if canReorder then
@@ -486,13 +464,7 @@ local function setActiveSort(mode)
 	browserSort = mode
 	manualSort = false
 	for _, sb in ipairs(sortBtns) do
-		if sb.mode == mode then
-			sb.btn.BackgroundColor3 = Color3.fromRGB(30, 60, 90)
-			sb.btn.TextColor3 = Color3.fromRGB(100, 180, 255)
-		else
-			sb.btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-			sb.btn.TextColor3 = Color3.fromRGB(180, 180, 195)
-		end
+		BoothTheme.select(sb.btn, sb.mode == mode)
 	end
 	refreshBrowser()
 end
@@ -592,7 +564,7 @@ local function rebuildCrateGrid()
 					if not armed then
 						armed = true
 						del.Text = "?"
-						del.BackgroundColor3 = Color3.fromRGB(120, 40, 45)
+						del.BackgroundColor3 = Colors.Danger
 						resetToken += 1
 						local myToken = resetToken
 						task.delay(2.5, function()
@@ -616,8 +588,7 @@ local function rebuildCrateGrid()
 				reorderArmedIdx = nil
 				manualSort = true
 				for _, sb in ipairs(sortBtns) do
-					sb.btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-					sb.btn.TextColor3 = Color3.fromRGB(180, 180, 195)
+					BoothTheme.select(sb.btn, false)
 				end
 				setBrowserView("tracks")
 				refreshBrowser()
@@ -670,7 +641,7 @@ rebuildPickerOptions = function()
 				end
 			end
 			opt.Text = (inCrate and "✓ " or "") .. c.name
-			opt.TextColor3 = inCrate and Color3.fromRGB(120, 255, 160) or Color3.fromRGB(220, 220, 230)
+			opt.TextColor3 = if inCrate then Colors.White else Colors.ButtonText
 			opt.MouseButton1Click:Connect(function()
 				if pickerTrackIdx then
 					if inCrate then
@@ -690,7 +661,7 @@ rebuildPickerOptions = function()
 		hint.Visible = true
 		hint.LayoutOrder = 0
 		hint.Text = "No crates yet — make one below"
-		hint.TextColor3 = Color3.fromRGB(130, 130, 150)
+		hint.TextColor3 = Colors.Muted
 		hint.BackgroundTransparency = 1
 		hint.Active = false
 		hint.AutoButtonColor = false
@@ -766,14 +737,8 @@ local WINDOW_SECONDS = 24
 
 local waveData = {}
 
-local COL_BG = Color3.fromRGB(14, 14, 18)
-local COL_WAVE = Color3.fromRGB(70, 140, 255)
-local COL_PLAYED = Color3.fromRGB(90, 90, 110)
-
-local waveformPlayers = Instance.new("Folder")
-waveformPlayers.Name = "WaveformPlayers"
-waveformPlayers.Parent = script
-Waveforms.setContainer(waveformPlayers)
+local COL_BG = root.Deck1.TrackInfo.Waveform.BackgroundColor3
+local COL_WAVE = Colors.Wave
 
 local function ensureWaveImage(deckIdx, panel)
 	local wd = waveData[deckIdx]
@@ -876,6 +841,7 @@ local function renderWaveform(deckIdx, playRel, entry)
 	local buf = clearImage()
 	local centerTime = playRel * dur
 	local midX = WAVE_W / 2
+	local accent = ClubAccent.get()
 
 	for x = 0, WAVE_W - 1 do
 		local tLeft = centerTime + (x / WAVE_W - 0.5) * WINDOW_SECONDS
@@ -898,7 +864,7 @@ local function renderWaveform(deckIdx, playRel, entry)
 			if hasData then
 				local barH = math.clamp(math.floor(peak * WAVE_H + 0.5), 1, WAVE_H)
 				local yTop = math.floor((WAVE_H - barH) / 2)
-				local col = (x <= midX) and COL_PLAYED or COL_WAVE
+				local col = if x <= midX then accent else COL_WAVE
 				local cr = math.floor(col.R * 255)
 				local cg = math.floor(col.G * 255)
 				local cb = math.floor(col.B * 255)
@@ -1011,10 +977,7 @@ local function bindVolumeSlider(panel, deckIdx)
 end
 
 local TEMPO_SNAP = 0.003
-local TEMPO_TEXT = d1Panel:WaitForChild("Tempo_Val").TextColor3
 local FILTER_SNAP = 0.05
-local SYNC_NO_GRID_BG = Color3.fromRGB(70, 60, 20)
-local SYNC_NO_GRID_TEXT = Color3.fromRGB(255, 200, 80)
 
 local tempoSetters, tempoDragging = {}, {}
 local deckTempo = { [1] = 1, [2] = 1 }
@@ -1075,10 +1038,10 @@ local function showTempo(panel, deckIdx)
 	local label = panel.Tempo_Val
 	if held ~= 0 then
 		label.Text = formatTempo(deckTempo[deckIdx] * (1 + held * DeckConfig.NudgeAmount) - 1)
-		label.TextColor3 = COL.textInfo
+		label.TextColor3 = Colors.White
 	else
 		label.Text = formatTempo(deckTempo[deckIdx] - 1)
-		label.TextColor3 = TEMPO_TEXT
+		label.TextColor3 = Colors.Muted
 	end
 end
 
@@ -1088,15 +1051,12 @@ local function bindSyncAndNudge(panel, deckIdx)
 	end)
 	for _, entry in { { name = "NudgeDown", direction = -1 }, { name = "NudgeUp", direction = 1 } } do
 		local button = panel:WaitForChild(entry.name)
-		local idleColor = button.BackgroundColor3
-		local idleText = button.TextColor3
 		local held = false
 		local function release()
 			if held then
 				held = false
 				nudgeHeld[deckIdx] = 0
-				button.BackgroundColor3 = idleColor
-				button.TextColor3 = idleText
+				BoothTheme.toggle(button, false)
 				showTempo(panel, deckIdx)
 				fire({ action = "Nudge", deck = deckIdx, direction = 0 })
 			end
@@ -1105,8 +1065,7 @@ local function bindSyncAndNudge(panel, deckIdx)
 			if isPointerPress(input) and not held then
 				held = true
 				nudgeHeld[deckIdx] = entry.direction
-				button.BackgroundColor3 = COL.bgActive
-				button.TextColor3 = COL.textInfo
+				BoothTheme.toggle(button, true)
 				showTempo(panel, deckIdx)
 				fire({ action = "Nudge", deck = deckIdx, direction = entry.direction })
 			end
@@ -1132,30 +1091,21 @@ local function updateTempoAndFilter(panel, deckIdx, s)
 	end
 	local sync = panel:FindFirstChild("SyncBtn")
 	if sync then
-		if s.synced and s.hasGrid then
-			sync.BackgroundColor3 = COL.bgFX
-			sync.TextColor3 = COL.textFX
-		elseif s.synced then
-			sync.BackgroundColor3 = SYNC_NO_GRID_BG
-			sync.TextColor3 = SYNC_NO_GRID_TEXT
-		else
-			sync.BackgroundColor3 = COL.bg
-			sync.TextColor3 = COL.textDim
+		BoothTheme.toggle(sync, s.synced and s.hasGrid)
+		if s.synced and not s.hasGrid then
+			sync.BackgroundColor3 = Colors.WarningDim
+			sync.TextColor3 = Colors.Warning
+		elseif not s.synced then
+			sync.BackgroundColor3 = Colors.Button
+			sync.TextColor3 = Colors.ButtonText
 		end
 	end
 end
 
 local function updateFXBtn(panel, btnName, isOn)
 	local btn = panel:FindFirstChild(btnName)
-	if not btn then
-		return
-	end
-	if isOn then
-		btn.BackgroundColor3 = COL.bgFX
-		btn.TextColor3 = COL.textFX
-	else
-		btn.BackgroundColor3 = COL.bg
-		btn.TextColor3 = COL.textDim
+	if btn then
+		BoothTheme.toggle(btn, isOn)
 	end
 end
 
@@ -1195,20 +1145,14 @@ local function updateDeckDisplay(panel, deckIdx, s)
 		end
 		local badge = info:FindFirstChild("Badge")
 		if badge then
-			if s.isPlaying then
-				badge.Text = "LIVE"
-				badge.BackgroundColor3 = Color3.fromRGB(30, 80, 40)
-				badge.TextColor3 = Color3.fromRGB(100, 255, 140)
-			else
-				badge.Text = "CUED"
-				badge.BackgroundColor3 = Color3.fromRGB(70, 60, 20)
-				badge.TextColor3 = Color3.fromRGB(255, 200, 80)
-			end
+			badge.Text = if s.isPlaying then "LIVE" else "CUED"
+			BoothTheme.toggle(badge, s.isPlaying)
 		end
 	end
 	local pb = panel:FindFirstChild("PlayBtn")
 	if pb then
-		pb.Text = s.isPlaying and "|| Pause" or "> Play"
+		pb.Text = if s.isPlaying then "PAUSE" else "PLAY"
+		BoothTheme.toggle(pb, s.isPlaying)
 	end
 	updateTempoAndFilter(panel, deckIdx, s)
 	local eqSetters = sliderSetters[deckIdx]
@@ -1370,8 +1314,15 @@ RunService.RenderStepped:Connect(function()
 	local version = entry and entry.version
 	local lastRel = wd.lastRenderRel
 	local pixelStep = (WINDOW_SECONDS / wd.duration) / WAVE_W
-	if lastRel == nil or version ~= wd.renderedVersion or math.abs(playRel - lastRel) >= pixelStep * 0.5 then
+	local accent = ClubAccent.get()
+	if
+		lastRel == nil
+		or version ~= wd.renderedVersion
+		or accent ~= wd.renderedAccent
+		or math.abs(playRel - lastRel) >= pixelStep * 0.5
+	then
 		wd.lastRenderRel = playRel
+		wd.renderedAccent = accent
 		wd.renderedVersion = version
 		renderWaveform(deckIdx, playRel, entry)
 	end

@@ -6,6 +6,8 @@
       "Config": { "$path": "src/ReplicatedStorage/Config" },
       "Remotes": { "$path": "src/ReplicatedStorage/Remotes.project.json" },
       "Lighting": { "$path": "src/ReplicatedStorage/Lighting" },
+      "DJ": { "$path": "src/ReplicatedStorage/DJ" },
+      "Bar": { "$path": "src/ReplicatedStorage/Bar" },
       "JuiceBar": {
         "$className": "Folder",
         "Drinks": { "$path": "src/ReplicatedStorage/JuiceBar/Drinks.luau" },
@@ -18,26 +20,36 @@
     "ServerScriptService": {
       "DJ": { "$path": "src/ServerScriptService/DJ" },
       "Lighting": { "$path": "src/ServerScriptService/Lighting" },
-      "JuiceBar": { "$path": "src/ServerScriptService/JuiceBar" }
+      "JuiceBar": { "$path": "src/ServerScriptService/JuiceBar" },
+      "Bar": { "$path": "src/ServerScriptService/Bar" },
+      "Seating": { "$path": "src/ServerScriptService/Seating" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Lighting": { "$path": "src/StarterPlayerScripts/Lighting" },
-        "DJ": { "$path": "src/StarterPlayerScripts/DJ" }
+        "DJ": { "$path": "src/StarterPlayerScripts/DJ" },
+        "Bar": { "$path": "src/StarterPlayerScripts/Bar" },
+        "Character": { "$path": "src/StarterPlayerScripts/Character" },
+        "Doors": { "$path": "src/StarterPlayerScripts/Doors" }
       }
     },
     "StarterGui": {
       "DJGui": {
         "$className": "ScreenGui",
+        "BoothTheme": { "$path": "src/StarterGui/DJGui/BoothTheme.luau" },
         "DJHotkeys": { "$path": "src/StarterGui/DJGui/DJHotkeys.client.luau" },
         "GuiController": { "$path": "src/StarterGui/DJGui/GuiController.client.luau" },
         "LightingController": { "$path": "src/StarterGui/DJGui/LightingController.client.luau" },
-        "DJWindow": { "$path": "src/StarterGui/DJGui/DJWindow.client.luau" },
-        "Waveforms": { "$path": "src/StarterGui/DJGui/Waveforms.luau" }
+        "DJWindow": { "$path": "src/StarterGui/DJGui/DJWindow.client.luau" }
       },
       "DJBanner": {
         "$className": "ScreenGui",
         "BannerController": { "$path": "src/StarterGui/DJBanner/BannerController.client.luau" }
+      },
+      "BarHud": {
+        "$className": "ScreenGui",
+        "BarHudController": { "$path": "src/StarterGui/BarHud/BarHudController.client.luau" },
+        "RecipeGuide": { "$path": "src/StarterGui/BarHud/RecipeGuide.luau" }
       },
       "JuiceBarGui": {
         "$className": "ScreenGui",

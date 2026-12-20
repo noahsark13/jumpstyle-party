@@ -1,0 +1,138 @@
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending")).Placement
+local GlassShapes = require(script.Parent:WaitForChild("GlassShapes"))
+
+local MAX_PASSES = 8
+local SOLID_FOLDERS = { Colliders = true, Surfaces = true, Extras = true }
+local STATIONS = "Stations"
+local STATION_TOPS = "Surfaces"
+
+local Placement = {}
+
+local function ignored(): { Instance }
+	local list: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(list, player.Character)
+		end
+	end
+	local items = Workspace:FindFirstChild("BarItems")
+	if items then
+		table.insert(list, items)
+	end
+	return list
+end
+
+local function isBlocked(part: BasePart): boolean
+	local parent = part.Parent
+	if part:FindFirstAncestor(STATIONS) and not (parent and parent.Name == STATION_TOPS) then
+		return true
+	end
+	for _, name in Config.blockedNames do
+		if string.find(part.Name, name, 1, true) then
+			return true
+		end
+	end
+	local model = part:FindFirstAncestorOfClass("Model")
+	if model then
+		for _, name in Config.blockedGroups do
+			if string.find(model.Name, name, 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function isGhost(part: BasePart): boolean
+	if part.Transparency < 1 then
+		return false
+	end
+	local parent = part.Parent
+	return not (parent and SOLID_FOLDERS[parent.Name])
+end
+
+function Placement.cast(origin: Vector3, direction: Vector3): RaycastResult?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip = ignored()
+	for _ = 1, MAX_PASSES do
+		params.FilterDescendantsInstances = skip
+		local hit = Workspace:Raycast(origin, direction, params)
+		if not hit then
+			return nil
+		end
+		if not isGhost(hit.Instance) then
+			return hit
+		end
+		table.insert(skip, hit.Instance)
+	end
+	return nil
+end
+
+function Placement.feet(character: Model): number?
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not (root and root:IsA("BasePart") and humanoid) then
+		return nil
+	end
+	return root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight
+end
+
+function Placement.isSurface(hit: RaycastResult, feet: number): boolean
+	local height = hit.Position.Y - feet
+	return hit.Normal.Y >= Config.minUp
+		and height >= Config.minAboveFeet
+		and height <= Config.maxAboveFeet
+		and not isBlocked(hit.Instance)
+end
+
+function Placement.surfaceAt(position: Vector3, feet: number): Vector3?
+	local depth = Config.skinDepth
+	local hit = Placement.cast(position + Vector3.yAxis * depth, -Vector3.yAxis * depth * 2)
+	if hit and Placement.isSurface(hit, feet) then
+		return hit.Position
+	end
+	return nil
+end
+
+function Placement.snap(position: Vector3, stands: { Attachment }): (Vector3, Attachment?)
+	local best, bestGap = nil, Config.snap
+	for _, stand in stands do
+		local offset = stand.WorldPosition - position
+		local gap = Vector3.new(offset.X, 0, offset.Z).Magnitude
+		if math.abs(offset.Y) < Config.snap and gap < bestGap then
+			best, bestGap = stand, gap
+		end
+	end
+	if best then
+		return best.WorldPosition, best
+	end
+	return position, nil
+end
+
+function Placement.isClear(position: Vector3, kind: string, others: { Instance }, ignore: Instance?): boolean
+	local radius = GlassShapes[kind].Rim.radius
+	for _, other in others do
+		if other ~= ignore then
+			local otherKind = other:GetAttribute("Kind") or other:GetAttribute("Source")
+			local home = other:GetAttribute("Home")
+			local holder = other:GetAttribute("Holder")
+			if home and (holder == nil or holder == 0) then
+				local otherRadius = if otherKind then GlassShapes[otherKind].Rim.radius else Config.bottleRadius
+				local offset = home.Position - position
+				local gap = radius + otherRadius + Config.gap
+				if math.abs(offset.Y) < 1 and Vector3.new(offset.X, 0, offset.Z).Magnitude < gap then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+return Placement

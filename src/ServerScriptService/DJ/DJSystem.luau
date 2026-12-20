@@ -249,7 +249,9 @@ function DJSystem.Init(parent: Instance)
 	local roomFader = create("AudioFader", "DJ_RoomFader", parent, { Volume = 1 })
 	wire(parent, roomFilter, "Output", roomFader, "Input")
 	wire(parent, roomFader, "Output", output, "Input")
-	masterInput = roomFilter
+	local masterBus = create("AudioFader", "DJ_MasterBus", parent, { Volume = 1 })
+	wire(parent, masterBus, "Output", roomFilter, "Input")
+	masterInput = masterBus
 	decks[1] = buildDeck(1, parent)
 	decks[2] = buildDeck(2, parent)
 	resolveTrackNames()

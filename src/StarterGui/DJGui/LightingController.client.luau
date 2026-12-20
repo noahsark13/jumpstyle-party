@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local BoothTheme = require(script.Parent:WaitForChild("BoothTheme"))
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
 local BeamConfig = LightingConfig.Beam
@@ -37,23 +38,6 @@ local function sendControl(key, value)
 	sendRequest(key, value)
 end
 
-local COLOR = {
-	tabActiveBg = Color3.fromRGB(30, 60, 90),
-	tabActiveText = Color3.fromRGB(100, 180, 255),
-	tabIdleBg = Color3.fromRGB(30, 30, 38),
-	tabIdleText = Color3.fromRGB(160, 160, 175),
-
-	toggleOnBg = Color3.fromRGB(30, 65, 45),
-	toggleOnText = Color3.fromRGB(120, 255, 170),
-	toggleOffBg = Color3.fromRGB(40, 40, 52),
-	toggleOffText = Color3.fromRGB(200, 200, 215),
-
-	unisonOnBg = Color3.fromRGB(35, 55, 90),
-	lightsOffOnBg = Color3.fromRGB(95, 65, 20),
-	blackoutOnBg = Color3.fromRGB(90, 30, 30),
-	strobeOnBg = Color3.fromRGB(120, 120, 130),
-}
-
 local function setTab(which)
 	local lightsActive = (which == "lights")
 
@@ -62,10 +46,8 @@ local function setTab(which)
 		element.Visible = not lightsActive
 	end
 
-	tabAudio.BackgroundColor3 = lightsActive and COLOR.tabIdleBg or COLOR.tabActiveBg
-	tabAudio.TextColor3 = lightsActive and COLOR.tabIdleText or COLOR.tabActiveText
-	tabLights.BackgroundColor3 = lightsActive and COLOR.tabActiveBg or COLOR.tabIdleBg
-	tabLights.TextColor3 = lightsActive and COLOR.tabActiveText or COLOR.tabIdleText
+	BoothTheme.select(tabAudio, not lightsActive)
+	BoothTheme.select(tabLights, lightsActive)
 end
 
 tabAudio.MouseButton1Click:Connect(function()
@@ -129,7 +111,7 @@ buildPalettes()
 
 local RESET_TOLERANCE = 0.01
 local GRAB_MARGIN_PX = 3
-local HANDLE_IDLE = Color3.fromRGB(190, 205, 255)
+local HANDLE_IDLE = Color3.fromRGB(205, 205, 212)
 local HANDLE_ACTIVE = Color3.fromRGB(255, 255, 255)
 local defaults = LightingTypes.defaultControls()
 
@@ -142,6 +124,7 @@ local function bindFader(fader, minValue, maxValue, formatValue, onChange, neutr
 	local hit = fader:WaitForChild("Hit")
 	local dragInput: InputObject? = nil
 	local grabOffset = 0
+	BoothTheme.accent(fill, "BackgroundColor3")
 
 	local function setVisual(value)
 		local t = math.clamp((value - minValue) / (maxValue - minValue), 0, 1)
@@ -276,26 +259,19 @@ end, defaults.beamSpread)
 setBeamSpread(controls.beamSpread)
 
 local movementToggles = movementSection:WaitForChild("Toggles")
-local toggleStyles = {}
+local toggleButtons = {}
 
-local function styleToggle(button, on, onBackground)
-	button.BackgroundColor3 = on and (onBackground or COLOR.toggleOnBg) or COLOR.toggleOffBg
-	local text = button:FindFirstChild("Title") or button
-	text.TextColor3 = on and COLOR.toggleOnText or COLOR.toggleOffText
-end
-
-local function bindToggle(container, buttonName, key, onBackground)
+local function bindToggle(container, buttonName, key)
 	local button = container:WaitForChild(buttonName)
-	toggleStyles[key] = { button = button, onBackground = onBackground }
-	styleToggle(button, controls[key], onBackground)
+	toggleButtons[key] = button
+	BoothTheme.toggle(button, controls[key])
 	button.MouseButton1Click:Connect(function()
 		controls[key] = not controls[key]
-		styleToggle(button, controls[key], onBackground)
+		BoothTheme.toggle(button, controls[key])
 		local swapped = LightingTypes.Swaps[key]
 		if swapped and controls[key] then
 			controls[swapped] = false
-			local other = toggleStyles[swapped]
-			styleToggle(other.button, false, other.onBackground)
+			BoothTheme.toggle(toggleButtons[swapped], false)
 		end
 		sendControl(key, controls[key])
 	end)
@@ -303,13 +279,13 @@ local function bindToggle(container, buttonName, key, onBackground)
 end
 
 bindToggle(movementToggles, "ToggleBpmSync", "bpmSync")
-bindToggle(movementToggles, "ToggleUnison", "unison", COLOR.unisonOnBg)
+bindToggle(movementToggles, "ToggleUnison", "unison")
 bindToggle(airPads, "ToggleSmoke", "smoke")
 bindToggle(airPads, "ToggleBubbles", "bubbles")
-bindToggle(runPads, "ToggleStrobe", "strobe", COLOR.strobeOnBg)
-bindToggle(runPads, "ToggleSequence", "sequence", COLOR.unisonOnBg)
+bindToggle(runPads, "ToggleStrobe", "strobe")
+bindToggle(runPads, "ToggleSequence", "sequence")
 
-local function bindHold(button, key, onBackground)
+local function bindHold(button, key)
 	local hold = { held = false }
 
 	function hold.set(held: boolean)
@@ -318,7 +294,7 @@ local function bindHold(button, key, onBackground)
 		end
 		hold.held = held
 		controls[key] = held
-		styleToggle(button, held, onBackground)
+		BoothTheme.toggle(button, held)
 		sendControl(key, held)
 	end
 
@@ -337,7 +313,7 @@ end
 local djControls = script.Parent:WaitForChild("DJControls")
 
 local blackoutButton = holdPads:WaitForChild("ToggleBlackout")
-local blackoutHold = bindHold(blackoutButton, "blackout", COLOR.blackoutOnBg)
+local blackoutHold = bindHold(blackoutButton, "blackout")
 local blackoutAction = djControls:WaitForChild("Blackout")
 blackoutAction.Pressed:Connect(function()
 	if not UserInputService:GetFocusedTextBox() then
@@ -349,15 +325,12 @@ blackoutAction.Released:Connect(function()
 end)
 
 local confettiButton = airPads:WaitForChild("ToggleConfetti")
-local confettiTitle = confettiButton:WaitForChild("Title")
 confettiButton.MouseButton1Click:Connect(function()
 	sendControl("confetti", true)
 
-	confettiButton.BackgroundColor3 = Color3.fromRGB(90, 70, 30)
-	confettiTitle.TextColor3 = Color3.fromRGB(255, 220, 120)
+	BoothTheme.toggle(confettiButton, true)
 	task.delay(0.15, function()
-		confettiButton.BackgroundColor3 = COLOR.toggleOffBg
-		confettiTitle.TextColor3 = COLOR.toggleOffText
+		BoothTheme.toggle(confettiButton, false)
 	end)
 end)
 
@@ -390,9 +363,9 @@ local function styleMasterCard()
 		return
 	end
 	local dark = not anyGroupOn()
-	styleToggle(masterCard.Power, dark, COLOR.lightsOffOnBg)
+	BoothTheme.toggle(masterCard.Power, dark)
 	masterCard.Power.Text = if dark then "ALL ON" else "ALL OFF"
-	styleToggle(masterCard.Flash, everyGroup("flash"), COLOR.strobeOnBg)
+	BoothTheme.toggle(masterCard.Flash, everyGroup("flash"))
 end
 
 local hoveredGroup: string? = nil
@@ -467,8 +440,8 @@ local function setHoveredGroup(name: string?)
 end
 
 local function styleGroupCard(card, groupState)
-	styleToggle(card.Power, groupState.on)
-	styleToggle(card.Flash, groupState.flash, COLOR.strobeOnBg)
+	BoothTheme.toggle(card.Power, groupState.on)
+	BoothTheme.toggle(card.Flash, groupState.flash)
 end
 
 local function bindGroupField(card, button, name, field)
@@ -608,9 +581,7 @@ local modeButtons = {
 local function styleLaserMode()
 	local active = controls.laser.pattern
 	for pattern, button in pairs(modeButtons) do
-		local on = (pattern == active)
-		button.BackgroundColor3 = on and COLOR.tabActiveBg or COLOR.toggleOffBg
-		button.TextColor3 = on and COLOR.tabActiveText or COLOR.toggleOffText
+		BoothTheme.select(button, pattern == active)
 	end
 end
 
@@ -666,12 +637,12 @@ local function applyLatest()
 	setIntensity(controls.energy)
 	setSpeed(controls.speed)
 
-	for key, entry in toggleStyles do
-		styleToggle(entry.button, controls[key], entry.onBackground)
+	for key, button in toggleButtons do
+		BoothTheme.toggle(button, controls[key])
 	end
 
 	if not blackoutHold.held then
-		styleToggle(blackoutButton, controls.blackout, COLOR.blackoutOnBg)
+		BoothTheme.toggle(blackoutButton, controls.blackout)
 	end
 
 	for name, card in groupCards do

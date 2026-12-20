@@ -1,0 +1,318 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local ArmReach = require(script.Parent:WaitForChild("ArmReach"))
+local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
+local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
+local GlassShapes = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassShapes"))
+local GlassView = require(script.Parent:WaitForChild("GlassView"))
+local ItemPoses = require(script.Parent:WaitForChild("ItemPoses"))
+local PourStream = require(script.Parent:WaitForChild("PourStream"))
+local StepUp = require(script.Parent:WaitForChild("StepUp"))
+
+local POUR_READY = 0.35
+
+local stations = Workspace:WaitForChild("Club"):WaitForChild("Bar"):WaitForChild("Stations")
+local itemFolder = Workspace:WaitForChild("BarItems")
+
+local items = {}
+local taps = {}
+local random = Random.new()
+
+local function makeSound(parent: Instance, name: string): Sound
+	local info = Config.Sounds[name]
+	local sound = Instance.new("Sound")
+	sound.SoundId = info.ids[random:NextInteger(1, #info.ids)]
+	sound.Volume = info.volume
+	sound.PlaybackSpeed = info.speed or 1
+	sound.Looped = info.looped == true
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMaxDistance = Config.HearDistance
+	sound.RollOffMinDistance = Config.FullVolumeDistance
+	sound.Parent = parent
+	return sound
+end
+
+local function playOnce(item, name: string)
+	local part = item.model.PrimaryPart
+	if part then
+		local sound = makeSound(part, name)
+		sound.PlayOnRemove = false
+		sound.Ended:Once(function()
+			sound:Destroy()
+		end)
+		sound:Play()
+	end
+end
+
+local function setLoop(owner, part: BasePart?, name: string, playing: boolean)
+	local sound = owner.loops[name]
+	if playing and not sound and part then
+		sound = makeSound(part, name)
+		owner.loops[name] = sound
+		sound:Play()
+	elseif not playing and sound then
+		owner.loops[name] = nil
+		sound:Destroy()
+	end
+end
+
+local function characterOf(userId: number): (Model?, BasePart?)
+	local player = userId ~= 0 and Players:GetPlayerByUserId(userId)
+	local character = player and player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return character, root
+end
+
+local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean)
+	local now = os.clock()
+	local glass = item.target.Value
+	if glass then
+		local target = items[glass]
+		if target then
+			local rim = GlassShapes[target.kind].Rim
+			local tip = (target.current * CFrame.new(0, rim.height + Config.Poses.pourLift, 0)).Position
+			if item.spout then
+				return ItemPoses.pourSpout(root, tip, item.spout), true
+			end
+			return ItemPoses.pour(root, tip, item.height, item.lip), true
+		end
+	elseif item.model:GetAttribute("Shaking") then
+		return ItemPoses.shake(root, now, item.height), false
+	elseif item.chugFrom or now < item.sipUntil then
+		local head = character:FindFirstChild("Head")
+		if head then
+			return ItemPoses.drink(root, head, item.tilt, item.height, item.lip), false
+		end
+	end
+	return ItemPoses.hold(root), false
+end
+
+local function liquidOf(item, target): PourStream.Liquid
+	local ingredient = item.model:GetAttribute("Ingredient")
+	if ingredient then
+		return Config.Ingredients[ingredient]
+	end
+	local top = target.view.slices[1]
+	return { color = if top then top.Color else Config.Foam.color }
+end
+
+local function drawPour(item, pouring: boolean, goal: CFrame)
+	local target = pouring and items[item.target.Value]
+	local flowing = target
+		and target.model:GetAttribute("Filling") ~= nil
+		and (item.current.Position - goal.Position).Magnitude < POUR_READY
+	if flowing then
+		local rim = GlassShapes[target.kind].Rim
+		local from = (target.current * CFrame.new(0, rim.height + Config.Poses.pourLift, 0)).Position
+		PourStream.flow(item, from, target.view:surfacePosition(), liquidOf(item, target), Config.Stream.width)
+	end
+	setLoop(item, item.model.PrimaryPart, "Pour", flowing == true)
+end
+
+local function grab(item, character: Model, side: string, grip)
+	local at = item.current:PointToWorldSpace(Vector3.yAxis * item.height * grip.height)
+	ArmReach.to(character, side, at, item.radius * grip.depth)
+end
+
+local function stepChug(item)
+	if not item.chugFrom then
+		return
+	end
+	local now = os.clock()
+	local left = if item.chugFrom > 0 then item.view.fill / item.chugFrom else 0
+	local Chug = Drinking.Chug
+	item.tilt = Chug.endTilt + (Chug.startTilt - Chug.endTilt) * math.clamp(left, 0, 1)
+	if now >= item.gulpAt then
+		item.gulpAt = now + Chug.gulpSeconds
+		playOnce(item, "Sip")
+	end
+end
+
+local function moveItem(item, dt: number)
+	local character, root = characterOf(item.holder)
+	local goal, pouring = item.home, false
+	stepChug(item)
+	if character and root then
+		goal, pouring = poseOf(item, character, root)
+	end
+	if item.frame ~= root then
+		item.frame = root
+		item.offset = if root then root.CFrame:ToObjectSpace(item.current) else item.current
+	end
+	local base = if root then root.CFrame else CFrame.identity
+	local wanted = base:ToObjectSpace(goal)
+	item.offset = item.offset:Lerp(wanted, 1 - math.exp(-dt * Config.Poses.follow))
+	if not root and (item.offset.Position - wanted.Position).Magnitude < Config.Poses.settle then
+		item.offset = wanted
+		item.moving = false
+	end
+	item.current = base * item.offset
+	item.model:PivotTo(item.current)
+	if character and root then
+		if item.model:GetAttribute("Shaking") then
+			grab(item, character, "Right", Config.Grip.shakeBase)
+			grab(item, character, "Left", Config.Grip.shakeTop)
+		else
+			grab(item, character, "Right", item.grip)
+		end
+	end
+	if pouring and item.holder == Players.LocalPlayer.UserId then
+		StepUp.toward(items[item.target.Value].home.Position)
+	end
+	if item.target then
+		drawPour(item, pouring, goal)
+	end
+	setLoop(item, item.model.PrimaryPart, "Shake", item.model:GetAttribute("Shaking") == true)
+end
+
+local function forget(model: Instance)
+	items[model] = nil
+end
+
+local function addItem(model: Model)
+	local target = model:WaitForChild("Target")
+	if items[model] then
+		return
+	end
+	local kind = model:GetAttribute("Kind")
+	local home = model:GetAttribute("Home")
+	local size = model:GetExtentsSize()
+	local spout = model:FindFirstChild("Spout", true)
+	local item = {
+		model = model,
+		kind = kind,
+		home = home,
+		current = home,
+		offset = home,
+		holder = model:GetAttribute("Holder") or 0,
+		height = if kind then GlassShapes[kind].Rim.height else model:GetAttribute("Height"),
+		radius = if kind then GlassShapes[kind].Rim.radius else math.min(size.X, size.Z) / 2,
+		grip = if kind and Config.Glasses[kind].stem then Config.Grip.stem else Config.Grip.body,
+		lip = if kind then GlassShapes[kind].Rim.radius else 0,
+		spout = spout and model:GetPivot():PointToObjectSpace(spout.WorldPosition),
+		target = target,
+		moving = true,
+		sipUntil = 0,
+		tilt = Config.Poses.sipTilt,
+		gulpAt = 0,
+		sips = model:GetAttribute("Sips") or 0,
+		loops = {},
+	}
+	items[model] = item
+	if kind then
+		item.view = GlassView.new(model)
+	end
+	if item.holder ~= 0 then
+		playOnce(item, "Take")
+	end
+	model:GetAttributeChangedSignal("Home"):Connect(function()
+		item.home = model:GetAttribute("Home")
+		item.moving = true
+	end)
+	model:GetAttributeChangedSignal("Holder"):Connect(function()
+		item.holder = model:GetAttribute("Holder") or 0
+		item.moving = true
+		playOnce(item, if item.holder == 0 then "Place" else "Take")
+	end)
+	model:GetAttributeChangedSignal("Sips"):Connect(function()
+		item.sipUntil = os.clock() + Config.Poses.sipSeconds
+		item.tilt = Config.Poses.sipTilt
+		playOnce(item, "Sip")
+	end)
+	model:GetAttributeChangedSignal("Chugging"):Connect(function()
+		if model:GetAttribute("Chugging") then
+			item.chugFrom = item.view.fill
+			item.gulpAt = os.clock() + Drinking.Chug.raiseSeconds
+		else
+			item.chugFrom = nil
+			item.sipUntil = os.clock() + Drinking.Chug.lowerSeconds
+		end
+	end)
+	model:GetAttributeChangedSignal("Ice"):Connect(function()
+		playOnce(item, "Ice")
+	end)
+end
+
+local function addTap(tap: Model)
+	local lever = tap:WaitForChild("Lever")
+	local hit = tap:WaitForChild("Hit")
+	taps[tap] = {
+		tap = tap,
+		lever = lever,
+		hit = hit,
+		mouth = hit:WaitForChild("Mouth"),
+		stand = hit:WaitForChild("Stand"),
+		handle = lever:WaitForChild("black"),
+		target = tap:WaitForChild("Target"),
+		rest = lever:GetPivot(),
+		pull = 0,
+		loops = {},
+	}
+end
+
+local function stepTap(entry, dt: number)
+	local puller = entry.tap:GetAttribute("Puller")
+	local wanted = if puller ~= 0 then 1 else 0
+	if wanted == 0 and entry.pull == 0 then
+		return
+	end
+	entry.pull += (wanted - entry.pull) * (1 - math.exp(-dt * Config.Poses.pullFollow))
+	if wanted == 0 and entry.pull < 0.002 then
+		entry.pull = 0
+	end
+	entry.lever:PivotTo(entry.rest * CFrame.Angles(math.rad(Config.Poses.pullDegrees) * entry.pull, 0, 0))
+	local character = characterOf(puller)
+	if puller == Players.LocalPlayer.UserId then
+		StepUp.toward(entry.stand.WorldPosition)
+	end
+	if character then
+		ArmReach.to(
+			character,
+			"Right",
+			entry.lever:GetPivot():PointToWorldSpace(Vector3.yAxis * entry.handle.Size.Y * Config.Grip.lever.height),
+			Config.Grip.lever.depth
+		)
+	end
+	local flowing = wanted == 1 and entry.pull > 1 - POUR_READY
+	if flowing then
+		local target = entry.target.Value and items[entry.target.Value]
+		local landing = if target then target.view:surfacePosition() else entry.stand.WorldPosition
+		local liquid = Config.Ingredients[entry.tap:GetAttribute("Ingredient")]
+		PourStream.flow(entry, entry.mouth.WorldPosition, landing, liquid, Config.Stream.tapWidth)
+	end
+	setLoop(entry, entry.hit, "Pour", flowing)
+end
+
+local function watch(folder: Instance, add: (any) -> ())
+	folder.ChildAdded:Connect(add)
+	for _, child in folder:GetChildren() do
+		task.spawn(add, child)
+	end
+end
+
+watch(stations, function(station)
+	watch(station:WaitForChild("Bottles"), addItem)
+	watch(station:WaitForChild("Taps"), addTap)
+end)
+watch(itemFolder, addItem)
+itemFolder.ChildRemoved:Connect(forget)
+
+RunService:BindToRenderStep("BarItems", Enum.RenderPriority.Character.Value + 1, function(dt)
+	for _, item in items do
+		if item.moving then
+			moveItem(item, dt)
+		end
+		if item.view then
+			item.view:step(dt)
+		end
+	end
+	for _, entry in taps do
+		stepTap(entry, dt)
+	end
+	PourStream.step(dt)
+	StepUp.step(dt)
+	ArmReach.step(dt)
+end)

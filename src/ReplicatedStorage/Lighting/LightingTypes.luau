@@ -13,6 +13,7 @@ LightingTypes.FixtureType = {
 	Screen = "Screen",
 	Flash = "Flash",
 	Blinder = "Blinder",
+	Equalizer = "Equalizer",
 }
 
 LightingTypes.Moving = {
@@ -27,6 +28,7 @@ LightingTypes.Moving = {
 	Screen = false,
 	Flash = false,
 	Blinder = false,
+	Equalizer = false,
 }
 
 local function rgb(r, g, b)

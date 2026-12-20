@@ -22,6 +22,14 @@ return {
 		DistantVolume = 0.75,
 		SmoothingSeconds = 0.35,
 	},
+	NowPlaying = {
+		SwitchMargin = 0.05,
+		DrawInterval = 1 / 30,
+		RestHeight = 0.14,
+		QuietFloor = 0.55,
+		TextFadeSeconds = 0.18,
+		SmallScreenScale = 0.82,
+	},
 	Window = {
 		MaxWidth = 1400,
 		MaxHeight = 900,

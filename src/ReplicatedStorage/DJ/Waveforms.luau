@@ -29,7 +29,18 @@ Waveforms.LibraryPriority = 1
 
 local entries: { [string]: Entry } = {}
 local activeJobs = 0
-local container: Instance? = nil
+local container: Folder? = nil
+
+local function playerContainer(): Folder
+	if container then
+		return container
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "WaveformPlayers"
+	folder.Parent = script
+	container = folder
+	return folder
+end
 
 local function isComplete(entry: Entry): boolean
 	return entry.failed or (entry.chunkCount > 0 and entry.loadedCount >= entry.chunkCount)
@@ -85,7 +96,7 @@ local function prepare(entry: Entry)
 	local player = Instance.new("AudioPlayer")
 	player.Name = "Waveform"
 	player.AssetId = entry.assetId
-	player.Parent = container
+	player.Parent = playerContainer()
 	local started = os.clock()
 	while (not player.IsReady or player.TimeLength <= 0) and os.clock() - started < READY_TIMEOUT_SECONDS do
 		task.wait(READY_POLL_SECONDS)
@@ -148,10 +159,6 @@ pump = function()
 			pump()
 		end)
 	end
-end
-
-function Waveforms.setContainer(parent: Instance)
-	container = parent
 end
 
 function Waveforms.request(assetId: string, priority: number, focusTime: number)

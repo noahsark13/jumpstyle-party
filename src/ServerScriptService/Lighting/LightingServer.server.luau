@@ -95,6 +95,7 @@ local function buildStatePacket()
 end
 
 local function broadcast()
+	lightingEvent:SetAttribute("PaletteIndex", controls.paletteIndex)
 	lightingEvent:FireAllClients(buildStatePacket())
 end
 

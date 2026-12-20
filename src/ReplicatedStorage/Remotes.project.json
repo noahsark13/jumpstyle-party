@@ -10,6 +10,8 @@
     "JB_MinigameResult": { "$className": "RemoteEvent" },
     "JB_GiveDrink": { "$className": "RemoteEvent" },
     "JB_UpdateStation": { "$className": "RemoteEvent" },
-    "JB_Sip": { "$className": "RemoteEvent" }
+    "JB_Sip": { "$className": "RemoteEvent" },
+    "Bar_Action": { "$className": "RemoteEvent" },
+    "Bar_Notice": { "$className": "RemoteEvent" }
   }
 }

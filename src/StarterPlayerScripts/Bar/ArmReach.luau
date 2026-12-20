@@ -1,0 +1,109 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending")).Poses
+
+local WEIGHT_OFF = 0.01
+local SIDES = { "Right", "Left" }
+
+type Arm =
+	{ control: IKControl, wrist: Attachment, knuckles: number, goal: Attachment, weight: number, wanted: boolean }
+type Reach = { arms: { [string]: Arm }, humanoid: Humanoid }
+
+local ArmReach = {}
+
+local reaches: { [Model]: Reach } = {}
+
+local function makeArm(character: Model, humanoid: Humanoid, side: string): Arm?
+	local upper = character:FindFirstChild(side .. "UpperArm")
+	local hand = character:FindFirstChild(side .. "Hand")
+	local wrist = hand and hand:FindFirstChild(side .. "WristRigAttachment")
+	if not (upper and hand and hand:IsA("BasePart") and wrist and wrist:IsA("Attachment")) then
+		return nil
+	end
+	local grip = hand:FindFirstChild(side .. "GripAttachment")
+	local knuckles = if grip and grip:IsA("Attachment") then grip.Position.Y else -hand.Size.Y / 2
+	local goal = Instance.new("Attachment")
+	goal.Name = "BarReach"
+	goal.Parent = Workspace.Terrain
+	local control = Instance.new("IKControl")
+	control.Name = "BarReach" .. side
+	control.Type = Enum.IKControlType.Position
+	control.ChainRoot = upper
+	control.EndEffector = wrist
+	control.Target = goal
+	control.SmoothTime = 0
+	control.Weight = 0
+	control.Enabled = false
+	control.Parent = humanoid
+	return { control = control, wrist = wrist, knuckles = knuckles, goal = goal, weight = 0, wanted = false }
+end
+
+local function forget(character: Model)
+	local reach = reaches[character]
+	reaches[character] = nil
+	if reach then
+		for _, arm in reach.arms do
+			arm.control:Destroy()
+			arm.goal:Destroy()
+		end
+	end
+end
+
+local function reachOf(character: Model): Reach?
+	local reach = reaches[character]
+	if reach then
+		return reach
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return nil
+	end
+	reach = { arms = {}, humanoid = humanoid }
+	for _, side in SIDES do
+		local arm = makeArm(character, humanoid, side)
+		if arm then
+			reach.arms[side] = arm
+		end
+	end
+	reaches[character] = reach
+	character.Destroying:Once(function()
+		forget(character)
+	end)
+	return reach
+end
+
+function ArmReach.to(character: Model, side: string, position: Vector3, depth: number)
+	local reach = reachOf(character)
+	local arm = reach and reach.arms[side]
+	if arm then
+		arm.wanted = true
+		local hand = arm.wrist.Parent :: BasePart
+		local fromPalm = arm.wrist.Position - Vector3.yAxis * (arm.knuckles - depth)
+		arm.goal.WorldPosition = position + hand.CFrame:VectorToWorldSpace(fromPalm)
+	end
+end
+
+function ArmReach.step(dt: number)
+	local alpha = 1 - math.exp(-dt * Config.armFollow)
+	for character, reach in reaches do
+		if not character.Parent then
+			forget(character)
+			continue
+		end
+		for _, arm in reach.arms do
+			if arm.wanted or arm.weight > 0 then
+				arm.weight += ((if arm.wanted then 1 else 0) - arm.weight) * alpha
+				if not arm.wanted and arm.weight < WEIGHT_OFF then
+					arm.weight = 0
+				end
+				arm.control.Enabled = arm.weight > 0
+				arm.control.Weight = arm.weight
+			end
+			arm.wanted = false
+		end
+	end
+end
+
+return ArmReach

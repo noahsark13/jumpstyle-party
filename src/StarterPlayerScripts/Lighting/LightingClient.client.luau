@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local BoothEqualizer = require(script.Parent:WaitForChild("BoothEqualizer"))
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
 local BeamConfig = LightingConfig.Beam
@@ -382,6 +383,8 @@ local function gatherFixtures()
 					fixture.tiles = findFloorTiles(model)
 				elseif fixtureType == LightingTypes.FixtureType.Screen then
 					findScreenParts(fixture, model)
+				elseif fixtureType == LightingTypes.FixtureType.Equalizer then
+					BoothEqualizer.bind(fixture, model)
 				elseif fixtureType == LightingTypes.FixtureType.Blinder then
 					fixture.column = model:GetAttribute("Column")
 					if fixture.column then
@@ -786,6 +789,10 @@ Handlers[LightingTypes.FixtureType.Screen] = function(fixture, params)
 	fixture.gui.Brightness = if params.outputOff
 		then 0
 		else (ScreenConfig.BaseBrightness + ScreenConfig.PulseBrightness * math.clamp(params.inten, 0, 1)) * params.fade
+end
+
+Handlers[LightingTypes.FixtureType.Equalizer] = function(fixture, params)
+	BoothEqualizer.render(fixture, params, paletteColor)
 end
 
 local LaserPatterns = LightingTypes.LaserPatterns
