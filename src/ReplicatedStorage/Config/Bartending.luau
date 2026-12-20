@@ -299,7 +299,7 @@ return {
 		bottleRadius = 0.36,
 		snap = 0.45,
 		skinDepth = 0.6,
-		blockedNames = { "leather", "fabric", "Seat" },
+		blockedNames = { "leather", "fabric", "Seat", "warm" },
 		blockedGroups = { "BarStool", "Floors", "Stairs" },
 	},
 	Poses = {
@@ -391,6 +391,13 @@ return {
 		Ordered = "Order sent to the bar",
 		OrderFilled = "Order up! They got what they asked for",
 		TooFarToOrder = "Get closer to the bar to order",
+		SitToShare = "Sit at this table to share it",
+		SitToOrder = "Sit at a table first",
+		TableFull = "No room left on the table",
+		BottleEmpty = "That bottle is empty",
+		PourFirst = "Pour something in first",
+		BottleSent = "On your table. Enjoy!",
+		TableCleared = "Your bottles were cleared",
 	},
 	NoticeSeconds = 1.8,
 	ServePrompt = {

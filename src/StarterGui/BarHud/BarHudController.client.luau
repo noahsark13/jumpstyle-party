@@ -15,8 +15,9 @@ local GlassRules = require(barModules:WaitForChild("GlassRules"))
 local GlassShapes = require(barModules:WaitForChild("GlassShapes"))
 local Placement = require(barModules:WaitForChild("Placement"))
 local RecipeGuide = require(script.Parent:WaitForChild("RecipeGuide"))
+local TableShare = require(barModules:WaitForChild("TableShare"))
 
-local PREPARING, SERVED, TAKEN = GlassRules.PREPARING, GlassRules.SERVED, GlassRules.TAKEN
+local PREPARING, SERVED, TAKEN, OPEN = GlassRules.PREPARING, GlassRules.SERVED, GlassRules.TAKEN, GlassRules.OPEN
 local SHAKER = "Shaker"
 local RAY_LENGTH = 80
 local ACTIVE_RANGE = 60
@@ -184,7 +185,8 @@ end
 local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 	local title = target:GetAttribute("Drink")
 	local finished = staff and GlassRules.isFinished(target)
-	local mine = isMine(target) or finished
+	local mine = isMine(target) or finished or GlassRules.canPour(player, target, held)
+	local open = target:GetAttribute("State") == OPEN
 	local maker = target:GetAttribute("Bartender")
 	if target:GetAttribute("State") == SERVED and maker then
 		title = `{title}, by {maker}`
@@ -199,13 +201,37 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 		intent.hint = `Add {string.lower(Config.Extras[held:GetAttribute("Extra")].name)}`
 		intent.action, intent.argument = "Add", target
 	elseif not heldKind then
-		if GlassRules.canTake(player, target, staff) then
+		if open and GlassRules.isEmpty(target) then
+			intent.hint = if TableShare.canUse(player, target)
+				then Config.Notices.PourFirst
+				else Config.Notices.SitToShare
+		elseif GlassRules.canTake(player, target, staff) then
 			intent.hint = if finished then "Pick up to refill" else "Pick up"
 			intent.action, intent.argument = "Take", target
 		else
 			intent.hint = if target:GetAttribute("State") == PREPARING
 				then Config.Notices.NotYours
+				elseif open then Config.Notices.SitToShare
 				else Config.Notices.NotYourDrink
+		end
+	end
+	return intent
+end
+
+local function tableBottleIntent(target: Instance, held: Instance?)
+	local left = target:GetAttribute("Left")
+	local intent = {
+		title = `{Config.Ingredients[target:GetAttribute("Ingredient")].name}, from {target:GetAttribute("Buyer")}`,
+		model = target,
+	}
+	if not TableShare.canUse(player, target) then
+		intent.hint = Config.Notices.SitToShare
+	elseif left <= Config.EmptyOunces then
+		intent.hint = Config.Notices.BottleEmpty
+	else
+		intent.hint = `Pick up to pour, {math.ceil(left / target:GetAttribute("Size") * 100)}% left`
+		if not held or held:GetAttribute("State") ~= PREPARING then
+			intent.action, intent.argument = "Take", target
 		end
 	end
 	return intent
@@ -216,7 +242,9 @@ local function stockIntent(target: Instance, held: Instance?, staff: boolean)
 	local extra = target:GetAttribute("Extra")
 	local ingredient = target:GetAttribute("Ingredient")
 	local heldGlass = held and held:GetAttribute("Kind")
-	if target:GetAttribute("Sink") then
+	if target:GetAttribute(TableShare.ATTRIBUTE) then
+		return tableBottleIntent(target, held)
+	elseif target:GetAttribute("Sink") then
 		if not heldGlass then
 			return nil
 		end

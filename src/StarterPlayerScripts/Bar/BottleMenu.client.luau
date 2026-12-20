@@ -1,0 +1,135 @@
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
+local Service = require(ReplicatedStorage.Config:WaitForChild("BottleService"))
+local TableShare = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("TableShare"))
+
+local IDLE = Color3.fromRGB(38, 38, 44)
+local CHOSEN = Color3.fromRGB(88, 70, 190)
+local BOTTOM_GAP = 18
+local STACK_GAP = 10
+local PILL_GAP = 8
+local FULL_SIZE_HEIGHT = 440
+local VIEW_FOV = 20
+local VIEW_FILL = 1.15
+local BOTTLE_SPREAD = 0.62
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local gui = playerGui:WaitForChild("BottleMenu")
+local pill = gui:WaitForChild("Pill")
+local panel = gui:WaitForChild("Panel")
+local scale = panel:WaitForChild("UIScale")
+local cards = panel:WaitForChild("Cards")
+local footer = panel:WaitForChild("Footer")
+local closeButton = panel:WaitForChild("Header"):WaitForChild("Close")
+local template = gui:WaitForChild("Templates"):WaitForChild("Card")
+local gamesGui = playerGui:WaitForChild("TableGamesGui")
+local gamesPill = gamesGui:WaitForChild("Pill")
+local gamesHand = gamesGui:WaitForChild("Hand")
+local barActions = playerGui:WaitForChild("BarHud"):WaitForChild("Actions")
+local actionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Bar_Action")
+local stations = Workspace:WaitForChild("Club"):WaitForChild("Bar"):WaitForChild("Stations")
+
+local buttons = {}
+local chosen = Service.Menu[1]
+local open = false
+
+local function nameOf(item): string
+	return item.name or Config.Ingredients[item.id].short
+end
+
+local function showBottles(view: ViewportFrame, item)
+	local shelf = stations:WaitForChild("Station_1"):WaitForChild("Bottles")
+	local middle = (#item.bottles + 1) / 2
+	local tallest = 0
+	for index, ingredient in item.bottles do
+		local source = shelf:WaitForChild(ingredient)
+		local model = source:Clone()
+		model:PivotTo(CFrame.new((index - middle) * BOTTLE_SPREAD, 0, 0))
+		model.Parent = view
+		tallest = math.max(tallest, source:GetAttribute("Height"))
+	end
+	local camera = Instance.new("Camera")
+	local distance = tallest * VIEW_FILL / 2 / math.tan(math.rad(VIEW_FOV / 2))
+	local focus = Vector3.yAxis * tallest / 2
+	camera.FieldOfView = VIEW_FOV
+	camera.CFrame = CFrame.lookAt(focus + Vector3.new(0, tallest * 0.15, -distance), focus)
+	camera.Parent = view
+	view.CurrentCamera = camera
+end
+
+local function draw()
+	for item, button in buttons do
+		button.BackgroundColor3 = if item == chosen then CHOSEN else IDLE
+	end
+	footer.Title.Text = if chosen.name then chosen.name else Config.Ingredients[chosen.id].name
+	footer.About.Text = chosen.about
+end
+
+local function setOpen(value: boolean)
+	open = value
+	panel.Visible = value
+	local selected = GuiService.SelectedObject
+	if value and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = buttons[chosen]
+	elseif not value and selected and selected:IsDescendantOf(gui) then
+		GuiService.SelectedObject = nil
+	end
+end
+
+for index, item in Service.Menu do
+	local button = template:Clone()
+	button.Name = item.id
+	button.LayoutOrder = index
+	button.Title.Text = nameOf(item)
+	button.Activated:Connect(function()
+		chosen = item
+		draw()
+	end)
+	button.Parent = cards
+	buttons[item] = button
+	task.spawn(showBottles, button.View, item)
+end
+draw()
+
+pill.Activated:Connect(function()
+	setOpen(true)
+end)
+closeButton.Activated:Connect(function()
+	setOpen(false)
+end)
+footer:WaitForChild("Send").Activated:Connect(function()
+	actionRemote:FireServer("OrderBottle", chosen.id)
+	setOpen(false)
+end)
+footer:WaitForChild("Clear").Activated:Connect(function()
+	actionRemote:FireServer("ClearTable")
+	setOpen(false)
+end)
+
+RunService.PreRender:Connect(function()
+	local ready = TableShare.tableOf(player) ~= nil
+		and not player:GetAttribute("PassedOut")
+		and not gamesHand.Visible
+		and not gamesGui.Panel.Visible
+	if open and not ready then
+		setOpen(false)
+	end
+	pill.Visible = ready and not open
+	local lift = if barActions.Visible then barActions.AbsoluteSize.Y + STACK_GAP else 0
+	local beside = if gamesPill.Visible then (gamesPill.AbsoluteSize.X + PILL_GAP) / 2 else 0
+	pill.Position = UDim2.new(0.5, beside, 1, -BOTTOM_GAP - lift)
+end)
+
+local function fitScreen()
+	scale.Scale = math.min(1, gui.AbsoluteSize.Y / FULL_SIZE_HEIGHT)
+end
+
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
+fitScreen()

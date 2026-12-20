@@ -115,15 +115,18 @@ function Placement.snap(position: Vector3, stands: { Attachment }): (Vector3, At
 	return position, nil
 end
 
-function Placement.isClear(position: Vector3, kind: string, others: { Instance }, ignore: Instance?): boolean
-	local radius = GlassShapes[kind].Rim.radius
+function Placement.isFree(position: Vector3, radius: number, others: { Instance }, ignore: Instance?): boolean
 	for _, other in others do
 		if other ~= ignore then
 			local otherKind = other:GetAttribute("Kind") or other:GetAttribute("Source")
 			local home = other:GetAttribute("Home")
 			local holder = other:GetAttribute("Holder")
-			if home and (holder == nil or holder == 0) then
-				local otherRadius = if otherKind then GlassShapes[otherKind].Rim.radius else Config.bottleRadius
+			local ownRadius = other:GetAttribute("Radius")
+			if home and (holder == nil or holder == 0 or ownRadius) then
+				local otherRadius = if otherKind
+					then GlassShapes[otherKind].Rim.radius
+					elseif ownRadius then ownRadius
+					else Config.bottleRadius
 				local offset = home.Position - position
 				local gap = radius + otherRadius + Config.gap
 				if math.abs(offset.Y) < 1 and Vector3.new(offset.X, 0, offset.Z).Magnitude < gap then
@@ -133,6 +136,10 @@ function Placement.isClear(position: Vector3, kind: string, others: { Instance }
 		end
 	end
 	return true
+end
+
+function Placement.isClear(position: Vector3, kind: string, others: { Instance }, ignore: Instance?): boolean
+	return Placement.isFree(position, GlassShapes[kind].Rim.radius, others, ignore)
 end
 
 return Placement

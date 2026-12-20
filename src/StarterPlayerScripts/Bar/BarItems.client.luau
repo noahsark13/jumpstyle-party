@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Arrival = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("BottleService")).Arrival
 local ArmReach = require(script.Parent:WaitForChild("ArmReach"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
@@ -235,8 +236,13 @@ local function addItem(model: Model)
 	if kind then
 		item.view = GlassView.new(model)
 	end
+	local arrivedAt = model:GetAttribute("ArrivedAt")
 	if item.holder ~= 0 then
 		playOnce(item, "Take")
+	elseif arrivedAt and Workspace:GetServerTimeNow() - arrivedAt < Arrival.seconds then
+		item.current = home + Vector3.yAxis * Arrival.lift
+		item.offset = item.current
+		playOnce(item, "Place")
 	end
 	onChanged("Home", function()
 		item.home = model:GetAttribute("Home")

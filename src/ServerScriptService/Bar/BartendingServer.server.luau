@@ -5,16 +5,20 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local BarAreas = require(ReplicatedStorage.Bar.BarAreas)
+local BottleService = require(ReplicatedStorage.Config.BottleService)
 local Config = require(ReplicatedStorage.Config.Bartending)
 local DrinkEffects = require(ReplicatedStorage.Bar.DrinkEffects)
 local Drinking = require(ReplicatedStorage.Config.Drinking)
 local Drinks = require(ReplicatedStorage.Bar.Drinks)
 local Drunkenness = require(script.Parent.Drunkenness)
 local GlassRules = require(ReplicatedStorage.Bar.GlassRules)
+local GlassShapes = require(ReplicatedStorage.Bar.GlassShapes)
 local Orders = require(script.Parent.Orders)
 local Placement = require(ReplicatedStorage.Bar.Placement)
+local TableShare = require(ReplicatedStorage.Bar.TableShare)
+local TableSpots = require(script.Parent.TableSpots)
 
-local PREPARING, SERVED, TAKEN = GlassRules.PREPARING, GlassRules.SERVED, GlassRules.TAKEN
+local PREPARING, SERVED, TAKEN, OPEN = GlassRules.PREPARING, GlassRules.SERVED, GlassRules.TAKEN, GlassRules.OPEN
 local AMOUNT_EPSILON = Config.EmptyOunces
 local GRIP_TOLERANCE = 1.5
 local SHAKER = "Shaker"
@@ -33,6 +37,7 @@ type Glass = {
 	syncedAt: number,
 	tool: Tool?,
 }
+type TableBottle = { model: Model, left: number, emptiedAt: number? }
 type Work = {
 	kind: "Pour" | "Tap" | "Shake" | "Chug",
 	source: Instance,
@@ -48,6 +53,7 @@ local templates = ReplicatedStorage:WaitForChild("Barware")
 local bar = Workspace:WaitForChild("Club"):WaitForChild("Bar")
 local stations = bar:WaitForChild("Stations")
 local staffArea = bar:WaitForChild("StaffArea") :: BasePart
+local seats = Workspace.Club:WaitForChild("Seats")
 
 local items = Instance.new("Folder")
 items.Name = "BarItems"
@@ -58,6 +64,9 @@ stowed.Name = "StowedDrinks"
 stowed.Parent = ServerStorage
 
 local glasses: { [Instance]: Glass } = {}
+local tableBottles: { [Instance]: TableBottle } = {}
+local tableUsed: { [number]: number } = {}
+local lastBottle: { [Player]: number } = {}
 local held: { [Player]: Model } = {}
 local work: { [Player]: Work } = {}
 local lastAction: { [Player]: number } = {}
@@ -157,6 +166,10 @@ local function stopWork(player: Player)
 		sync(job.glass)
 		describe(job.glass)
 		job.glass.model:SetAttribute("Filling", nil)
+	end
+	local bottle = tableBottles[job.source]
+	if bottle then
+		bottle.model:SetAttribute("Left", bottle.left)
 	end
 	if job.kind == "Tap" then
 		job.source:SetAttribute("Puller", 0)
@@ -315,7 +328,7 @@ local function countOwned(player: Player): number
 	return count
 end
 
-local function reclaim(player: Player, glass: Glass)
+local function reset(glass: Glass, owner: number, state: string)
 	table.clear(glass.layers)
 	for extra in glass.extras do
 		glass.model:SetAttribute(extra, 0)
@@ -324,15 +337,15 @@ local function reclaim(player: Player, glass: Glass)
 	glass.shaken = false
 	glass.drunk = 0
 	glass.ordered = false
-	glass.owner = player.UserId
+	glass.owner = owner
 	glass.model:SetAttribute("Shaken", nil)
 	glass.model:SetAttribute("Bartender", nil)
 	glass.model:SetAttribute("Drinker", nil)
 	glass.model:SetAttribute("Ordered", nil)
-	glass.model:SetAttribute("Owner", player.UserId)
+	glass.model:SetAttribute("Owner", owner)
 	sync(glass)
 	describe(glass)
-	glass.model:SetAttribute("State", PREPARING)
+	glass.model:SetAttribute("State", state)
 end
 
 local function reclaimIfFinished(player: Player, root: BasePart, glass: Glass?)
@@ -343,7 +356,7 @@ local function reclaimIfFinished(player: Player, root: BasePart, glass: Glass?)
 		and inReach(root, homeOf(glass.model), Config.Reach)
 		and GlassRules.isFinished(glass.model)
 	then
-		reclaim(player, glass)
+		reset(glass, player.UserId, PREPARING)
 	end
 end
 
@@ -409,12 +422,26 @@ local function takeStock(player: Player, target: Instance): boolean
 	return false
 end
 
+local function takeTableBottle(player: Player, root: BasePart, bottle: TableBottle)
+	if not TableShare.canUse(player, bottle.model) then
+		notify(player, "SitToShare")
+	elseif bottle.model:GetAttribute("Holder") ~= 0 then
+		notify(player, "InUse")
+	elseif bottle.left <= AMOUNT_EPSILON then
+		notify(player, "BottleEmpty")
+	elseif inReach(root, homeOf(bottle.model), Config.Reach) then
+		stow(player)
+		hold(player, bottle.model)
+	end
+end
+
 local function take(player: Player, root: BasePart, target: unknown)
 	if typeof(target) ~= "Instance" then
 		return
 	end
 	local glass = glasses[target]
-	if not glass and not target:IsDescendantOf(stations) then
+	local bottle = tableBottles[target]
+	if not glass and not bottle and not target:IsDescendantOf(stations) then
 		return
 	end
 	local current = held[player]
@@ -431,7 +458,14 @@ local function take(player: Player, root: BasePart, target: unknown)
 		if glass.model:GetAttribute("Holder") ~= 0 or glass.model:GetAttribute("Filling") then
 			return
 		elseif not GlassRules.canTake(player, glass.model, isStaff(player, root)) then
-			notify(player, if glass.model:GetAttribute("State") == PREPARING then "NotYours" else "NotYourDrink")
+			local state = glass.model:GetAttribute("State")
+			notify(
+				player,
+				if state == PREPARING then "NotYours" elseif state == OPEN then "SitToShare" else "NotYourDrink"
+			)
+			return
+		elseif glass.model:GetAttribute("State") == OPEN and GlassRules.isEmpty(glass.model) then
+			notify(player, "PourFirst")
 			return
 		elseif not inReach(root, homeOf(target), Config.TakenReach) then
 			return
@@ -457,8 +491,11 @@ local function take(player: Player, root: BasePart, target: unknown)
 		stow(player)
 		glass.model:SetAttribute("State", TAKEN)
 		glass.model:SetAttribute("Drinker", player.UserId)
+		glass.model:SetAttribute(TableShare.ATTRIBUTE, nil)
 		glass.touched = os.clock()
 		carry(player, glass)
+	elseif bottle then
+		takeTableBottle(player, root, bottle)
 	elseif not isStaff(player, root) then
 		notify(player, "StaffOnly")
 	elseif inReach(root, homeOf(target), Config.Reach) then
@@ -498,10 +535,10 @@ local function putDown(player: Player, root: BasePart, position: Vector3): boole
 	return true
 end
 
-local function isWorkable(player: Player, root: BasePart, glass: Glass?): boolean
+local function isWorkable(player: Player, root: BasePart, glass: Glass?, source: Instance?): boolean
 	return glass ~= nil
 		and glasses[glass.model] == glass
-		and GlassRules.isMaker(player, glass.model)
+		and GlassRules.canPour(player, glass.model, source)
 		and glass.model:GetAttribute("Holder") == 0
 		and inReach(root, homeOf(glass.model), Config.Reach)
 end
@@ -521,7 +558,7 @@ local function pour(player: Player, root: BasePart, target: unknown)
 	if source and (source:GetAttribute("Ingredient") or source:GetAttribute("Kind") == SHAKER) then
 		reclaimIfFinished(player, root, glass)
 	end
-	if not source or not glass or source == glass.model or not isWorkable(player, root, glass) then
+	if not source or not glass or source == glass.model or not isWorkable(player, root, glass, source) then
 		return
 	end
 	local shaker = glasses[source]
@@ -539,6 +576,16 @@ local function pour(player: Player, root: BasePart, target: unknown)
 	if Drinks.total(glass.layers) >= glass.capacity - AMOUNT_EPSILON then
 		notify(player, "Full")
 		return
+	end
+	local bottle = tableBottles[source]
+	if bottle then
+		if bottle.left <= AMOUNT_EPSILON then
+			notify(player, "BottleEmpty")
+			return
+		elseif GlassRules.isFinished(glass.model) then
+			reset(glass, 0, OPEN)
+			glass.model:SetAttribute(TableShare.ATTRIBUTE, source:GetAttribute(TableShare.ATTRIBUTE))
+		end
 	end
 	begin(player, { kind = "Pour", source = source, glass = glass, ingredient = ingredient, elapsed = 0 })
 end
@@ -701,6 +748,161 @@ local function order(player: Player, root: BasePart, name: unknown)
 	end
 end
 
+local function bottlesAt(id: number): { TableBottle }
+	local list = {}
+	for _, bottle in tableBottles do
+		if bottle.model:GetAttribute(TableShare.ATTRIBUTE) == id then
+			table.insert(list, bottle)
+		end
+	end
+	return list
+end
+
+local function removeBottle(bottle: TableBottle)
+	for player, model in held do
+		if model == bottle.model then
+			release(player)
+		end
+	end
+	tableBottles[bottle.model] = nil
+	bottle.model:Destroy()
+end
+
+local function makeBottle(player: Player, id: number, ingredient: string, at: Vector3): TableBottle
+	local model = stations:GetChildren()[1].Bottles[ingredient]:Clone()
+	local info = Config.Ingredients[ingredient]
+	local size = model:GetExtentsSize()
+	local left = if info.strength then BottleService.SpiritOunces else BottleService.MixerOunces
+	local facing = Vector3.new(0, at.Y, 0) + homeOf(player.Character :: any) * Vector3.new(1, 0, 1)
+	local home = CFrame.lookAt(at, facing)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	model.Target.Value = nil
+	model:SetAttribute("Holder", 0)
+	model:SetAttribute("Home", home)
+	model:SetAttribute("Radius", math.min(size.X, size.Z) / 2)
+	model:SetAttribute("Left", left)
+	model:SetAttribute("Size", left)
+	model:SetAttribute("Buyer", player.DisplayName)
+	model:SetAttribute("BuyerId", player.UserId)
+	model:SetAttribute("ArrivedAt", Workspace:GetServerTimeNow())
+	model:SetAttribute(TableShare.ATTRIBUTE, id)
+	model:PivotTo(home)
+	return { model = model, left = left }
+end
+
+local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string)
+	local guests = {}
+	for _, seat in seats:GetChildren() do
+		if seat:GetAttribute(TableShare.ATTRIBUTE) == spot.id and seat.Occupant then
+			table.insert(guests, seat)
+		end
+	end
+	local wanted = math.clamp(#guests, BottleService.Glasses.least, BottleService.Glasses.most)
+	for _, glass in glasses do
+		local model = glass.model
+		if
+			glass.kind == kind
+			and model:GetAttribute("State") == OPEN
+			and model:GetAttribute(TableShare.ATTRIBUTE) == spot.id
+			and GlassRules.isEmpty(model)
+		then
+			wanted -= 1
+		end
+	end
+	for index = 1, wanted do
+		local near = guests[(index - 1) % #guests + 1].Position
+		local at = TableSpots.pick(spot, near, GlassShapes[kind].Rim.radius, obstacles())
+		if not at then
+			return
+		end
+		local glass = makeGlass(player, kind, CFrame.new(at))
+		glass.owner = 0
+		glass.model:SetAttribute("Owner", 0)
+		glass.model:SetAttribute("State", OPEN)
+		glass.model:SetAttribute("BuyerId", player.UserId)
+		glass.model:SetAttribute(TableShare.ATTRIBUTE, spot.id)
+		glass.model.Parent = items
+	end
+end
+
+local function orderBottle(player: Player, _root: BasePart, id: unknown)
+	local now = os.clock()
+	local choice
+	for _, item in BottleService.Menu do
+		if item.id == id then
+			choice = item
+		end
+	end
+	if not choice or now - (lastBottle[player] or 0) < BottleService.OrderGap then
+		return
+	end
+	lastBottle[player] = now
+	local tableId = TableShare.tableOf(player)
+	local spot = tableId and TableSpots.get(tableId)
+	if not spot then
+		notify(player, "SitToOrder")
+		return
+	elseif #bottlesAt(spot.id) + #choice.bottles > BottleService.MaxBottlesPerTable then
+		notify(player, "TableFull")
+		return
+	end
+	local others = obstacles()
+	local new = {}
+	for _, ingredient in choice.bottles do
+		local bottle = makeBottle(player, spot.id, ingredient, spot.center)
+		local at = TableSpots.pick(spot, spot.center, bottle.model:GetAttribute("Radius"), others)
+		table.insert(new, bottle)
+		if not at then
+			for _, unplaced in new do
+				unplaced.model:Destroy()
+			end
+			notify(player, "TableFull")
+			return
+		end
+		local home = bottle.model:GetAttribute("Home").Rotation + at
+		bottle.model:SetAttribute("Home", home)
+		bottle.model:PivotTo(home)
+		table.insert(others, bottle.model)
+	end
+	for _, bottle in new do
+		tableBottles[bottle.model] = bottle
+		bottle.model.Parent = items
+	end
+	tableUsed[spot.id] = now
+	bringGlasses(player, spot, choice.glass)
+	notify(player, "BottleSent")
+end
+
+local function clearTable(player: Player)
+	local id = TableShare.tableOf(player)
+	if not id then
+		return
+	end
+	local cleared = false
+	for _, bottle in bottlesAt(id) do
+		if bottle.model:GetAttribute("BuyerId") == player.UserId then
+			removeBottle(bottle)
+			cleared = true
+		end
+	end
+	for _, glass in glasses do
+		local model = glass.model
+		if
+			model:GetAttribute("State") == OPEN
+			and model:GetAttribute(TableShare.ATTRIBUTE) == id
+			and model:GetAttribute("BuyerId") == player.UserId
+			and GlassRules.isEmpty(model)
+			and not model:GetAttribute("Filling")
+		then
+			destroyGlass(glass)
+			cleared = true
+		end
+	end
+	if cleared then
+		notify(player, "TableCleared")
+	end
+end
+
 local handlers: { [string]: (Player, BasePart, unknown) -> () } = {
 	Take = take,
 	Set = function(player, root, position)
@@ -716,6 +918,8 @@ local handlers: { [string]: (Player, BasePart, unknown) -> () } = {
 	Sip = sip,
 	Chug = chug,
 	Order = order,
+	OrderBottle = orderBottle,
+	ClearTable = clearTable,
 	PutAway = putAway,
 	Wash = release,
 	Stop = stopWork,
@@ -765,7 +969,20 @@ local function fill(player: Player, job: Work, glass: Glass, dt: number)
 		end
 	else
 		local ingredient = job.ingredient :: string
-		Drinks.add(glass.layers, ingredient, math.min(room, Config.Ingredients[ingredient].rate * dt))
+		local amount = math.min(room, Config.Ingredients[ingredient].rate * dt)
+		local bottle = tableBottles[job.source]
+		if bottle then
+			amount = math.min(amount, bottle.left)
+			bottle.left -= amount
+		end
+		Drinks.add(glass.layers, ingredient, amount)
+		if bottle and bottle.left <= AMOUNT_EPSILON then
+			bottle.left = 0
+			bottle.emptiedAt = os.clock()
+			stopWork(player)
+			notify(player, "BottleEmpty")
+			return
+		end
 	end
 	glass.model:SetAttribute("Filling", if shaker then SHAKER else job.ingredient)
 	if os.clock() - glass.syncedAt >= Config.PourSyncGap then
@@ -806,7 +1023,7 @@ local function keepWorking(player: Player, root: BasePart, job: Work, dt: number
 		return keepChugging(player, job, dt)
 	elseif not job.glass then
 		return inReach(root, (job.source :: any).Hit.Position, Config.Reach)
-	elseif isWorkable(player, root, job.glass) then
+	elseif isWorkable(player, root, job.glass, job.source) then
 		fill(player, job, job.glass, dt)
 		return true
 	end
@@ -823,17 +1040,46 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+local function canKeepHolding(player: Player, root: BasePart, model: Model): boolean
+	if glasses[model] then
+		return true
+	elseif tableBottles[model] then
+		return TableShare.canUse(player, model) and inReach(root, homeOf(model), BottleService.CarryReach)
+	end
+	return isStaff(player, root)
+end
+
+local function sweepTables(now: number)
+	for _, seat in seats:GetChildren() do
+		local id = seat:GetAttribute(TableShare.ATTRIBUTE)
+		if id and seat.Occupant then
+			tableUsed[id] = now
+		end
+	end
+	for _, bottle in tableBottles do
+		local idle = now - tableUsed[bottle.model:GetAttribute(TableShare.ATTRIBUTE)] > BottleService.IdleSeconds
+		if idle or (bottle.emptiedAt and now - bottle.emptiedAt > BottleService.EmptySeconds) then
+			removeBottle(bottle)
+		end
+	end
+end
+
 local function sweep()
 	local now = os.clock()
 	for player, model in held do
 		local root = rootOf(player)
-		if not root or (not glasses[model] and not isStaff(player, root)) then
+		if not root or not canKeepHolding(player, root, model) then
 			release(player)
 		end
 	end
+	sweepTables(now)
 	for _, glass in glasses do
-		if glass.model:GetAttribute("Holder") == 0 then
-			local state = glass.model:GetAttribute("State")
+		local state = glass.model:GetAttribute("State")
+		if state == OPEN then
+			if now - tableUsed[glass.model:GetAttribute(TableShare.ATTRIBUTE)] > BottleService.IdleSeconds then
+				destroyGlass(glass)
+			end
+		elseif glass.model:GetAttribute("Holder") == 0 then
 			local limit = if state == PREPARING
 				then Config.Cleanup.preparing
 				elseif state == SERVED then Config.Cleanup.served
@@ -865,6 +1111,7 @@ Players.PlayerRemoving:Connect(function(player)
 	discardDrinks(player)
 	lastAction[player] = nil
 	lastSip[player] = nil
+	lastBottle[player] = nil
 	for _, glass in glasses do
 		if glass.owner == player.UserId and glass.model:GetAttribute("State") == PREPARING then
 			destroyGlass(glass)
@@ -877,6 +1124,8 @@ for _, station in stations:GetChildren() do
 		source:SetAttribute("Home", source:GetPivot())
 	end
 end
+
+task.spawn(TableSpots.assign, seats:GetChildren())
 
 while true do
 	task.wait(Config.Cleanup.every)

@@ -14,6 +14,7 @@ local CAMERA_TARGET = CFrame.new(0, 2, 0)
 local BOTTOM_GAP = 18
 local STACK_GAP = 10
 local COLUMN_GAP = 6
+local PILL_GAP = 8
 local TWO_COLUMN_LIMIT = 4
 local RED = Color3.fromRGB(196, 38, 52)
 local INK = Color3.fromRGB(24, 22, 30)
@@ -49,6 +50,8 @@ local handTray = gui:WaitForChild("Hand")
 local panelScale = panel:WaitForChild("UIScale")
 local handScale = handTray:WaitForChild("UIScale")
 local barActions = player:WaitForChild("PlayerGui"):WaitForChild("BarHud"):WaitForChild("Actions")
+
+local bottlePill = player.PlayerGui:WaitForChild("BottleMenu"):WaitForChild("Pill")
 
 local buttons = {}
 local view = nil
@@ -318,8 +321,9 @@ RunService.PreRender:Connect(function()
 		return
 	end
 	local lift = if barActions.Visible then barActions.AbsoluteSize.Y + STACK_GAP else 0
-	pill.Position = UDim2.new(0.5, 0, 1, -BOTTOM_GAP - lift)
-	handTray.Position = pill.Position
+	local beside = if bottlePill.Visible then (bottlePill.AbsoluteSize.X + PILL_GAP) / 2 else 0
+	pill.Position = UDim2.new(0.5, -beside, 1, -BOTTOM_GAP - lift)
+	handTray.Position = UDim2.new(0.5, 0, 1, -BOTTOM_GAP - lift)
 	if view.endsAt then
 		local left = math.clamp((view.endsAt - Workspace:GetServerTimeNow()) / view.length, 0, 1)
 		timerFill.Size = UDim2.fromScale(left, 1)
