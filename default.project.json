@@ -8,6 +8,7 @@
       "Lighting": { "$path": "src/ReplicatedStorage/Lighting" },
       "DJ": { "$path": "src/ReplicatedStorage/DJ" },
       "Bar": { "$path": "src/ReplicatedStorage/Bar" },
+      "TableGames": { "$path": "src/ReplicatedStorage/TableGames" },
       "JuiceBar": {
         "$className": "Folder",
         "Drinks": { "$path": "src/ReplicatedStorage/JuiceBar/Drinks.luau" },
@@ -22,7 +23,8 @@
       "Lighting": { "$path": "src/ServerScriptService/Lighting" },
       "JuiceBar": { "$path": "src/ServerScriptService/JuiceBar" },
       "Bar": { "$path": "src/ServerScriptService/Bar" },
-      "Seating": { "$path": "src/ServerScriptService/Seating" }
+      "Seating": { "$path": "src/ServerScriptService/Seating" },
+      "TableGames": { "$path": "src/ServerScriptService/TableGames" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
@@ -30,7 +32,8 @@
         "DJ": { "$path": "src/StarterPlayerScripts/DJ" },
         "Bar": { "$path": "src/StarterPlayerScripts/Bar" },
         "Character": { "$path": "src/StarterPlayerScripts/Character" },
-        "Doors": { "$path": "src/StarterPlayerScripts/Doors" }
+        "Doors": { "$path": "src/StarterPlayerScripts/Doors" },
+        "TableGames": { "$path": "src/StarterPlayerScripts/TableGames" }
       }
     },
     "StarterGui": {
@@ -54,6 +57,10 @@
       "JuiceBarGui": {
         "$className": "ScreenGui",
         "JuiceBarController": { "$path": "src/StarterGui/JuiceBarGui/JuiceBarController.client.luau" }
+      },
+      "TableGamesGui": {
+        "$className": "ScreenGui",
+        "TableGamesController": { "$path": "src/StarterGui/TableGamesGui/TableGamesController.client.luau" }
       }
     }
   }

@@ -12,6 +12,8 @@
     "JB_UpdateStation": { "$className": "RemoteEvent" },
     "JB_Sip": { "$className": "RemoteEvent" },
     "Bar_Action": { "$className": "RemoteEvent" },
-    "Bar_Notice": { "$className": "RemoteEvent" }
+    "Bar_Notice": { "$className": "RemoteEvent" },
+    "TG_State": { "$className": "RemoteEvent" },
+    "TG_Action": { "$className": "RemoteEvent" }
   }
 }

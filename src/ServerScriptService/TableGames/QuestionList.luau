@@ -1,0 +1,61 @@
+export type Question = {
+	Text: string,
+	Options: { string }?,
+}
+
+local questions: { Question } = {
+	{ Text = "Who here would get lost on the way to the bathroom?" },
+	{ Text = "Who here is most likely to still be dancing when the lights come on?" },
+	{ Text = "Who here would talk their way into the DJ booth?" },
+	{ Text = "Who here has the worst taste in music?" },
+	{ Text = "Who here would survive a zombie apocalypse the longest?" },
+	{ Text = "Who here is secretly a millionaire?" },
+	{ Text = "Who here would text back three days later?" },
+	{ Text = "Who here would win a dance battle?" },
+	{ Text = "Who here would fall asleep at a party?" },
+	{ Text = "Who here would you trust to hold your phone, unlocked?" },
+	{ Text = "Who here has the most embarrassing search history?" },
+	{ Text = "Who here would become famous by accident?" },
+	{ Text = "Who here would cry at a cartoon?" },
+	{ Text = "Who here is the worst driver?" },
+	{ Text = "Who here would start a rumour just to see what happens?" },
+	{ Text = "Who here is lying about their age the most?" },
+	{ Text = "Who here would you call at 3 am?" },
+	{ Text = "Who here would get kicked out first?" },
+	{ Text = "Who here would be the best at keeping a secret?" },
+	{ Text = "Who here gives the best advice and never follows it?" },
+	{ Text = "Front row or back of the room?", Options = { "Front row", "Back of the room" } },
+	{ Text = "Arrive early or turn up late?", Options = { "Early", "Late" } },
+	{ Text = "Plan the whole night or see what happens?", Options = { "Plan it", "See what happens" } },
+	{ Text = "Text or call?", Options = { "Text", "Call", "Neither, leave me alone" } },
+	{ Text = "Read minds or turn invisible?", Options = { "Read minds", "Invisible" } },
+	{ Text = "Go back ten years or forward ten years?", Options = { "Back", "Forward" } },
+	{ Text = "Never hear music again or never watch a film again?", Options = { "Lose music", "Lose films" } },
+	{ Text = "Would you quit your job tomorrow if you could?", Options = { "Yes", "No", "Already did" } },
+	{
+		Text = "Have you ever left a party without saying goodbye?",
+		Options = { "Every time", "Once or twice", "Never" },
+	},
+	{ Text = "Have you ever pretended to know a song?", Options = { "Yes", "No", "I'm doing it now" } },
+	{ Text = "Have you ever waved back at someone who wasn't waving at you?", Options = { "Yes", "No" } },
+	{ Text = "Have you ever laughed at a joke you didn't get?", Options = { "Yes", "No" } },
+	{ Text = "Have you ever stalked your own profile?", Options = { "Yes", "No" } },
+	{ Text = "Would you rather know how you die or when you die?", Options = { "How", "When" } },
+	{
+		Text = "Would you rather always say what you think or never speak again?",
+		Options = { "Always say it", "Never speak" },
+	},
+	{ Text = "Would you rather be the funniest or the smartest at the table?", Options = { "Funniest", "Smartest" } },
+	{ Text = "Would you rather relive one day or erase one day?", Options = { "Relive one", "Erase one" } },
+	{ Text = "Would you tell a friend their singing is bad?", Options = { "Yes", "No", "Only if they ask" } },
+	{
+		Text = "What ruins a night fastest?",
+		Options = { "Bad music", "Bad company", "Sore feet", "Running out of money" },
+	},
+	{
+		Text = "How many hours did you sleep last night?",
+		Options = { "Under 5", "5 to 7", "8 or more", "What's sleep?" },
+	},
+}
+
+return questions
