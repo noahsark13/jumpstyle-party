@@ -79,7 +79,7 @@ local function homeOf(part)
 	return home
 end
 
-local fixtureMoverCount = 1
+local moverCounts = { [false] = 0, [true] = 0 }
 
 local CONFETTI_BURST = 130
 
@@ -268,7 +268,7 @@ local function placeInSequence(rig)
 	local across = axis:Cross(Vector3.yAxis)
 	local widest = {}
 	for _, fixture in fixtures do
-		if fixture.group ~= "" then
+		if fixture.group ~= "" and not fixture.standalone then
 			local offset = fixture.model:GetBoundingBox().Position - stageEnd
 			local lateral = offset:Dot(across)
 			fixture.station =
@@ -295,7 +295,8 @@ local function gatherFixtures()
 		return
 	end
 
-	local moverSlot = 0
+	local moverSlots = { [false] = 0, [true] = 0 }
+	local colorSlots = { [false] = 0, [true] = 0 }
 	local groupCounts = {}
 
 	for _, model in ipairs(rig:GetDescendants()) do
@@ -303,6 +304,7 @@ local function gatherFixtures()
 			local fixtureType = model:GetAttribute("FixtureType")
 			if fixtureType then
 				local yoke = model:FindFirstChild("Yoke", true)
+				local standalone = LightingTypes.attr(model, "Standalone")
 
 				local fixture = {
 					type = fixtureType,
@@ -318,9 +320,13 @@ local function gatherFixtures()
 					group = LightingTypes.attr(model, "Group"),
 					groupDefault = LightingTypes.attr(model, "GroupActive"),
 					moveScale = LightingTypes.attr(model, "MoveScale"),
+					standalone = standalone,
+					colorSlot = colorSlots[standalone],
 
 					moveAmount = 0,
 				}
+
+				colorSlots[standalone] += 1
 
 				local side = model:GetAttribute("Side")
 				if type(side) ~= "number" then
@@ -358,9 +364,12 @@ local function gatherFixtures()
 					captureBeamShape(fixture, shapes)
 				end
 
+				fixture.aimScale = model:GetAttribute("AimScale") or 1
+				fixture.lightScale = model:GetAttribute("LightScale") or 1
+
 				if LightingTypes.Moving[fixtureType] == true then
-					fixture.moverSlot = moverSlot
-					moverSlot += 1
+					fixture.moverSlot = moverSlots[standalone]
+					moverSlots[standalone] += 1
 				end
 
 				if fixtureType == LightingTypes.FixtureType.Bubbles then
@@ -381,6 +390,9 @@ local function gatherFixtures()
 					findFlashParts(fixture, model)
 				elseif fixtureType == LightingTypes.FixtureType.Floor then
 					fixture.tiles = findFloorTiles(model)
+					fixture.offLevel = model:GetAttribute("OffLevel") or LightingConfig.Floor.OffLevel
+					fixture.neutralTint = model:GetAttribute("NeutralTint")
+					fixture.pulseCurve = model:GetAttribute("PulseCurve") or 1
 				elseif fixtureType == LightingTypes.FixtureType.Screen then
 					findScreenParts(fixture, model)
 				elseif fixtureType == LightingTypes.FixtureType.Equalizer then
@@ -401,7 +413,7 @@ local function gatherFixtures()
 	confettiTintStale = true
 
 	beamShapes = shapes
-	fixtureMoverCount = math.max(1, moverSlot)
+	moverCounts = moverSlots
 end
 
 local REGATHER_DEBOUNCE = 0.15
@@ -616,7 +628,7 @@ local function hazeBrightness(haze)
 end
 
 local function renderMovingHead(fixture, params)
-	aimYoke(fixture, params.panA * PAN_RANGE_RAD, params.tiltA * TILT_RANGE_RAD)
+	aimYoke(fixture, params.panA * PAN_RANGE_RAD * fixture.aimScale, params.tiltA * TILT_RANGE_RAD * fixture.aimScale)
 	shapeBeam(fixture, params.beamSpread)
 
 	if fixture.beam then
@@ -653,6 +665,7 @@ local function renderMovingHead(fixture, params)
 	if fixture.light then
 		fixture.light.Color = params.col
 		fixture.light.Brightness = params.inten
+			* fixture.lightScale
 			* (if params.strobeActive then FixtureConfig.MoverStrobeBrightness else FixtureConfig.MoverBrightness)
 	end
 end
@@ -752,19 +765,33 @@ Handlers[LightingTypes.FixtureType.Flash] = function(fixture, params)
 	end
 end
 
+local function floorColor(fixture, color)
+	if not fixture.neutralTint then
+		return color
+	end
+	local _, saturation = color:ToHSV()
+	return fixture.neutralTint:Lerp(color, saturation)
+end
+
 Handlers[LightingTypes.FixtureType.Floor] = function(fixture, params)
 	if not fixture.tiles then
 		return
 	end
 	local beatIndex = math.floor(params.beats)
+	local inten = math.max(params.inten, 0) ^ fixture.pulseCurve
 	for _, tile in fixture.tiles do
 		local level = 0
 		if not params.outputOff then
 			local on = (tile.col + tile.row + beatIndex) % 2 == 0
-			level = params.inten * (if on then 1 else FloorConfig.OffLevel)
+			level = inten * (if on then 1 else fixture.offLevel)
 		end
-		local color = paletteColor(params.colorPhase, (tile.col + tile.row) * FloorConfig.ColorStep)
+		local color =
+			floorColor(fixture, paletteColor(params.colorPhase, (tile.col + tile.row) * FloorConfig.ColorStep))
 		tile.part.Color = FLOOR_DARK:Lerp(color, math.clamp(level, 0, 1))
+	end
+	if fixture.light then
+		fixture.light.Color = floorColor(fixture, paletteColor(params.colorPhase, 0))
+		fixture.light.Brightness = if params.outputOff then 0 else inten * FloorConfig.GlowBrightness
 	end
 end
 
@@ -988,8 +1015,6 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local groups = controls.groups
 
-	local moverCount = fixtureMoverCount
-
 	local panMid = (controls.panMin + controls.panMax) * 0.5
 	local panHalf = (controls.panMax - controls.panMin) * 0.5
 	local tiltMid = (controls.tiltMin + controls.tiltMax) * 0.5
@@ -1027,14 +1052,16 @@ RunService.RenderStepped:Connect(function(dt)
 	local flashStep = math.floor(flashGate)
 	local flashDecay = math.max(0, 1 - (flashGate - flashStep) * FlashConfig.Decay)
 
-	for index, fixture in ipairs(fixtures) do
+	for _, fixture in ipairs(fixtures) do
 		local handler = Handlers[fixture.type]
 
 		if handler and fixture.reactive ~= false then
+			local strobing = strobeActive and not fixture.standalone
+			local gate = if strobing then strobeGate else 1
 			local sequenced = controls.sequence and fixture.station ~= nil
 			local colorOffset = if sequenced
 				then fixture.station / SequenceConfig.Stations * SequenceConfig.ColorSpread
-				else (index - 1) * COLOR_SPREAD
+				else fixture.colorSlot * COLOR_SPREAD
 			local color = paletteColor(phase, colorOffset)
 
 			local groupState = groups[fixture.group]
@@ -1065,6 +1092,7 @@ RunService.RenderStepped:Connect(function(dt)
 			local panA, tiltA = 0, 0
 			if isMover(fixture.type) and fixture.movable ~= false then
 				local slot = fixture.moverSlot or 0
+				local moverCount = moverCounts[fixture.standalone]
 				local spreadOffset = (moverCount > 1) and (slot / moverCount * (2 * math.pi)) or 0
 
 				local panOsc = math.sin(movePhase + spreadOffset)
@@ -1086,9 +1114,9 @@ RunService.RenderStepped:Connect(function(dt)
 			if fixtureOff then
 				intensity = 0
 			elseif flashLevel then
-				intensity = flashLevel * strobeGate * dimmer
-			elseif strobeActive then
-				intensity = strobeGate * dimmer
+				intensity = flashLevel * gate * dimmer
+			elseif strobing then
+				intensity = gate * dimmer
 			elseif controls.bpmSync then
 				intensity = energy * (0.3 + 0.7 * pulse)
 			else
@@ -1102,7 +1130,7 @@ RunService.RenderStepped:Connect(function(dt)
 			params.inten = intensity
 			params.panA = panA
 			params.tiltA = tiltA
-			params.strobeActive = flashLevel ~= nil or strobeActive
+			params.strobeActive = flashLevel ~= nil or strobing
 			params.outputOff = fixtureOff
 			params.flashLevel = flashLevel or 0
 			params.fade = if flashLevel then 1 else fade * dimmer

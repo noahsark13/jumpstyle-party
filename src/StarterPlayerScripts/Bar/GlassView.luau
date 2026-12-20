@@ -28,6 +28,7 @@ type View = {
 	goal: number,
 	surface: number,
 	dirty: boolean,
+	connections: { RBXScriptConnection },
 }
 
 local GlassView = {}
@@ -55,27 +56,51 @@ function GlassView.new(model: Model)
 			goal = 0,
 			surface = GlassShapes[kind].Heights[1],
 			dirty = true,
+			connections = {},
 		} :: any,
 		GlassView
 	)
 	self:readContents()
 	self.fill = self.goal
-	model:GetAttributeChangedSignal("Layers"):Connect(function()
+	self:watch("Layers", function()
 		self:readContents()
 	end)
 	for extra in Config.Extras do
-		model:GetAttributeChangedSignal(extra):Connect(function()
+		self:watch(extra, function()
 			self:readExtra(extra)
 		end)
 		self:readExtra(extra)
 	end
 	if Config.Glasses[kind].shaker then
-		model:GetAttributeChangedSignal("Shaking"):Connect(function()
+		self:watch("Shaking", function()
 			self:readCap()
 		end)
 		self:readCap()
 	end
 	return self
+end
+
+function GlassView.watch(self: any, attribute: string, changed: () -> ())
+	table.insert(self.connections, self.model:GetAttributeChangedSignal(attribute):Connect(changed))
+end
+
+function GlassView.destroy(self: any)
+	for _, connection in self.connections do
+		connection:Disconnect()
+	end
+	for _, list in { self.slices, self.foam } do
+		for _, part in list do
+			part:Destroy()
+		end
+	end
+	for _, list in self.extras do
+		for _, piece in list do
+			piece:Destroy()
+		end
+	end
+	if self.cap then
+		self.cap:Destroy()
+	end
 end
 
 function GlassView.readContents(self: any)

@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local ArmReach = require(script.Parent:WaitForChild("ArmReach"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
+local GlassRules = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassRules"))
 local GlassShapes = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassShapes"))
 local GlassView = require(script.Parent:WaitForChild("GlassView"))
 local HoldArm = require(script.Parent:WaitForChild("HoldArm"))
@@ -151,6 +152,10 @@ local function moveItem(item, dt: number)
 	end
 	local base = if frame then frame.CFrame else CFrame.identity
 	local wanted = base:ToObjectSpace(goal)
+	if item.drawn and root then
+		item.drawn = false
+		item.offset = wanted
+	end
 	item.offset = item.offset:Lerp(wanted, 1 - math.exp(-dt * Config.Poses.follow))
 	if not root and (item.offset.Position - wanted.Position).Magnitude < Config.Poses.settle then
 		item.offset = wanted
@@ -176,7 +181,20 @@ local function moveItem(item, dt: number)
 end
 
 local function forget(model: Instance)
+	local item = items[model]
 	items[model] = nil
+	if not item then
+		return
+	end
+	for _, connection in item.connections do
+		connection:Disconnect()
+	end
+	for _, sound in item.loops do
+		sound:Destroy()
+	end
+	if item.view then
+		item.view:destroy()
+	end
 end
 
 local function addItem(model: Model)
@@ -202,34 +220,39 @@ local function addItem(model: Model)
 		spout = spout and model:GetPivot():PointToObjectSpace(spout.WorldPosition),
 		target = target,
 		moving = true,
+		drawn = model:GetAttribute("State") == GlassRules.TAKEN,
 		sipUntil = 0,
 		tilt = Config.Poses.sipTilt,
 		gulpAt = 0,
 		sips = model:GetAttribute("Sips") or 0,
 		loops = {},
+		connections = {},
 	}
 	items[model] = item
+	local function onChanged(attribute: string, changed: () -> ())
+		table.insert(item.connections, model:GetAttributeChangedSignal(attribute):Connect(changed))
+	end
 	if kind then
 		item.view = GlassView.new(model)
 	end
 	if item.holder ~= 0 then
 		playOnce(item, "Take")
 	end
-	model:GetAttributeChangedSignal("Home"):Connect(function()
+	onChanged("Home", function()
 		item.home = model:GetAttribute("Home")
 		item.moving = true
 	end)
-	model:GetAttributeChangedSignal("Holder"):Connect(function()
+	onChanged("Holder", function()
 		item.holder = model:GetAttribute("Holder") or 0
 		item.moving = true
 		playOnce(item, if item.holder == 0 then "Place" else "Take")
 	end)
-	model:GetAttributeChangedSignal("Sips"):Connect(function()
+	onChanged("Sips", function()
 		item.sipUntil = os.clock() + Config.Poses.sipSeconds
 		item.tilt = Config.Poses.sipTilt
 		playOnce(item, "Sip")
 	end)
-	model:GetAttributeChangedSignal("Chugging"):Connect(function()
+	onChanged("Chugging", function()
 		if model:GetAttribute("Chugging") then
 			item.chugFrom = item.view.fill
 			item.gulpAt = os.clock() + Drinking.Chug.raiseSeconds
@@ -238,7 +261,7 @@ local function addItem(model: Model)
 			item.sipUntil = os.clock() + Drinking.Chug.lowerSeconds
 		end
 	end)
-	model:GetAttributeChangedSignal("Ice"):Connect(function()
+	onChanged("Ice", function()
 		playOnce(item, "Ice")
 	end)
 end

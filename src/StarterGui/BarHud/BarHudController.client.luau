@@ -8,13 +8,14 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local barModules = ReplicatedStorage:WaitForChild("Bar")
+local BarAreas = require(barModules:WaitForChild("BarAreas"))
 local DrinkEffects = require(barModules:WaitForChild("DrinkEffects"))
 local Drinks = require(barModules:WaitForChild("Drinks"))
 local GlassRules = require(barModules:WaitForChild("GlassRules"))
+local GlassShapes = require(barModules:WaitForChild("GlassShapes"))
 local Placement = require(barModules:WaitForChild("Placement"))
 local RecipeGuide = require(script.Parent:WaitForChild("RecipeGuide"))
 
-local BARTENDER_ATTRIBUTE = "Bartender"
 local PREPARING, SERVED, TAKEN = GlassRules.PREPARING, GlassRules.SERVED, GlassRules.TAKEN
 local SHAKER = "Shaker"
 local RAY_LENGTH = 80
@@ -32,6 +33,9 @@ local player = Players.LocalPlayer
 local hud = script.Parent
 local tip = hud:WaitForChild("Tip")
 local actions = hud:WaitForChild("Actions")
+local actionsHome = actions.Position
+local servePrompt = hud:WaitForChild("ServePrompt")
+local serveScale = servePrompt:WaitForChild("Pop")
 local side = hud:WaitForChild("Side")
 local mixCard = side:WaitForChild("Mix")
 local recipeCard = side:WaitForChild("Recipes")
@@ -82,6 +86,8 @@ local press = nil
 local orderRows = {}
 local specialShown = nil
 local staffNow = false
+local popAt = 0
+local poppedFor = nil
 
 local function watch(folder: Instance, add: (any) -> ())
 	folder.ChildAdded:Connect(add)
@@ -123,12 +129,7 @@ local function rootPart(): BasePart?
 end
 
 local function isStaff(root: BasePart): boolean
-	if player:GetAttribute(BARTENDER_ATTRIBUTE) ~= true then
-		return false
-	end
-	local offset = staffArea.CFrame:PointToObjectSpace(root.Position)
-	local half = staffArea.Size / 2
-	return math.abs(offset.X) <= half.X and math.abs(offset.Y) <= half.Y and math.abs(offset.Z) <= half.Z
+	return BarAreas.canServe(player, staffArea, root.Position)
 end
 
 local function scan(): (Instance?, { Instance })
@@ -219,7 +220,7 @@ local function stockIntent(target: Instance, held: Instance?, staff: boolean)
 		if not heldGlass then
 			return nil
 		end
-		return { title = "Sink", hint = "Wash the glass", action = "PutAway" }
+		return { title = "Sink", hint = "Wash the glass", action = "Wash" }
 	elseif not staff then
 		return nil
 	elseif target:GetAttribute("Puller") then
@@ -394,6 +395,25 @@ local function serveHere(glass: Instance, spot: Vector3)
 	end
 end
 
+local function servable(root: BasePart, glass: Instance?): boolean
+	return canServe(glass) and (glass :: Instance):GetAttribute("Holder") == 0 and inReach(root, glass :: Instance)
+end
+
+local function glassToServe(root: BasePart, intent): Instance?
+	for _, glass in { intent and intent.glass or false, lastPlaced or false, lastFilled or false } do
+		if glass and servable(root, glass) then
+			return glass
+		end
+	end
+	local best, nearest = nil, math.huge
+	for _, glass in items:GetChildren() do
+		if servable(root, glass) and distanceTo(root, glass) < nearest then
+			best, nearest = glass, distanceTo(root, glass)
+		end
+	end
+	return best
+end
+
 local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vector3?, clear: boolean)
 	if held and held:GetAttribute("Kind") == SHAKER then
 		if #contents(held) == 0 then
@@ -406,6 +426,8 @@ local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vect
 		if spot and clear then
 			return {
 				label = "Serve here",
+				glass = held,
+				at = spot,
 				run = function()
 					serveHere(held, spot)
 				end,
@@ -413,9 +435,15 @@ local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vect
 		end
 		return nil
 	end
-	local glass = if intent and intent.glass then intent.glass else lastPlaced
-	if canServe(glass) and glass:GetAttribute("Holder") == 0 and inReach(root, glass) then
-		return { label = "Serve", action = "Serve", argument = glass }
+	local glass = glassToServe(root, intent)
+	if glass then
+		return {
+			label = "Serve",
+			action = "Serve",
+			argument = glass,
+			glass = glass,
+			at = glass:GetAttribute("Home").Position,
+		}
 	end
 	return nil
 end
@@ -668,6 +696,77 @@ local function drawOrders(staff: boolean)
 	end
 end
 
+local function customerFor(name: string): Player?
+	local first, since = nil, math.huge
+	for _, customer in Players:GetPlayers() do
+		local at = customer:GetAttribute("OrderedAt") or 0
+		if customer:GetAttribute("Order") == name and at < since then
+			first, since = customer, at
+		end
+	end
+	return first
+end
+
+local function drawServe()
+	local Prompt = Config.ServePrompt
+	local glass, at = nil, nil
+	if secondary and secondary.at and not busy then
+		glass, at = secondary.glass, secondary.at
+	end
+	local point, onScreen = Vector3.zero, false
+	if glass then
+		local rim = GlassShapes[glass:GetAttribute("Kind")].Rim.height
+		point, onScreen = Workspace.CurrentCamera:WorldToScreenPoint(at + Vector3.yAxis * (rim + Prompt.above))
+	end
+	servePrompt.Visible = glass ~= nil
+	if not glass then
+		poppedFor = nil
+		return
+	end
+	local name = glass:GetAttribute("Drink")
+	local customer = customerFor(name)
+	local ready = customer ~= nil or (if pinned then pinned.name == name else DrinkEffects.recipe(name) ~= nil)
+	local popKey = if ready then name else glass
+	if poppedFor ~= popKey then
+		poppedFor, popAt = popKey, os.clock()
+	end
+	local grown = math.min(1, (os.clock() - popAt) / Prompt.popSeconds)
+	serveScale.Scale = Prompt.popFrom + (1 - Prompt.popFrom) * (1 - (1 - grown) ^ 2)
+
+	local half, height = servePrompt.AbsoluteSize.X / 2, servePrompt.AbsoluteSize.Y
+	local area = hud.AbsoluteSize
+	local x, y = point.X, point.Y
+	if not onScreen then
+		x, y = area.X / 2, area.Y / 2
+	end
+	servePrompt.Position = UDim2.fromOffset(
+		math.clamp(x, half + Prompt.margin, math.max(half + Prompt.margin, area.X - half - Prompt.margin)),
+		math.clamp(y, height + Prompt.margin, math.max(height + Prompt.margin, area.Y - Config.HotbarClearance))
+	)
+	local kind = inputKind()
+	servePrompt.Key.Visible = kind ~= "Touch"
+	servePrompt.Key.Text = if kind == "Gamepad" then KEY_NAMES.Action.pad else KEY_NAMES.Action.key
+	servePrompt.BackgroundColor3 = if ready then Prompt.readyColor else Prompt.quietColor
+	servePrompt.Words.Title.Text = if ready then secondary.label else "Serve as it is"
+	servePrompt.Words.Title.TextColor3 = if ready then Prompt.readyText else Prompt.quietText
+	servePrompt.Words.Detail.Text = if customer then `{name} for {customer.DisplayName}` else name
+	servePrompt.Words.Detail.TextColor3 = if ready then Prompt.readyDetail else Prompt.quietDetail
+end
+
+local function hotbarShown(): boolean
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local character = player.Character
+	return (backpack ~= nil and backpack:FindFirstChildOfClass("Tool") ~= nil)
+		or (character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil)
+end
+
+local function putAwayLabel(held: Instance?): string
+	if held and not held:GetAttribute("Kind") then
+		return "Put back"
+	end
+	return if canDrink(held) then "Put away" else "Throw out"
+end
+
 local function drawTip(intent)
 	local now = os.clock()
 	local notice = if now < noticeUntil then noticeText else nil
@@ -694,6 +793,8 @@ local function clear()
 	showGhost(nil, nil, false)
 	tip.Visible = false
 	actions.Visible = false
+	servePrompt.Visible = false
+	poppedFor = nil
 	side.Visible = false
 	reticle.Visible = false
 end
@@ -709,7 +810,7 @@ end
 
 local function step()
 	local root = rootPart()
-	if not root or ((root.Position - staffArea.Position).Magnitude > ACTIVE_RANGE and #items:GetChildren() == 0) then
+	if not root or (BarAreas.distance(staffArea, root.Position) > ACTIVE_RANGE and #items:GetChildren() == 0) then
 		clear()
 		return
 	end
@@ -739,14 +840,18 @@ local function step()
 		drawPins()
 	end
 	drawSpecial()
-	drawOrders(staff)
+	drawOrders(BarAreas.isBehindBar(player, staffArea, root.Position))
 	local atBar = staff or DrinkEffects.atBar(staffArea, root.Position)
 	local open = atBar and recipeCard:GetAttribute("Open") == true
 	local active = staff or held ~= nil
 	actions.Visible = active or atBar or secondary ~= nil
-	setButton(actions.Action, secondary ~= nil, if secondary then secondary.label else nil)
-	local extra = held and not held:GetAttribute("Kind")
-	setButton(actions.PutAway, held ~= nil, if extra then "Put back" else "Put away")
+	actions.Position = if hotbarShown()
+		then UDim2.new(actionsHome.X, UDim.new(actionsHome.Y.Scale, -Config.HotbarClearance))
+		else actionsHome
+	local serving = secondary ~= nil and secondary.at ~= nil
+	setButton(actions.Action, secondary ~= nil and not serving, if secondary then secondary.label else nil)
+	setButton(actions.PutAway, held ~= nil, putAwayLabel(held))
+	drawServe()
 	setButton(actions.Recipes, atBar, if staff then "Recipes" else "Order a drink")
 	side.Visible = active or open or (intent ~= nil and intent.glass ~= nil)
 	recipeCard.Visible = open

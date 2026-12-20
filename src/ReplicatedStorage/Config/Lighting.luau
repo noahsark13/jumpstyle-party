@@ -146,6 +146,7 @@ return {
 	},
 	Floor = {
 		OffLevel = 0.12,
+		GlowBrightness = 3,
 		ColorStep = 0.18,
 	},
 	Screen = {

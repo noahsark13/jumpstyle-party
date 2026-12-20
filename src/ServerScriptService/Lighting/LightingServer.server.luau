@@ -247,6 +247,7 @@ end
 
 local restoreGroups = {}
 local defaultFlash = {}
+local standaloneGroups = {}
 
 local function applyLightsOff(value)
 	if value ~= true then
@@ -254,8 +255,8 @@ local function applyLightsOff(value)
 	end
 
 	local anyOn = false
-	for _, group in controls.groups do
-		if group.on then
+	for name, group in controls.groups do
+		if group.on and not standaloneGroups[name] then
 			anyOn = true
 			break
 		end
@@ -264,6 +265,9 @@ local function applyLightsOff(value)
 	if anyOn then
 		restoreGroups = {}
 		for name, group in controls.groups do
+			if standaloneGroups[name] then
+				continue
+			end
 			restoreGroups[name] = { on = group.on, flash = group.flash }
 			group.on = false
 			group.flash = false
@@ -273,13 +277,19 @@ local function applyLightsOff(value)
 	else
 		local anyRestored = false
 		for name, group in controls.groups do
+			if standaloneGroups[name] then
+				continue
+			end
 			local saved = restoreGroups[name]
 			group.on = saved ~= nil and saved.on
 			group.flash = not group.on and (group.flash or (saved ~= nil and saved.flash))
 			anyRestored = anyRestored or group.on
 		end
 		if not anyRestored then
-			for _, group in controls.groups do
+			for name, group in controls.groups do
+				if standaloneGroups[name] then
+					continue
+				end
 				group.on = true
 				group.flash = false
 			end
@@ -467,6 +477,7 @@ local function seedGroupsFromRig()
 		controls.groups[entry.name] = { on = entry.on, flash = flash }
 		restoreGroups[entry.name] = { on = entry.on, flash = flash }
 		defaultFlash[entry.name] = entry.flash
+		standaloneGroups[entry.name] = entry.standalone or nil
 	end
 end
 

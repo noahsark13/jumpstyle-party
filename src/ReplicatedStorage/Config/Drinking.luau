@@ -3,7 +3,6 @@ local rgb = Color3.fromRGB
 return {
 	Chug = {
 		holdSeconds = 0.22,
-		ouncesPerSecond = 3.6,
 		raiseSeconds = 0.2,
 		lowerSeconds = 0.3,
 		gulpSeconds = 0.42,

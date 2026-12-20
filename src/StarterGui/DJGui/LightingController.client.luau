@@ -337,21 +337,27 @@ end)
 local groupRow = panel:WaitForChild("Groups"):WaitForChild("List")
 local groupEmptyHint = groupRow:WaitForChild("EmptyHint")
 local groupCards = {}
+local standaloneGroups = {}
 local masterCard = nil
 
 local function everyGroup(field): boolean
+	local any = false
 	for name in groupCards do
+		if standaloneGroups[name] then
+			continue
+		end
 		local groupState = controls.groups[name]
 		if not (groupState and groupState[field]) then
 			return false
 		end
+		any = true
 	end
-	return next(groupCards) ~= nil
+	return any
 end
 
 local function anyGroupOn(): boolean
-	for _, groupState in controls.groups do
-		if groupState.on then
+	for name, groupState in controls.groups do
+		if groupState.on and not standaloneGroups[name] then
 			return true
 		end
 	end
@@ -462,6 +468,9 @@ end
 
 local function setEveryFlash(on: boolean)
 	for name, card in groupCards do
+		if standaloneGroups[name] then
+			continue
+		end
 		controls.groups[name].flash = on
 		styleGroupCard(card, controls.groups[name])
 		sendControl("group", { name = name, flash = on })
@@ -496,6 +505,7 @@ local function buildGroupCards()
 		card:Destroy()
 	end
 	groupCards = {}
+	standaloneGroups = {}
 
 	local rig = Workspace:FindFirstChild("LightingRig")
 	local groups = if rig then LightingTypes.rigGroups(rig) else {}
@@ -510,6 +520,7 @@ local function buildGroupCards()
 
 	for index, entry in groups do
 		local name = entry.name
+		standaloneGroups[name] = entry.standalone or nil
 		if not controls.groups[name] then
 			controls.groups[name] = { on = entry.on, flash = entry.flash and not entry.on }
 		end

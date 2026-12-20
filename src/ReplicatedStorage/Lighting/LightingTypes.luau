@@ -101,6 +101,7 @@ LightingTypes.FixtureDefaults = {
 	GroupActive = false,
 	GroupOrder = 0,
 	GroupFlash = false,
+	Standalone = false,
 	MoveScale = 1,
 }
 
@@ -121,7 +122,13 @@ function LightingTypes.rigGroups(rig)
 			if group ~= "" then
 				local entry = found[group]
 				if not entry then
-					entry = { name = group, order = LightingTypes.attr(model, "GroupOrder"), on = false, flash = false }
+					entry = {
+						name = group,
+						order = LightingTypes.attr(model, "GroupOrder"),
+						on = false,
+						flash = false,
+						standalone = false,
+					}
 					found[group] = entry
 					table.insert(names, entry)
 				end
@@ -131,6 +138,9 @@ function LightingTypes.rigGroups(rig)
 				end
 				if LightingTypes.attr(model, "GroupFlash") then
 					entry.flash = true
+				end
+				if LightingTypes.attr(model, "Standalone") then
+					entry.standalone = true
 				end
 			end
 		end

@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local configs = ReplicatedStorage:WaitForChild("Config")
+local BarAreas = require(script.Parent:WaitForChild("BarAreas"))
 local Bartending = require(configs:WaitForChild("Bartending"))
 local Drinking = require(configs:WaitForChild("Drinking"))
 local Drinks = require(script.Parent:WaitForChild("Drinks"))
@@ -107,14 +108,7 @@ function DrinkEffects.of(
 end
 
 function DrinkEffects.atBar(staffArea: BasePart, position: Vector3): boolean
-	local offset = staffArea.CFrame:PointToObjectSpace(position)
-	local half = staffArea.Size / 2
-	local outside = Vector3.new(
-		math.max(math.abs(offset.X) - half.X, 0),
-		math.max(math.abs(offset.Y) - half.Y, 0),
-		math.max(math.abs(offset.Z) - half.Z, 0)
-	)
-	return outside.Magnitude <= Drinking.Orders.range
+	return BarAreas.distance(staffArea, position) <= Drinking.Orders.range
 end
 
 return DrinkEffects
