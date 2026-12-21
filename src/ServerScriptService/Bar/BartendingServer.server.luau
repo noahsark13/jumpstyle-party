@@ -5,6 +5,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local BarAreas = require(ReplicatedStorage.Bar.BarAreas)
+local BottleAim = require(ReplicatedStorage.Bar.BottleAim)
 local BottleService = require(ReplicatedStorage.Config.BottleService)
 local Config = require(ReplicatedStorage.Config.Bartending)
 local DrinkEffects = require(ReplicatedStorage.Bar.DrinkEffects)
@@ -22,6 +23,7 @@ local PREPARING, SERVED, TAKEN, OPEN = GlassRules.PREPARING, GlassRules.SERVED, 
 local AMOUNT_EPSILON = Config.EmptyOunces
 local GRIP_TOLERANCE = 1.5
 local SHAKER = "Shaker"
+local Champagne = BottleService.Champagne
 
 type Glass = {
 	model: Model,
@@ -37,7 +39,7 @@ type Glass = {
 	syncedAt: number,
 	tool: Tool?,
 }
-type TableBottle = { model: Model, left: number, emptiedAt: number? }
+type TableBottle = { model: Model, left: number, pressure: number, emptiedAt: number? }
 type Work = {
 	kind: "Pour" | "Tap" | "Shake" | "Chug",
 	source: Instance,
@@ -71,6 +73,7 @@ local held: { [Player]: Model } = {}
 local work: { [Player]: Work } = {}
 local lastAction: { [Player]: number } = {}
 local lastSip: { [Player]: number } = {}
+local lastAim: { [Player]: number } = {}
 
 local function notify(player: Player, notice: string)
 	noticeRemote:FireClient(player, notice)
@@ -235,16 +238,6 @@ local function stow(player: Player)
 	local humanoid = if park(player) then humanoidOf(player) else nil
 	if humanoid then
 		humanoid:UnequipTools()
-	end
-end
-
-local function putAway(player: Player)
-	local model = held[player]
-	local glass = model and glasses[model]
-	if glass and glass.tool then
-		stow(player)
-	else
-		release(player)
 	end
 end
 
@@ -504,10 +497,59 @@ local function take(player: Player, root: BasePart, target: unknown)
 	end
 end
 
-local function putDown(player: Player, root: BasePart, position: Vector3): boolean
+local function setBottle(player: Player, bottle: TableBottle, at: CFrame)
+	stopWork(player)
+	held[player] = nil
+	local id = TableShare.tableNear(at.Position, BottleService.OrderReach)
+	if id then
+		bottle.model:SetAttribute(TableShare.ATTRIBUTE, id)
+		tableUsed[id] = os.clock()
+	end
+	bottle.model:SetAttribute("Home", at)
+	bottle.model:SetAttribute("Holder", 0)
+end
+
+local function putDownBottle(player: Player, root: BasePart, bottle: TableBottle, position: Vector3): boolean
+	local feet = Placement.feet(player.Character :: Model)
+	local surface = feet and Placement.surfaceAt(position, feet)
+	if not surface then
+		return false
+	end
+	if not Placement.isClear(surface, bottle.model, obstacles()) then
+		notify(player, "NoRoom")
+		return false
+	end
+	local facing = Vector3.new(root.Position.X, surface.Y, root.Position.Z)
+	local at = if (facing - surface).Magnitude > 0.1 then CFrame.lookAt(surface, facing) else CFrame.new(surface)
+	setBottle(player, bottle, at)
+	return true
+end
+
+local function putAway(player: Player)
 	local model = held[player]
 	local glass = model and glasses[model]
-	if not glass or not inReach(root, position, Config.Reach) then
+	local bottle = model and tableBottles[model]
+	local root = rootOf(player)
+	if glass and glass.tool then
+		stow(player)
+	elseif bottle and (not root or not inReach(root, homeOf(bottle.model), BottleService.ReturnReach)) then
+		return
+	else
+		release(player)
+	end
+end
+
+local function putDown(player: Player, root: BasePart, position: Vector3): boolean
+	local model = held[player]
+	if not model or not inReach(root, position, Config.Reach) then
+		return false
+	end
+	local bottle = tableBottles[model]
+	if bottle then
+		return putDownBottle(player, root, bottle, position)
+	end
+	local glass = glasses[model]
+	if not glass then
 		return false
 	end
 	local feet = Placement.feet(player.Character :: Model)
@@ -516,7 +558,7 @@ local function putDown(player: Player, root: BasePart, position: Vector3): boole
 		return false
 	end
 	local spot = Placement.snap(surface, stands())
-	if not Placement.isClear(spot, glass.kind, obstacles(), glass.model) then
+	if not Placement.isClear(spot, glass.model, obstacles()) then
 		notify(player, "NoRoom")
 		return false
 	end
@@ -579,7 +621,10 @@ local function pour(player: Player, root: BasePart, target: unknown)
 	end
 	local bottle = tableBottles[source]
 	if bottle then
-		if bottle.left <= AMOUNT_EPSILON then
+		if source:GetAttribute("Sealed") then
+			notify(player, "PopFirst")
+			return
+		elseif bottle.left <= AMOUNT_EPSILON then
 			notify(player, "BottleEmpty")
 			return
 		elseif GlassRules.isFinished(glass.model) then
@@ -662,7 +707,12 @@ end
 local function shake(player: Player)
 	local model = held[player]
 	local glass = model and glasses[model]
-	if not glass or glass.kind ~= SHAKER then
+	local bottle = model and tableBottles[model]
+	if bottle and model:GetAttribute("Sealed") then
+		begin(player, { kind = "Shake", source = model, elapsed = 0 })
+		model:SetAttribute("Shaking", true)
+		return
+	elseif not glass or glass.kind ~= SHAKER then
 		return
 	elseif Drinks.total(glass.layers) <= AMOUNT_EPSILON then
 		notify(player, "Empty")
@@ -670,6 +720,56 @@ local function shake(player: Player)
 	end
 	begin(player, { kind = "Shake", source = glass.model, elapsed = 0 })
 	glass.model:SetAttribute("Shaking", true)
+end
+
+local function pop(player: Player, root: BasePart, aim: unknown)
+	local model = held[player]
+	local bottle = model and tableBottles[model]
+	if
+		not bottle
+		or not model:GetAttribute("Sealed")
+		or typeof(aim) ~= "Vector3"
+		or aim ~= aim
+		or aim.Magnitude < 0.01
+		or aim.Magnitude == math.huge
+	then
+		return
+	end
+	stopWork(player)
+	local level = BottleAim.clamp(root.CFrame:VectorToObjectSpace(aim.Unit))
+	local sprayed = bottle.left * Champagne.sprayMost * bottle.pressure
+	bottle.left -= sprayed
+	local top = model:FindFirstChild("Top")
+	if top then
+		top:Destroy()
+	end
+	model:SetAttribute("Sealed", nil)
+	model:SetAttribute("Aim", level)
+	model:SetAttribute("Spray", bottle.pressure)
+	model:SetAttribute("PoppedAt", Workspace:GetServerTimeNow())
+	model:SetAttribute("Left", bottle.left)
+	bottle.pressure = 0
+	model:SetAttribute("Pressure", 0)
+	if bottle.left <= AMOUNT_EPSILON then
+		bottle.left = 0
+		bottle.emptiedAt = os.clock()
+	end
+end
+
+local function aimBottle(player: Player, root: BasePart, aim: unknown)
+	local model = held[player]
+	local now = os.clock()
+	if
+		not model
+		or not tableBottles[model]
+		or not (model:GetAttribute("Sealed") or model:GetAttribute("PoppedAt"))
+		or typeof(aim) ~= "Vector3"
+		or now - (lastAim[player] or 0) < Champagne.Poses.aimSendGap / 2
+	then
+		return
+	end
+	lastAim[player] = now
+	model:SetAttribute("Aim", BottleAim.clamp(root.CFrame:VectorToObjectSpace(aim)))
 end
 
 local function serve(player: Player, root: BasePart, target: unknown)
@@ -769,10 +869,16 @@ local function removeBottle(bottle: TableBottle)
 end
 
 local function makeBottle(player: Player, id: number, ingredient: string, at: Vector3): TableBottle
-	local model = stations:GetChildren()[1].Bottles[ingredient]:Clone()
+	local sparkling = Champagne.Bottles[ingredient]
+	local model = if sparkling
+		then templates.TableBottles[sparkling.model]:Clone()
+		else stations:GetChildren()[1].Bottles[ingredient]:Clone()
 	local info = Config.Ingredients[ingredient]
 	local size = model:GetExtentsSize()
-	local left = if info.strength then BottleService.SpiritOunces else BottleService.MixerOunces
+	local left = if sparkling
+		then sparkling.ounces
+		elseif info.strength then BottleService.SpiritOunces
+		else BottleService.MixerOunces
 	local facing = Vector3.new(0, at.Y, 0) + homeOf(player.Character :: any) * Vector3.new(1, 0, 1)
 	local home = CFrame.lookAt(at, facing)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
@@ -786,8 +892,14 @@ local function makeBottle(player: Player, id: number, ingredient: string, at: Ve
 	model:SetAttribute("BuyerId", player.UserId)
 	model:SetAttribute("ArrivedAt", Workspace:GetServerTimeNow())
 	model:SetAttribute(TableShare.ATTRIBUTE, id)
+	model:SetAttribute("Ingredient", ingredient)
+	if sparkling then
+		model:SetAttribute("Sealed", true)
+		model:SetAttribute("Pressure", 0)
+		model:SetAttribute("Sparkler", sparkling.sparkler == true)
+	end
 	model:PivotTo(home)
-	return { model = model, left = left }
+	return { model = model, left = left, pressure = 0 }
 end
 
 local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string)
@@ -809,8 +921,10 @@ local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string
 			wanted -= 1
 		end
 	end
+	local root = rootOf(player)
 	for index = 1, wanted do
-		local near = guests[(index - 1) % #guests + 1].Position
+		local guest = guests[(index - 1) % math.max(#guests, 1) + 1]
+		local near = if guest then guest.Position elseif root then root.Position else spot.center
 		local at = TableSpots.pick(spot, near, GlassShapes[kind].Rim.radius, obstacles())
 		if not at then
 			return
@@ -837,7 +951,7 @@ local function orderBottle(player: Player, _root: BasePart, id: unknown)
 		return
 	end
 	lastBottle[player] = now
-	local tableId = TableShare.tableOf(player)
+	local tableId = TableShare.orderTableOf(player)
 	local spot = tableId and TableSpots.get(tableId)
 	if not spot then
 		notify(player, "SitToOrder")
@@ -874,7 +988,7 @@ local function orderBottle(player: Player, _root: BasePart, id: unknown)
 end
 
 local function clearTable(player: Player)
-	local id = TableShare.tableOf(player)
+	local id = TableShare.orderTableOf(player)
 	if not id then
 		return
 	end
@@ -914,6 +1028,8 @@ local handlers: { [string]: (Player, BasePart, unknown) -> () } = {
 	Add = addExtra,
 	Pull = pull,
 	Shake = shake,
+	Pop = pop,
+	Aim = aimBottle,
 	Serve = serve,
 	Sip = sip,
 	Chug = chug,
@@ -934,7 +1050,7 @@ actionRemote.OnServerEvent:Connect(function(player: Player, action: unknown, arg
 	if not root then
 		return
 	end
-	if action ~= "Stop" then
+	if action ~= "Stop" and action ~= "Aim" then
 		local now = os.clock()
 		if now - (lastAction[player] or 0) < Config.ActionGapGuard then
 			return
@@ -993,7 +1109,19 @@ local function fill(player: Player, job: Work, glass: Glass, dt: number)
 	end
 end
 
-local function keepShaking(job: Work): boolean
+local function keepShaking(player: Player, job: Work, dt: number): boolean
+	local bottle = tableBottles[job.source]
+	if bottle then
+		if held[player] ~= bottle.model or not bottle.model:GetAttribute("Sealed") then
+			return false
+		end
+		local before = bottle.pressure
+		bottle.pressure = math.min(1, before + dt / Champagne.shakeSeconds)
+		if bottle.pressure // Champagne.pressureStep ~= before // Champagne.pressureStep then
+			bottle.model:SetAttribute("Pressure", bottle.pressure)
+		end
+		return true
+	end
 	local glass = glasses[job.source]
 	if glass and not glass.shaken and job.elapsed >= Config.ShakeSeconds then
 		glass.shaken = true
@@ -1018,7 +1146,7 @@ end
 
 local function keepWorking(player: Player, root: BasePart, job: Work, dt: number): boolean
 	if job.kind == "Shake" then
-		return keepShaking(job)
+		return keepShaking(player, job, dt)
 	elseif job.kind == "Chug" then
 		return keepChugging(player, job, dt)
 	elseif not job.glass then
@@ -1044,7 +1172,7 @@ local function canKeepHolding(player: Player, root: BasePart, model: Model): boo
 	if glasses[model] then
 		return true
 	elseif tableBottles[model] then
-		return TableShare.canUse(player, model) and inReach(root, homeOf(model), BottleService.CarryReach)
+		return TableShare.canUse(player, model)
 	end
 	return isStaff(player, root)
 end
@@ -1111,6 +1239,7 @@ Players.PlayerRemoving:Connect(function(player)
 	discardDrinks(player)
 	lastAction[player] = nil
 	lastSip[player] = nil
+	lastAim[player] = nil
 	lastBottle[player] = nil
 	for _, glass in glasses do
 		if glass.owner == player.UserId and glass.model:GetAttribute("State") == PREPARING then

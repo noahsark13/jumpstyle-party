@@ -134,6 +134,30 @@ return {
 			color = rgb(150, 220, 130),
 			vision = 0.7,
 		},
+		Bubbly = {
+			name = "Bubbly",
+			blurb = "Golden fizz around you",
+			color = rgb(255, 214, 130),
+			particles = {
+				kind = "Bubble",
+				on = "Head",
+				colors = { rgb(255, 232, 170), rgb(255, 246, 220) },
+				rate = 8,
+				size = 0.2,
+			},
+		},
+		Rosy = {
+			name = "Rosy",
+			blurb = "Pink fizz around you",
+			color = rgb(246, 160, 150),
+			particles = {
+				kind = "Bubble",
+				on = "Head",
+				colors = { rgb(255, 196, 188), rgb(255, 232, 226) },
+				rate = 8,
+				size = 0.2,
+			},
+		},
 		Foamy = {
 			name = "Foamy",
 			blurb = "Bubbles follow you",

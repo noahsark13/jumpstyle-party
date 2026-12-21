@@ -23,6 +23,8 @@ type View = {
 	extras: { [string]: { Model } },
 	cap: BasePart?,
 	layers: { Drinks.Layer },
+	mixed: Color3?,
+	sparkling: boolean,
 	color: Color3?,
 	fill: number,
 	goal: number,
@@ -52,6 +54,7 @@ function GlassView.new(model: Model)
 			foam = {},
 			extras = {},
 			layers = {},
+			sparkling = false,
 			fill = 0,
 			goal = 0,
 			surface = GlassShapes[kind].Heights[1],
@@ -108,6 +111,8 @@ function GlassView.readContents(self: any)
 	self.goal = math.min(1, Drinks.total(layers) / Config.Glasses[self.kind].capacity)
 	if #layers > 0 then
 		self.layers = layers
+		self.mixed = Drinks.color(layers)
+		self.sparkling = Drinks.isSparkling(layers)
 	end
 	self.dirty = true
 end
@@ -155,8 +160,11 @@ function GlassView.drawBand(self: any, parts: { BasePart }, index: number, botto
 		part.Parent = self.model
 		parts[index] = part
 	end
+	local template = templates.Liquids[self.kind][tostring(index)] :: BasePart
+	local glowing = parts == self.slices and self.sparkling
 	part.Transparency = 0
-	part.Color = color
+	part.Material = if glowing then Enum.Material.Neon else template.Material
+	part.Color = if glowing then Drinks.glow(color) else color
 	part.Size = Vector3.new(part.Size.X, top - bottom, part.Size.Z)
 	part.CFrame = self.model:GetPivot() * CFrame.new(0, (bottom + top) / 2, 0)
 end
@@ -245,8 +253,8 @@ function GlassView.step(self: any, dt: number): boolean
 		self.fill = self.goal
 		self.dirty = true
 	end
-	if #self.layers > 0 then
-		local mixed = Drinks.color(self.layers)
+	local mixed = self.mixed
+	if mixed then
 		if not self.color or self.fill <= EMPTY then
 			self.color = mixed
 		elseif self.color ~= mixed then

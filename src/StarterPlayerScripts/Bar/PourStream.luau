@@ -6,7 +6,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Ba
 
 local SHORTEST = 0.01
 
-export type Liquid = { color: Color3, clear: boolean? }
+export type Liquid = { color: Color3, clear: boolean?, sparkling: boolean? }
 type Fall = { distance: number, speed: number }
 type Stream = {
 	part: BasePart,
@@ -109,6 +109,7 @@ function PourStream.flow(owner: any, from: Vector3, to: Vector3, liquid: Liquid,
 		stream.color = liquid.color
 		stream.body.Color = ColorSequence.new(liquid.color)
 		stream.body.Transparency = NumberSequence.new(if liquid.clear then Config.clearness else 0)
+		stream.body.LightEmission = if liquid.sparkling then Config.glow else 0
 	end
 end
 

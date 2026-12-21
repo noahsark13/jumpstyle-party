@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local BottleService = require(ReplicatedStorage.Config:WaitForChild("BottleService"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local barModules = ReplicatedStorage:WaitForChild("Bar")
@@ -193,7 +194,9 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 	end
 	local intent = { title = title, model = target, glass = target }
 	local heldKind = held and held:GetAttribute("Kind")
-	if held and mine and (held:GetAttribute("Ingredient") or heldKind == SHAKER) then
+	if held and held:GetAttribute("Sealed") then
+		intent.hint = Config.Notices.PopFirst
+	elseif held and mine and (held:GetAttribute("Ingredient") or heldKind == SHAKER) then
 		local ingredient = held:GetAttribute("Ingredient")
 		intent.hint = if ingredient then `Hold to pour {Config.Ingredients[ingredient].short}` else "Hold to pour"
 		intent.action, intent.argument, intent.hold = "Pour", target, true
@@ -228,6 +231,11 @@ local function tableBottleIntent(target: Instance, held: Instance?)
 		intent.hint = Config.Notices.SitToShare
 	elseif left <= Config.EmptyOunces then
 		intent.hint = Config.Notices.BottleEmpty
+	elseif target:GetAttribute("Sealed") then
+		intent.hint = "Pick up to shake and pop"
+		if not held or held:GetAttribute("State") ~= PREPARING then
+			intent.action, intent.argument = "Take", target
+		end
 	else
 		intent.hint = `Pick up to pour, {math.ceil(left / target:GetAttribute("Size") * 100)}% left`
 		if not held or held:GetAttribute("State") ~= PREPARING then
@@ -288,32 +296,51 @@ local function findSpot(held: Instance, root: BasePart, ray: Ray): (Vector3?, bo
 	elseif (hit.Position - root.Position).Magnitude > Config.Reach then
 		return nil, false
 	end
-	local spot = Placement.snap(hit.Position, stands)
-	return spot, Placement.isClear(spot, held:GetAttribute("Kind"), obstacles(), held)
+	local spot = if held:GetAttribute("Kind") then Placement.snap(hit.Position, stands) else hit.Position
+	return spot, Placement.isClear(spot, held, obstacles())
 end
 
-local function showGhost(kind: string?, spot: Vector3?, clear: boolean)
+local function ghostKey(held: Instance): string
+	local kind = held:GetAttribute("Kind")
+	if kind then
+		return kind
+	end
+	return `{held.Name}/{held:GetAttribute("Ingredient")}/{held:GetAttribute("Sealed") == true}`
+end
+
+local function makeGhost(held: Instance): Model
+	local kind = held:GetAttribute("Kind")
+	local ghost = if kind then templates.Glasses[kind]:Clone() else held:Clone() :: Model
+	for _, child in ghost:GetDescendants() do
+		if child:IsA("BasePart") then
+			child.Material = Enum.Material.SmoothPlastic
+			child.Transparency = GHOST_TRANSPARENCY
+			child.CanQuery = false
+			child.CanCollide = false
+			child.CanTouch = false
+		elseif not child:IsA("Model") then
+			child:Destroy()
+		end
+	end
+	return ghost
+end
+
+local function showGhost(held: Instance?, spot: Vector3?, clear: boolean)
+	local key = if held then ghostKey(held) else nil
 	for name, ghost in ghosts do
-		if name ~= kind or not spot then
+		if name ~= key or not spot then
 			ghost.Parent = nil
 		end
 	end
-	if not kind or not spot then
+	if not held or not key or not spot then
 		return
 	end
-	local ghost = ghosts[kind]
+	local ghost = ghosts[key]
 	if not ghost then
-		ghost = templates.Glasses[kind]:Clone()
-		for _, part in ghost:GetDescendants() do
-			if part:IsA("BasePart") then
-				part.Material = Enum.Material.SmoothPlastic
-				part.Transparency = GHOST_TRANSPARENCY
-				part.CanQuery = false
-			end
-		end
-		ghosts[kind] = ghost
+		ghost = makeGhost(held)
+		ghosts[key] = ghost
 	end
-	for _, part in ghost:GetChildren() do
+	for _, part in ghost:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Color = if clear then GHOST_OK else GHOST_BAD
 		end
@@ -349,7 +376,30 @@ local function findIntent(root: BasePart, held: Instance?, resting: { Instance }
 			return intent, nil, false
 		end
 	end
-	if not held or not held:GetAttribute("Kind") then
+	if held and held:GetAttribute("BuyerId") and not held:GetAttribute("Kind") and held:GetAttribute("Ingredient") then
+		local spot, clear = findSpot(held, root, ray)
+		if spot then
+			return {
+				title = Config.Ingredients[held:GetAttribute("Ingredient")].name,
+				hint = if clear then "Set down" else Config.Notices.NoRoom,
+				action = if clear then "Set" else nil,
+				argument = spot,
+			},
+				spot,
+				clear
+		end
+	end
+	if held and held:GetAttribute("Sealed") then
+		local pressure = held:GetAttribute("Pressure") or 0
+		return {
+			title = Config.Ingredients[held:GetAttribute("Ingredient")].name,
+			hint = if pressure > 0 then `Shaken {math.floor(pressure * 100)}%, click to pop` else "Click to pop",
+			action = "Pop",
+			argument = ray.Direction.Unit,
+		},
+			nil,
+			false
+	elseif not held or not held:GetAttribute("Kind") then
 		return nil, nil, false
 	end
 	local spot, clear = findSpot(held, root, ray)
@@ -443,7 +493,13 @@ local function glassToServe(root: BasePart, intent): Instance?
 end
 
 local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vector3?, clear: boolean)
-	if held and held:GetAttribute("Kind") == SHAKER then
+	if held and held:GetAttribute("Sealed") then
+		return {
+			label = if (held:GetAttribute("Pressure") or 0) > 0 then "Shake more" else "Shake",
+			action = "Shake",
+			hold = true,
+		}
+	elseif held and held:GetAttribute("Kind") == SHAKER then
 		if #contents(held) == 0 then
 			return nil
 		end
@@ -788,6 +844,17 @@ local function hotbarShown(): boolean
 		or (character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil)
 end
 
+local function canPutBack(held: Instance?): boolean
+	if not held then
+		return false
+	elseif not held:GetAttribute("BuyerId") or held:GetAttribute("Kind") then
+		return true
+	end
+	local home = held:GetAttribute("Home")
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	return home ~= nil and root ~= nil and (home.Position - root.Position).Magnitude <= BottleService.ReturnReach
+end
+
 local function putAwayLabel(held: Instance?): string
 	if held and not held:GetAttribute("Kind") then
 		return "Put back"
@@ -854,7 +921,7 @@ local function step()
 	local glow = if intent and intent.action then intent.model else nil
 	highlight.Adornee = glow
 	highlight.Enabled = glow ~= nil
-	showGhost(if held then held:GetAttribute("Kind") else nil, if inputKind() == "Touch" then nil else spot, clearSpot)
+	showGhost(held, if inputKind() == "Touch" then nil else spot, clearSpot)
 	drawTip(intent)
 
 	if staff ~= staffNow then
@@ -878,7 +945,7 @@ local function step()
 		else actionsHome
 	local serving = secondary ~= nil and secondary.at ~= nil
 	setButton(actions.Action, secondary ~= nil and not serving, if secondary then secondary.label else nil)
-	setButton(actions.PutAway, held ~= nil, putAwayLabel(held))
+	setButton(actions.PutAway, canPutBack(held), putAwayLabel(held))
 	drawServe()
 	setButton(actions.Recipes, atBar, if staff then "Recipes" else "Order a drink")
 	side.Visible = active or open or (intent ~= nil and intent.glass ~= nil)

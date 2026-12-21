@@ -115,6 +115,22 @@ function Drinks.isBeer(layers: { Layer }): boolean
 	return beer > Drinks.total(layers) / 2
 end
 
+function Drinks.glow(color: Color3): Color3
+	local grey = color.R * 0.299 + color.G * 0.587 + color.B * 0.114
+	local pale = color:Lerp(Color3.new(grey, grey, grey), Config.Glow.pale)
+	return pale:Lerp(Color3.new(), 1 - Config.Glow.shade)
+end
+
+function Drinks.isSparkling(layers: { Layer }): boolean
+	local sparkling = 0
+	for _, layer in layers do
+		if Config.Ingredients[layer.ingredient].sparkling then
+			sparkling += layer.ounces
+		end
+	end
+	return sparkling > Drinks.total(layers) / 2
+end
+
 local function matches(recipe: Recipe, amounts: { [string]: number }, total: number): boolean
 	local wanted = 0
 	for _, part in recipe.parts do
@@ -145,7 +161,7 @@ function Drinks.name(kind: string, layers: { Layer }, extras: { [string]: number
 	for ingredient, amount in amounts do
 		if amount / total >= Config.PureShare then
 			local info = Config.Ingredients[ingredient]
-			if info.beer or info.rate > 2 then
+			if info.beer or info.sparkling or info.rate > 2 then
 				return info.name, false
 			elseif kind == "Shot" then
 				return info.short .. " shot", false

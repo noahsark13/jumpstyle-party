@@ -3,8 +3,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Arrival = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("BottleService")).Arrival
+local BottleService = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("BottleService"))
+local Arrival = BottleService.Arrival
+local Bubbly = BottleService.Champagne
 local ArmReach = require(script.Parent:WaitForChild("ArmReach"))
+local Champagne = require(script.Parent:WaitForChild("Champagne"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local GlassRules = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassRules"))
@@ -69,7 +72,7 @@ local function characterOf(userId: number): (Model?, BasePart?)
 	return character, root
 end
 
-local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean, BasePart?)
+local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean, BasePart?, boolean)
 	local now = os.clock()
 	local glass = item.target.Value
 	if glass then
@@ -80,8 +83,12 @@ local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean,
 			if item.spout then
 				return ItemPoses.pourSpout(root, tip, item.spout), true
 			end
-			return ItemPoses.pour(root, tip, item.height, item.lip), true
+			return ItemPoses.pour(root, tip, item.height, item.lip), true, nil, false
 		end
+	end
+	local bottlePose = Champagne.pose(item.model, root, now)
+	if bottlePose then
+		return bottlePose, false, nil, true
 	elseif item.model:GetAttribute("Shaking") then
 		return ItemPoses.shake(root, now, item.height), false
 	elseif item.chugFrom or now < item.sipUntil then
@@ -104,7 +111,11 @@ local function liquidOf(item, target): PourStream.Liquid
 		return Config.Ingredients[ingredient]
 	end
 	local top = target.view.slices[1]
-	return { color = if top then top.Color else Config.Foam.color }
+	local sparkling = top ~= nil and top.Material == Enum.Material.Neon
+	return {
+		color = if sparkling then target.view.color elseif top then top.Color else Config.Foam.color,
+		sparkling = sparkling,
+	}
 end
 
 local function drawPour(item, pouring: boolean, goal: CFrame)
@@ -141,10 +152,10 @@ end
 
 local function moveItem(item, dt: number)
 	local character, root = characterOf(item.holder)
-	local goal, pouring, hand = item.home, false, nil
+	local goal, pouring, hand, bottlePose = item.home, false, nil, false
 	stepChug(item)
 	if character and root then
-		goal, pouring, hand = poseOf(item, character, root)
+		goal, pouring, hand, bottlePose = poseOf(item, character, root)
 	end
 	local frame = hand or root
 	if item.frame ~= frame then
@@ -157,7 +168,8 @@ local function moveItem(item, dt: number)
 		item.drawn = false
 		item.offset = wanted
 	end
-	item.offset = item.offset:Lerp(wanted, 1 - math.exp(-dt * Config.Poses.follow))
+	local follow = if bottlePose then Bubbly.Poses.follow else Config.Poses.follow
+	item.offset = item.offset:Lerp(wanted, 1 - math.exp(-dt * follow))
 	if not root and (item.offset.Position - wanted.Position).Magnitude < Config.Poses.settle then
 		item.offset = wanted
 		item.moving = false
@@ -165,7 +177,10 @@ local function moveItem(item, dt: number)
 	item.current = base * item.offset
 	item.model:PivotTo(item.current)
 	if character and root and not hand then
-		if item.model:GetAttribute("Shaking") then
+		if bottlePose then
+			grab(item, character, "Right", Bubbly.Grips.base)
+			grab(item, character, "Left", Bubbly.Grips.neck)
+		elseif item.model:GetAttribute("Shaking") then
 			grab(item, character, "Right", Config.Grip.shakeBase)
 			grab(item, character, "Left", Config.Grip.shakeTop)
 		else
@@ -178,7 +193,7 @@ local function moveItem(item, dt: number)
 	if item.target then
 		drawPour(item, pouring, goal)
 	end
-	setLoop(item, item.model.PrimaryPart, "Shake", item.model:GetAttribute("Shaking") == true)
+	setLoop(item, item.model.PrimaryPart, "Shake", item.kind ~= nil and item.model:GetAttribute("Shaking") == true)
 end
 
 local function forget(model: Instance)
@@ -196,6 +211,7 @@ local function forget(model: Instance)
 	if item.view then
 		item.view:destroy()
 	end
+	Champagne.remove(model)
 end
 
 local function addItem(model: Model)
@@ -236,6 +252,7 @@ local function addItem(model: Model)
 	if kind then
 		item.view = GlassView.new(model)
 	end
+	Champagne.add(model)
 	local arrivedAt = model:GetAttribute("ArrivedAt")
 	if item.holder ~= 0 then
 		playOnce(item, "Take")
@@ -349,6 +366,7 @@ RunService:BindToRenderStep("BarItems", Enum.RenderPriority.Character.Value + 1,
 		stepTap(entry, dt)
 	end
 	PourStream.step(dt)
+	Champagne.step(dt)
 	StepUp.step(dt)
 	ArmReach.step(dt)
 	HoldArm.step(dt)

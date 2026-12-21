@@ -138,8 +138,16 @@ function Placement.isFree(position: Vector3, radius: number, others: { Instance 
 	return true
 end
 
-function Placement.isClear(position: Vector3, kind: string, others: { Instance }, ignore: Instance?): boolean
-	return Placement.isFree(position, GlassShapes[kind].Rim.radius, others, ignore)
+function Placement.radiusOf(item: Instance): number
+	local kind = item:GetAttribute("Kind")
+	if kind then
+		return GlassShapes[kind].Rim.radius
+	end
+	return item:GetAttribute("Radius") or Config.bottleRadius
+end
+
+function Placement.isClear(position: Vector3, item: Instance, others: { Instance }): boolean
+	return Placement.isFree(position, Placement.radiusOf(item), others, item)
 end
 
 return Placement
