@@ -1,0 +1,124 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local DartsView = require(script.Parent.DartsView)
+local Hud = require(script.Parent.Hud)
+local PongView = require(script.Parent.PongView)
+local PoolView = require(script.Parent.PoolView)
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local stateRemote = remotes:WaitForChild("PG_State")
+local actionRemote = remotes:WaitForChild("PG_Action")
+local playRemote = remotes:WaitForChild("PG_Play")
+
+local player = Players.LocalPlayer
+local gui = player:WaitForChild("PlayerGui"):WaitForChild("PitGamesGui") :: ScreenGui
+
+local function send(kind: string, data: any?)
+	actionRemote:FireServer(kind, data)
+end
+
+local ctx = { send = send }
+ctx.hud = Hud.new(gui, send)
+
+local views = {
+	Pool = PoolView.new(ctx),
+	Darts = DartsView.new(ctx),
+	Pong = PongView.new(ctx),
+}
+
+local current = nil
+local cameraTaken = false
+local savedFov = nil
+
+local function activeView()
+	return current and views[current.game]
+end
+
+stateRemote.OnClientEvent:Connect(function(view)
+	current = view
+	ctx.hud:show(view)
+	for key, controller in views do
+		controller:setView(if view and view.game == key then view else nil)
+	end
+end)
+
+playRemote.OnClientEvent:Connect(function(payload)
+	local controller = type(payload) == "table" and views[payload.game]
+	if controller then
+		controller:play(payload)
+	end
+end)
+
+local function releaseCamera()
+	if cameraTaken then
+		cameraTaken = false
+		local camera = Workspace.CurrentCamera
+		camera.CameraType = Enum.CameraType.Custom
+		if savedFov then
+			camera.FieldOfView = savedFov
+		end
+	end
+end
+
+RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, function()
+	ctx.hud:tick()
+	local controller = activeView()
+	if controller then
+		controller:frame()
+		local cframe, fov = controller:camera()
+		if cframe then
+			local camera = Workspace.CurrentCamera
+			if not cameraTaken then
+				cameraTaken = true
+				savedFov = camera.FieldOfView
+			end
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.CFrame = cframe
+			camera.FieldOfView = fov
+			return
+		end
+	end
+	releaseCamera()
+end)
+
+local function pointerInput(input: InputObject): boolean
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	local controller = activeView()
+	if not controller then
+		return
+	end
+	local position = Vector2.new(input.Position.X, input.Position.Y)
+	if pointerInput(input) and not processed then
+		controller:input("Press", position)
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.Escape then
+		controller:input("Cancel", nil)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	local controller = activeView()
+	if
+		controller
+		and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch)
+	then
+		controller:input("Move", Vector2.new(input.Position.X, input.Position.Y))
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	local controller = activeView()
+	if controller and pointerInput(input) then
+		controller:input("Release", Vector2.new(input.Position.X, input.Position.Y))
+	end
+end)
+
+player.CharacterAdded:Connect(function()
+	releaseCamera()
+end)

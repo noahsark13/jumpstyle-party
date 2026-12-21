@@ -28,11 +28,12 @@ function GlassRules.canPour(player: Player, glass: Instance, source: Instance?):
 	if GlassRules.isMaker(player, glass) then
 		return true
 	end
+	local carried = source ~= nil and source:GetAttribute("Carrier") == player.UserId
 	local id = source and source:GetAttribute(TableShare.ATTRIBUTE)
-	if not id then
+	if not id and not carried then
 		return false
 	elseif glass:GetAttribute("State") == GlassRules.OPEN then
-		return glass:GetAttribute(TableShare.ATTRIBUTE) == id
+		return glass:GetAttribute(TableShare.ATTRIBUTE) == (id or TableShare.orderTableOf(player))
 	end
 	return GlassRules.isFinished(glass)
 		or (glass:GetAttribute("State") == GlassRules.TAKEN and glass:GetAttribute("Drinker") == player.UserId)

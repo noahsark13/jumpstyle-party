@@ -39,7 +39,7 @@ type Glass = {
 	syncedAt: number,
 	tool: Tool?,
 }
-type TableBottle = { model: Model, left: number, pressure: number, emptiedAt: number? }
+type TableBottle = { model: Model, left: number, pressure: number, emptiedAt: number?, tool: Tool? }
 type Work = {
 	kind: "Pour" | "Tap" | "Shake" | "Chug",
 	source: Instance,
@@ -148,6 +148,15 @@ local function dropTool(glass: Glass)
 	end
 end
 
+local function dropBottleTool(bottle: TableBottle)
+	local tool = bottle.tool
+	bottle.tool = nil
+	bottle.model:SetAttribute("Carrier", nil)
+	if tool then
+		tool:Destroy()
+	end
+end
+
 local function destroyGlass(glass: Glass)
 	glasses[glass.model] = nil
 	dropTool(glass)
@@ -199,8 +208,11 @@ local function release(player: Player)
 		return
 	end
 	local glass = glasses[model]
+	local bottle = tableBottles[model]
 	if glass then
 		destroyGlass(glass)
+	elseif bottle and bottle.tool then
+		model.Parent = stowed
 	elseif model:GetAttribute("Extra") then
 		model:Destroy()
 	else
@@ -218,18 +230,27 @@ local function humanoidOf(player: Player): Humanoid?
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
+local function isCarried(model: Instance?): boolean
+	if not model then
+		return false
+	end
+	local glass = glasses[model]
+	local bottle = tableBottles[model]
+	return (glass ~= nil and glass.tool ~= nil) or (bottle ~= nil and bottle.tool ~= nil)
+end
+
 local function park(player: Player): boolean
 	local model = held[player]
-	local glass = model and glasses[model]
-	if not glass or not glass.tool then
+	if not model or not isCarried(model) then
 		return false
 	end
 	stopWork(player)
 	held[player] = nil
-	if Drinks.total(glass.layers) <= AMOUNT_EPSILON then
+	local glass = glasses[model]
+	if glass and Drinks.total(glass.layers) <= AMOUNT_EPSILON then
 		destroyGlass(glass)
 	else
-		glass.model.Parent = stowed
+		model.Parent = stowed
 	end
 	return true
 end
@@ -241,11 +262,16 @@ local function stow(player: Player)
 	end
 end
 
-local function drawDrink(player: Player, glass: Glass)
+local function toolOf(model: Instance): Tool?
+	local glass = glasses[model]
+	local bottle = tableBottles[model]
+	return if glass then glass.tool elseif bottle then bottle.tool else nil
+end
+
+local function drawItem(player: Player, model: Model, tool: Tool)
 	local root = rootOf(player)
 	local current = held[player]
-	local tool = glass.tool
-	if not root or not tool or tool.Parent ~= player.Character or current == glass.model then
+	if not root or toolOf(model) ~= tool or tool.Parent ~= player.Character or current == model then
 		return
 	end
 	local currentGlass = current and glasses[current]
@@ -261,10 +287,13 @@ local function drawDrink(player: Player, glass: Glass)
 	elseif not park(player) then
 		release(player)
 	end
-	glass.touched = os.clock()
-	glass.model:SetAttribute("Home", root.CFrame * CFrame.new(Config.Poses.hold))
-	hold(player, glass.model)
-	glass.model.Parent = items
+	local glass = glasses[model]
+	if glass then
+		glass.touched = os.clock()
+	end
+	model:SetAttribute("Home", root.CFrame * CFrame.new(Config.Poses.hold))
+	hold(player, model)
+	model.Parent = items
 end
 
 local function countCarried(player: Player): number
@@ -292,7 +321,7 @@ local function carry(player: Player, glass: Glass)
 	glass.tool = tool
 	hold(player, glass.model)
 	tool.Equipped:Connect(function()
-		task.defer(drawDrink, player, glass)
+		task.defer(drawItem, player, glass.model, tool)
 	end)
 	tool.Unequipped:Connect(function()
 		if glass.tool == tool and held[player] == glass.model then
@@ -303,10 +332,64 @@ local function carry(player: Player, glass: Glass)
 	humanoid:EquipTool(tool)
 end
 
+local function carryBottle(player: Player, bottle: TableBottle, equip: boolean)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local humanoid = humanoidOf(player)
+	if not backpack or not humanoid then
+		return
+	end
+	local model = bottle.model
+	local tool = Instance.new("Tool")
+	tool.Name = Config.Ingredients[model:GetAttribute("Ingredient")].name
+	tool.ToolTip = if model:GetAttribute("Sealed") then BottleService.CarryTips.sealed else BottleService.CarryTips.open
+	tool.RequiresHandle = false
+	tool.CanBeDropped = false
+	tool.ManualActivationOnly = true
+	bottle.tool = tool
+	model:SetAttribute("Carrier", player.UserId)
+	model:SetAttribute(TableShare.ATTRIBUTE, nil)
+	tool.Equipped:Connect(function()
+		task.defer(drawItem, player, model, tool)
+	end)
+	tool.Unequipped:Connect(function()
+		if bottle.tool == tool and held[player] == model then
+			park(player)
+		end
+	end)
+	tool.Parent = backpack
+	if equip then
+		hold(player, model)
+		humanoid:EquipTool(tool)
+	else
+		model.Parent = stowed
+	end
+end
+
+local function countBottles(player: Player): number
+	local count = 0
+	for _, bottle in tableBottles do
+		if bottle.tool and bottle.model:GetAttribute("Carrier") == player.UserId then
+			count += 1
+		end
+	end
+	return count
+end
+
 local function discardDrinks(player: Player)
 	for _, glass in glasses do
 		if glass.tool and glass.model:GetAttribute("Drinker") == player.UserId then
 			destroyGlass(glass)
+		end
+	end
+	for model, bottle in tableBottles do
+		if bottle.tool and model:GetAttribute("Carrier") == player.UserId then
+			if held[player] == model then
+				held[player] = nil
+			end
+			stopWork(player)
+			dropBottleTool(bottle)
+			tableBottles[model] = nil
+			model:Destroy()
 		end
 	end
 end
@@ -422,9 +505,16 @@ local function takeTableBottle(player: Player, root: BasePart, bottle: TableBott
 		notify(player, "InUse")
 	elseif bottle.left <= AMOUNT_EPSILON then
 		notify(player, "BottleEmpty")
-	elseif inReach(root, homeOf(bottle.model), Config.Reach) then
+	elseif not inReach(root, homeOf(bottle.model), Config.Reach) then
+		return
+	elseif bottle.model:GetAttribute("BuyerId") ~= player.UserId then
 		stow(player)
 		hold(player, bottle.model)
+	elseif countBottles(player) >= BottleService.CarryMost then
+		notify(player, "CarryFull")
+	else
+		stow(player)
+		carryBottle(player, bottle, true)
 	end
 end
 
@@ -443,7 +533,7 @@ local function take(player: Player, root: BasePart, target: unknown)
 		if currentGlass and not currentGlass.tool then
 			notify(player, "HandsFull")
 			return
-		elseif not currentGlass then
+		elseif not isCarried(current) then
 			release(player)
 		end
 	end
@@ -500,6 +590,7 @@ end
 local function setBottle(player: Player, bottle: TableBottle, at: CFrame)
 	stopWork(player)
 	held[player] = nil
+	dropBottleTool(bottle)
 	local id = TableShare.tableNear(at.Position, BottleService.OrderReach)
 	if id then
 		bottle.model:SetAttribute(TableShare.ATTRIBUTE, id)
@@ -514,6 +605,9 @@ local function putDownBottle(player: Player, root: BasePart, bottle: TableBottle
 	local surface = feet and Placement.surfaceAt(position, feet)
 	if not surface then
 		return false
+	elseif bottle.tool and not TableShare.tableNear(surface, BottleService.OrderReach) then
+		notify(player, "SetAtTable")
+		return false
 	end
 	if not Placement.isClear(surface, bottle.model, obstacles()) then
 		notify(player, "NoRoom")
@@ -527,10 +621,9 @@ end
 
 local function putAway(player: Player)
 	local model = held[player]
-	local glass = model and glasses[model]
 	local bottle = model and tableBottles[model]
 	local root = rootOf(player)
-	if glass and glass.tool then
+	if isCarried(model) then
 		stow(player)
 	elseif bottle and (not root or not inReach(root, homeOf(bottle.model), BottleService.ReturnReach)) then
 		return
@@ -628,8 +721,14 @@ local function pour(player: Player, root: BasePart, target: unknown)
 			notify(player, "BottleEmpty")
 			return
 		elseif GlassRules.isFinished(glass.model) then
-			reset(glass, 0, OPEN)
-			glass.model:SetAttribute(TableShare.ATTRIBUTE, source:GetAttribute(TableShare.ATTRIBUTE))
+			local id = source:GetAttribute(TableShare.ATTRIBUTE)
+				or TableShare.tableNear(homeOf(glass.model), BottleService.OrderReach)
+			if id then
+				reset(glass, 0, OPEN)
+				glass.model:SetAttribute(TableShare.ATTRIBUTE, id)
+			else
+				glass.model:SetAttribute("Drinker", player.UserId)
+			end
 		end
 	end
 	begin(player, { kind = "Pour", source = source, glass = glass, ingredient = ingredient, elapsed = 0 })
@@ -744,6 +843,9 @@ local function pop(player: Player, root: BasePart, aim: unknown)
 		top:Destroy()
 	end
 	model:SetAttribute("Sealed", nil)
+	if bottle.tool then
+		bottle.tool.ToolTip = BottleService.CarryTips.open
+	end
 	model:SetAttribute("Aim", level)
 	model:SetAttribute("Spray", bottle.pressure)
 	model:SetAttribute("PoppedAt", Workspace:GetServerTimeNow())
@@ -864,11 +966,12 @@ local function removeBottle(bottle: TableBottle)
 			release(player)
 		end
 	end
+	dropBottleTool(bottle)
 	tableBottles[bottle.model] = nil
 	bottle.model:Destroy()
 end
 
-local function makeBottle(player: Player, id: number, ingredient: string, at: Vector3): TableBottle
+local function makeBottle(player: Player, id: number?, ingredient: string, at: Vector3): TableBottle
 	local sparkling = Champagne.Bottles[ingredient]
 	local model = if sparkling
 		then templates.TableBottles[sparkling.model]:Clone()
@@ -939,7 +1042,7 @@ local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string
 	end
 end
 
-local function orderBottle(player: Player, _root: BasePart, id: unknown)
+local function orderBottle(player: Player, root: BasePart, id: unknown)
 	local now = os.clock()
 	local choice
 	for _, item in BottleService.Menu do
@@ -954,7 +1057,16 @@ local function orderBottle(player: Player, _root: BasePart, id: unknown)
 	local tableId = TableShare.orderTableOf(player)
 	local spot = tableId and TableSpots.get(tableId)
 	if not spot then
-		notify(player, "SitToOrder")
+		if countBottles(player) + #choice.bottles > BottleService.CarryMost then
+			notify(player, "CarryFull")
+			return
+		end
+		for _, ingredient in choice.bottles do
+			local bottle = makeBottle(player, nil, ingredient, root.Position)
+			tableBottles[bottle.model] = bottle
+			carryBottle(player, bottle, false)
+		end
+		notify(player, "BottleCarried")
 		return
 	elseif #bottlesAt(spot.id) + #choice.bottles > BottleService.MaxBottlesPerTable then
 		notify(player, "TableFull")
@@ -1172,7 +1284,7 @@ local function canKeepHolding(player: Player, root: BasePart, model: Model): boo
 	if glasses[model] then
 		return true
 	elseif tableBottles[model] then
-		return TableShare.canUse(player, model)
+		return isCarried(model) or TableShare.canUse(player, model)
 	end
 	return isStaff(player, root)
 end
@@ -1185,7 +1297,8 @@ local function sweepTables(now: number)
 		end
 	end
 	for _, bottle in tableBottles do
-		local idle = now - tableUsed[bottle.model:GetAttribute(TableShare.ATTRIBUTE)] > BottleService.IdleSeconds
+		local id = bottle.model:GetAttribute(TableShare.ATTRIBUTE)
+		local idle = id ~= nil and now - tableUsed[id] > BottleService.IdleSeconds
 		if idle or (bottle.emptiedAt and now - bottle.emptiedAt > BottleService.EmptySeconds) then
 			removeBottle(bottle)
 		end
@@ -1204,7 +1317,8 @@ local function sweep()
 	for _, glass in glasses do
 		local state = glass.model:GetAttribute("State")
 		if state == OPEN then
-			if now - tableUsed[glass.model:GetAttribute(TableShare.ATTRIBUTE)] > BottleService.IdleSeconds then
+			local id = glass.model:GetAttribute(TableShare.ATTRIBUTE)
+			if not id or now - tableUsed[id] > BottleService.IdleSeconds then
 				destroyGlass(glass)
 			end
 		elseif glass.model:GetAttribute("Holder") == 0 then

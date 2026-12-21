@@ -168,6 +168,8 @@ return {
 	SpiritOunces = 24,
 	MixerOunces = 40,
 	MaxBottlesPerTable = 6,
+	CarryMost = 3,
+	CarryTips = { sealed = "Shake it, pop it", open = "Pour it into a glass" },
 	Glasses = { least = 2, most = 4 },
 	OrderGap = 1,
 	OrderReach = 9,

@@ -288,6 +288,10 @@ local function obstacles(): { Instance }
 	return list
 end
 
+local function isCarried(held: Instance?): boolean
+	return held ~= nil and held:GetAttribute("Carrier") == player.UserId
+end
+
 local function findSpot(held: Instance, root: BasePart, ray: Ray): (Vector3?, boolean)
 	local hit = Placement.cast(ray.Origin, ray.Direction * RAY_LENGTH)
 	local feet = Placement.feet(player.Character)
@@ -378,7 +382,16 @@ local function findIntent(root: BasePart, held: Instance?, resting: { Instance }
 	end
 	if held and held:GetAttribute("BuyerId") and not held:GetAttribute("Kind") and held:GetAttribute("Ingredient") then
 		local spot, clear = findSpot(held, root, ray)
-		if spot then
+		local offTable = spot ~= nil and isCarried(held) and not TableShare.tableNear(spot, BottleService.OrderReach)
+		if offTable and not held:GetAttribute("Sealed") then
+			return {
+				title = Config.Ingredients[held:GetAttribute("Ingredient")].name,
+				hint = Config.Notices.SetAtTable,
+				quiet = true,
+			},
+				nil,
+				false
+		elseif spot and not offTable then
 			return {
 				title = Config.Ingredients[held:GetAttribute("Ingredient")].name,
 				hint = if clear then "Set down" else Config.Notices.NoRoom,
@@ -847,7 +860,7 @@ end
 local function canPutBack(held: Instance?): boolean
 	if not held then
 		return false
-	elseif not held:GetAttribute("BuyerId") or held:GetAttribute("Kind") then
+	elseif not held:GetAttribute("BuyerId") or held:GetAttribute("Kind") or isCarried(held) then
 		return true
 	end
 	local home = held:GetAttribute("Home")
@@ -856,7 +869,9 @@ local function canPutBack(held: Instance?): boolean
 end
 
 local function putAwayLabel(held: Instance?): string
-	if held and not held:GetAttribute("Kind") then
+	if isCarried(held) then
+		return "Put away"
+	elseif held and not held:GetAttribute("Kind") then
 		return "Put back"
 	end
 	return if canDrink(held) then "Put away" else "Throw out"

@@ -14,6 +14,9 @@
     "Bar_Action": { "$className": "RemoteEvent" },
     "Bar_Notice": { "$className": "RemoteEvent" },
     "TG_State": { "$className": "RemoteEvent" },
-    "TG_Action": { "$className": "RemoteEvent" }
+    "TG_Action": { "$className": "RemoteEvent" },
+    "PG_State": { "$className": "RemoteEvent" },
+    "PG_Action": { "$className": "RemoteEvent" },
+    "PG_Play": { "$className": "RemoteEvent" }
   }
 }

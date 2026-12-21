@@ -1,0 +1,261 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Config.PitGames)
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local stateRemote = remotes:WaitForChild("PG_State")
+local playRemote = remotes:WaitForChild("PG_Play")
+
+local Station = {}
+Station.__index = Station
+
+function Station.new(anchor: BasePart, model: Model, key: string, runner, reset)
+	local prompt = anchor:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	local board = anchor:FindFirstChild("Board")
+	local self = setmetatable({
+		anchor = anchor,
+		model = model,
+		key = key,
+		info = Config.Games[key],
+		runner = runner,
+		reset = reset,
+		prompt = prompt,
+		label = board and board:FindFirstChild("Text"),
+		players = {},
+		state = "Idle",
+		waitFor = nil,
+		describe = nil,
+		status = nil,
+		endsAt = nil,
+		length = nil,
+		nextPlay = 0,
+	}, Station)
+	prompt.MaxActivationDistance = Config.PromptDistance
+	prompt.Triggered:Connect(function(player)
+		self:join(player)
+	end)
+	reset(self)
+	self:refresh()
+	return self
+end
+
+function Station:names(): string
+	local names = {}
+	for _, player in self.players do
+		table.insert(names, player.DisplayName)
+	end
+	return table.concat(names, ", ")
+end
+
+function Station:has(player: Player): boolean
+	return table.find(self.players, player) ~= nil
+end
+
+function Station:baseView(player: Player)
+	local info = self.info
+	if self.state == "Lobby" then
+		local short = #self.players < info.MinPlayers
+		return {
+			game = self.key,
+			title = info.Name,
+			lines = { `Players: {self:names()}` },
+			status = if short then "Waiting for another player" else "Starting soon",
+			endsAt = if short then nil else self.endsAt,
+			length = self.length,
+			canStart = not short,
+			model = self.model.Name,
+		}
+	end
+	local view = if self.describe then self.describe(player) else {}
+	view.game = self.key
+	view.title = view.title or info.Name
+	view.status = view.status or self.status
+	view.model = self.model.Name
+	if view.endsAt == nil and self.waitFor then
+		view.endsAt = self.waitFor.endsAt
+		view.length = self.waitFor.length
+	end
+	return view
+end
+
+function Station:boardText(): string
+	local info = self.info
+	if self.state == "Idle" then
+		return `{info.Name} · {info.Prompt}`
+	elseif self.state == "Lobby" then
+		return `{info.Name} · {self:names()} · join in`
+	end
+	return `{info.Name} · {self.status or self:names()}`
+end
+
+function Station:refresh()
+	local info = self.info
+	local open = self.state == "Idle" or (self.state == "Lobby" and #self.players < info.MaxPlayers)
+	self.prompt.Enabled = open
+	self.prompt.ActionText = if self.state == "Idle" then info.Prompt else "Join"
+	self.prompt.ObjectText = info.Name
+	if self.label then
+		self.label.Text = self:boardText()
+	end
+end
+
+function Station:push()
+	for _, player in self.players do
+		stateRemote:FireClient(player, self:baseView(player))
+	end
+	self:refresh()
+end
+
+function Station:play(payload)
+	payload.model = self.model.Name
+	payload.game = self.key
+	local origin = self.anchor.Position
+	for _, player in Players:GetPlayers() do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if self:has(player) or (root and (root.Position - origin).Magnitude <= Config.PlayRadius) then
+			playRemote:FireClient(player, payload)
+		end
+	end
+end
+
+function Station:join(player: Player)
+	if self:has(player) then
+		return
+	end
+	if self.state == "Idle" then
+		self.state = "Lobby"
+		self.players = { player }
+		self:push()
+		self.thread = task.spawn(self.lobby, self)
+	elseif self.state == "Lobby" and #self.players < self.info.MaxPlayers then
+		table.insert(self.players, player)
+		self:push()
+	end
+end
+
+function Station:lobby()
+	local info = self.info
+	while self.state == "Lobby" do
+		if #self.players == 0 then
+			self:finish(nil)
+			return
+		end
+		local now = Workspace:GetServerTimeNow()
+		if #self.players >= info.MinPlayers then
+			if not self.endsAt then
+				self.endsAt = now + Config.LobbySeconds
+				self.length = Config.LobbySeconds
+				self:push()
+			end
+			if #self.players >= info.MaxPlayers or self.go or now >= self.endsAt then
+				break
+			end
+		elseif self.endsAt then
+			self.endsAt = nil
+			self:push()
+		end
+		task.wait(0.1)
+	end
+	self.endsAt = nil
+	self.go = nil
+	self.state = "Play"
+	self.status = nil
+	self:push()
+	local ok, result = pcall(self.runner, self)
+	if not ok then
+		warn(`[PitGames] {self.key} stopped: {result}`)
+	end
+	self:finish(if ok then result else "Game stopped")
+end
+
+function Station:finish(text: string?)
+	self.waitFor = nil
+	if text then
+		self.state = "Result"
+		self.status = text
+		self.describe = nil
+		self.endsAt = Workspace:GetServerTimeNow() + Config.ResultSeconds
+		self.length = Config.ResultSeconds
+		self:push()
+		task.wait(Config.ResultSeconds)
+	end
+	local left = self.players
+	self.players = {}
+	self.state = "Idle"
+	self.status = nil
+	self.describe = nil
+	self.endsAt = nil
+	for _, player in left do
+		if player.Parent then
+			stateRemote:FireClient(player, nil)
+		end
+	end
+	self.reset(self)
+	self:refresh()
+end
+
+function Station:leave(player: Player)
+	local index = table.find(self.players, player)
+	if not index then
+		return
+	end
+	table.remove(self.players, index)
+	if player.Parent then
+		stateRemote:FireClient(player, nil)
+	end
+	if self.state == "Lobby" or self.state == "Play" then
+		self:push()
+	end
+end
+
+function Station:short(): boolean
+	return #self.players < self.info.MinPlayers
+end
+
+function Station:await(player: Player, kinds: { string }, seconds: number, check)
+	local now = Workspace:GetServerTimeNow()
+	local waiting = { player = player, kinds = kinds, check = check, endsAt = now + seconds, length = seconds }
+	self.waitFor = waiting
+	self:push()
+	while self.waitFor == waiting do
+		if waiting.got then
+			self.waitFor = nil
+			return waiting.got.kind, waiting.got.data
+		end
+		if not self:has(player) or Workspace:GetServerTimeNow() >= waiting.endsAt then
+			self.waitFor = nil
+			return nil, nil
+		end
+		task.wait()
+	end
+	return nil, nil
+end
+
+function Station:act(player: Player, kind: string, data: unknown)
+	if kind == "Leave" then
+		self:leave(player)
+		return
+	elseif kind == "Start" then
+		if self.state == "Lobby" and #self.players >= self.info.MinPlayers then
+			self.go = true
+		end
+		return
+	end
+	local waiting = self.waitFor
+	if not waiting or waiting.got or waiting.player ~= player or not table.find(waiting.kinds, kind) then
+		return
+	end
+	local clean = if waiting.check then waiting.check(kind, data) else data
+	if clean ~= nil then
+		waiting.got = { kind = kind, data = clean }
+	end
+end
+
+function Station:say(text: string?)
+	self.status = text
+	self:push()
+end
+
+return Station

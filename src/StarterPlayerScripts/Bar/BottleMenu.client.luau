@@ -7,12 +7,10 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Service = require(ReplicatedStorage.Config:WaitForChild("BottleService"))
-local TableShare = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("TableShare"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
 local CHOSEN = Color3.fromRGB(88, 70, 190)
 local BOTTOM_GAP = 18
-local TABLE_CHECK_GAP = 0.25
 local STACK_GAP = 10
 local PILL_GAP = 8
 local FULL_SIZE_HEIGHT = 440
@@ -116,19 +114,8 @@ footer:WaitForChild("Clear").Activated:Connect(function()
 	setOpen(false)
 end)
 
-local nearTable = false
-local checkedAt = 0
-
 RunService.PreRender:Connect(function()
-	local now = os.clock()
-	if now - checkedAt >= TABLE_CHECK_GAP then
-		checkedAt = now
-		nearTable = TableShare.orderTableOf(player) ~= nil
-	end
-	local ready = nearTable
-		and not player:GetAttribute("PassedOut")
-		and not gamesHand.Visible
-		and not gamesGui.Panel.Visible
+	local ready = not player:GetAttribute("PassedOut") and not gamesHand.Visible and not gamesGui.Panel.Visible
 	if open and not ready then
 		setOpen(false)
 	end
