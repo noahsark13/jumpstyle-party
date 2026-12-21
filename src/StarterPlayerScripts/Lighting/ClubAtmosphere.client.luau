@@ -13,6 +13,7 @@ local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ
 local INDOOR_ZONE_TAG = "IndoorZone"
 local HAZE_TAG = "ClubHaze"
 local APPLY_EPSILON = 0.002
+local FOCUS_ATTRIBUTE = "GameFocus"
 
 local grade = Lighting:WaitForChild("ClubGrade") :: ColorCorrectionEffect
 local bloom = Lighting:WaitForChild("Bloom") :: BloomEffect
@@ -25,8 +26,9 @@ local hazeRates: { [ParticleEmitter]: number } = {}
 local indoor = 0
 local smoke = 0
 local lit = 1
+local focus = 0
 local tint = SmokeFog.LitColor
-local applied = { indoor = -1, smoke = -1, lit = -1, tint = Color3.new() }
+local applied = { indoor = -1, smoke = -1, lit = -1, focus = -1, tint = Color3.new() }
 
 lightingEvent.OnClientEvent:Connect(function(packet)
 	if type(packet) ~= "table" or packet.kind ~= "state" then
@@ -117,6 +119,7 @@ local function apply()
 	applied.indoor = indoor
 	applied.smoke = smoke
 	applied.lit = lit
+	applied.focus = focus
 	applied.tint = tint
 
 	local inside = Config.Indoor
@@ -132,8 +135,9 @@ local function apply()
 	grade.Contrast = mix(outside.GradeContrast, inside.GradeContrast, indoor)
 	grade.Saturation = mix(outside.GradeSaturation, inside.GradeSaturation, indoor)
 	grade.TintColor = outside.GradeTint:Lerp(inside.GradeTint, indoor)
-	bloom.Intensity = mix(outside.BloomIntensity, inside.BloomIntensity, indoor)
-	bloom.Threshold = mix(outside.BloomThreshold, inside.BloomThreshold, indoor)
+	local Focus = Config.Focus
+	bloom.Intensity = mix(mix(outside.BloomIntensity, inside.BloomIntensity, indoor), Focus.BloomIntensity, focus)
+	bloom.Threshold = mix(mix(outside.BloomThreshold, inside.BloomThreshold, indoor), Focus.BloomThreshold, focus)
 
 	local rateScale = 1 + Config.Haze.SmokeRateBoost * smoke
 	for emitter, rate in hazeRates do
@@ -165,12 +169,16 @@ RunService.RenderStepped:Connect(function(deltaTime: number)
 	smoke = ease(smoke, level, deltaTime, SmokeFog.LevelSmoothingSeconds)
 
 	lit = ease(lit, if anyGroupOn() then 1 else 0, deltaTime, Config.SmoothingSeconds)
+	local focusTarget = if Lighting:GetAttribute(FOCUS_ATTRIBUTE) then 1 else 0
+	focus = ease(focus, focusTarget, deltaTime, Config.Focus.Seconds)
 	tint = tint:Lerp(paletteTint(), 1 - math.exp(-deltaTime / SmokeFog.ColorSmoothingSeconds))
 
 	if
 		math.abs(indoor - applied.indoor) >= APPLY_EPSILON
 		or math.abs(smoke - applied.smoke) >= APPLY_EPSILON
 		or math.abs(lit - applied.lit) >= APPLY_EPSILON
+		or math.abs(focus - applied.focus) >= APPLY_EPSILON
+		or (focus == focusTarget and focus ~= applied.focus)
 		or colorDistance(tint, applied.tint) >= APPLY_EPSILON
 		or (indoor == indoorTarget and indoor ~= applied.indoor)
 		or (smoke == level and smoke ~= applied.smoke)

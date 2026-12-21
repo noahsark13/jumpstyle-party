@@ -347,6 +347,7 @@ return {
 	},
 	Placement = {
 		minAboveFeet = 1.3,
+		tableAboveFeet = 0.6,
 		maxAboveFeet = 6.5,
 		minUp = 0.95,
 		gap = 0.04,
@@ -395,6 +396,8 @@ return {
 	StepUp = {
 		near = 1.35,
 		clearance = 0.5,
+		edgeDrop = 0.12,
+		edgeClearance = 1.05,
 		probeDrop = 0.8,
 		shoulder = 0.9,
 		arrive = 0.06,

@@ -30,6 +30,11 @@ return {
 	Atmosphere = {
 		FadeDistance = 24,
 		SmoothingSeconds = 0.6,
+		Focus = {
+			BloomIntensity = 0.15,
+			BloomThreshold = 2.2,
+			Seconds = 0.35,
+		},
 		Indoor = {
 			FogEnd = 650,
 			FogColor = Color3.fromRGB(44, 34, 38),

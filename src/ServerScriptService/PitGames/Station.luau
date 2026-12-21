@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Config.PitGames)
@@ -9,9 +10,14 @@ local stateRemote = remotes:WaitForChild("PG_State")
 local playRemote = remotes:WaitForChild("PG_Play")
 
 local Station = {}
+
 Station.__index = Station
 
-function Station.new(anchor: BasePart, model: Model, key: string, runner, reset)
+local function soloAllowed(): boolean
+	return Config.SoloInStudio and RunService:IsStudio()
+end
+
+function Station.new(anchor: BasePart, model: Model, key: string, rules)
 	local prompt = anchor:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	local board = anchor:FindFirstChild("Board")
 	local self = setmetatable({
@@ -19,8 +25,10 @@ function Station.new(anchor: BasePart, model: Model, key: string, runner, reset)
 		model = model,
 		key = key,
 		info = Config.Games[key],
-		runner = runner,
-		reset = reset,
+		rules = rules,
+		runner = rules.run,
+		reset = rules.reset,
+		mode = if rules.modes then rules.modes[1] else nil,
 		prompt = prompt,
 		label = board and board:FindFirstChild("Text"),
 		players = {},
@@ -36,7 +44,7 @@ function Station.new(anchor: BasePart, model: Model, key: string, runner, reset)
 	prompt.Triggered:Connect(function(player)
 		self:join(player)
 	end)
-	reset(self)
+	rules.reset(self)
 	self:refresh()
 	return self
 end
@@ -56,16 +64,18 @@ end
 function Station:baseView(player: Player)
 	local info = self.info
 	if self.state == "Lobby" then
-		local short = #self.players < info.MinPlayers
+		local short = #self.players < self:needed()
 		return {
 			game = self.key,
 			title = info.Name,
-			lines = { `Players: {self:names()}` },
+			lines = { `Players: {self:names()}`, if self.mode then `Mode: {self.rules.modeName(self.mode)}` else nil },
 			status = if short then "Waiting for another player" else "Starting soon",
 			endsAt = if short then nil else self.endsAt,
 			length = self.length,
 			canStart = not short,
 			model = self.model.Name,
+			modeText = if self.mode then `Mode: {self.rules.modeName(self.mode)}` else nil,
+			canMode = self.mode ~= nil and self.players[1] == player,
 		}
 	end
 	local view = if self.describe then self.describe(player) else {}
@@ -87,7 +97,8 @@ function Station:boardText(): string
 	elseif self.state == "Lobby" then
 		return `{info.Name} · {self:names()} · join in`
 	end
-	return `{info.Name} · {self.status or self:names()}`
+	local names = self:names()
+	return `{info.Name} · {self.status or (if names ~= "" then names else "in play")}`
 end
 
 function Station:refresh()
@@ -143,7 +154,7 @@ function Station:lobby()
 			return
 		end
 		local now = Workspace:GetServerTimeNow()
-		if #self.players >= info.MinPlayers then
+		if #self.players >= self:needed() then
 			if not self.endsAt then
 				self.endsAt = now + Config.LobbySeconds
 				self.length = Config.LobbySeconds
@@ -160,6 +171,9 @@ function Station:lobby()
 	end
 	self.endsAt = nil
 	self.go = nil
+	while #self.players < info.MinPlayers do
+		table.insert(self.players, self.players[1])
+	end
 	self.state = "Play"
 	self.status = nil
 	self:push()
@@ -197,17 +211,24 @@ function Station:finish(text: string?)
 end
 
 function Station:leave(player: Player)
-	local index = table.find(self.players, player)
-	if not index then
+	if not table.find(self.players, player) then
 		return
 	end
-	table.remove(self.players, index)
+	for index = #self.players, 1, -1 do
+		if self.players[index] == player then
+			table.remove(self.players, index)
+		end
+	end
 	if player.Parent then
 		stateRemote:FireClient(player, nil)
 	end
 	if self.state == "Lobby" or self.state == "Play" then
 		self:push()
 	end
+end
+
+function Station:needed(): number
+	return if soloAllowed() then 1 else self.info.MinPlayers
 end
 
 function Station:short(): boolean
@@ -237,8 +258,16 @@ function Station:act(player: Player, kind: string, data: unknown)
 	if kind == "Leave" then
 		self:leave(player)
 		return
+	elseif kind == "Mode" then
+		local modes = self.rules.modes
+		if self.state == "Lobby" and modes and self.players[1] == player then
+			local index = table.find(modes, self.mode) or 0
+			self.mode = modes[index % #modes + 1]
+			self:push()
+		end
+		return
 	elseif kind == "Start" then
-		if self.state == "Lobby" and #self.players >= self.info.MinPlayers then
+		if self.state == "Lobby" and #self.players >= self:needed() then
 			self.go = true
 		end
 		return

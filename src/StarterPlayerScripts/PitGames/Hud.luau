@@ -1,3 +1,4 @@
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Hud = {}
@@ -21,6 +22,10 @@ function Hud.new(gui: ScreenGui, send: (string, any?) -> ())
 		powerFill = power:WaitForChild("Fill"),
 		sweet = power:WaitForChild("Sweet"),
 		hint = gui:WaitForChild("Hint"),
+		mode = buttons:WaitForChild("Mode"),
+		reticle = gui:WaitForChild("Reticle"),
+		callout = gui:WaitForChild("Callout"),
+		calloutToken = nil,
 		view = nil,
 	}, Hud)
 	self.fill = self.timer:WaitForChild("Fill")
@@ -30,6 +35,14 @@ function Hud.new(gui: ScreenGui, send: (string, any?) -> ())
 	self.leave.Activated:Connect(function()
 		send("Leave")
 	end)
+	self.mode.Activated:Connect(function()
+		send("Mode")
+	end)
+	self.ring = self.reticle:WaitForChild("Ring")
+	self.ringStroke = self.ring:WaitForChild("UIStroke")
+	self.calloutScale = self.callout:WaitForChild("UIScale")
+	self.reticle.Visible = false
+	self.callout.Visible = false
 	self:show(nil)
 	return self
 end
@@ -53,6 +66,8 @@ function Hud:show(view)
 	setText(self.detail, view.detail)
 	setText(self.hint, view.hint)
 	self.start.Visible = view.canStart == true
+	self.mode.Visible = view.canMode == true
+	self.mode.Text = view.modeText or ""
 	self.timer.Visible = view.endsAt ~= nil
 end
 
@@ -74,6 +89,33 @@ function Hud:tick()
 		local left = math.clamp((view.endsAt - Workspace:GetServerTimeNow()) / view.length, 0, 1)
 		self.fill.Size = UDim2.fromScale(left, 1)
 	end
+end
+
+function Hud:setReticle(position: Vector2?, radius: number?, steady: boolean?)
+	self.reticle.Visible = position ~= nil
+	if position and radius then
+		self.reticle.Position = UDim2.fromOffset(position.X, position.Y)
+		local size = math.max(radius * 2, 10)
+		self.ring.Size = UDim2.fromOffset(size, size)
+		self.ringStroke.Color = if steady then Color3.fromRGB(140, 255, 170) else Color3.fromRGB(255, 255, 255)
+	end
+end
+
+function Hud:flash(text: string, seconds: number, big: boolean)
+	local token = {}
+	self.calloutToken = token
+	self.callout.Text = text
+	self.callout.TextSize = if big then 46 else 30
+	self.callout.Visible = true
+	self.calloutScale.Scale = 0.6
+	TweenService
+		:Create(self.calloutScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+	task.delay(seconds, function()
+		if self.calloutToken == token then
+			self.callout.Visible = false
+		end
+	end)
 end
 
 return Hud

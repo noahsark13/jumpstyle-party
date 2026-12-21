@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -38,8 +39,25 @@ local function activeView()
 	return current and views[current.game]
 end
 
+local function showBoards(view)
+	local club = Workspace:FindFirstChild("Club")
+	local pit = club and club:FindFirstChild("GamesPit")
+	local stations = pit and pit:FindFirstChild("Stations")
+	if not stations then
+		return
+	end
+	for _, anchor in stations:GetChildren() do
+		local board = anchor:FindFirstChild("Board")
+		if board and board:IsA("BillboardGui") then
+			board.Enabled = not (view and anchor:GetAttribute("Table") == view.model)
+		end
+	end
+end
+
 stateRemote.OnClientEvent:Connect(function(view)
 	current = view
+	showBoards(view)
+	ProximityPromptService.Enabled = view == nil
 	ctx.hud:show(view)
 	for key, controller in views do
 		controller:setView(if view and view.game == key then view else nil)
@@ -53,9 +71,22 @@ playRemote.OnClientEvent:Connect(function(payload)
 	end
 end)
 
+local function setSelfHidden(hidden: boolean)
+	local character = player.Character
+	if not character then
+		return
+	end
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = if hidden then 1 else 0
+		end
+	end
+end
+
 local function releaseCamera()
 	if cameraTaken then
 		cameraTaken = false
+		setSelfHidden(false)
 		local camera = Workspace.CurrentCamera
 		camera.CameraType = Enum.CameraType.Custom
 		if savedFov then
@@ -64,11 +95,11 @@ local function releaseCamera()
 	end
 end
 
-RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, function()
+RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 	ctx.hud:tick()
 	local controller = activeView()
 	if controller then
-		controller:frame()
+		controller:frame(dt)
 		local cframe, fov = controller:camera()
 		if cframe then
 			local camera = Workspace.CurrentCamera
@@ -79,6 +110,7 @@ RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, fu
 			camera.CameraType = Enum.CameraType.Scriptable
 			camera.CFrame = cframe
 			camera.FieldOfView = fov
+			setSelfHidden(true)
 			return
 		end
 	end

@@ -36,9 +36,13 @@ local actionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Bar
 local stations = Workspace:WaitForChild("Club"):WaitForChild("Bar"):WaitForChild("Stations")
 local tableBottles = ReplicatedStorage:WaitForChild("Barware"):WaitForChild("TableBottles")
 
+local stepper = footer:WaitForChild("Glasses")
+local countLabel = stepper:WaitForChild("Count")
+
 local buttons = {}
 local chosen = Service.Menu[1]
 local open = false
+local glassCount = Service.GlassPick.start
 
 local function nameOf(item): string
 	return item.name or Config.Ingredients[item.id].short
@@ -71,7 +75,17 @@ local function draw()
 	end
 	footer.Title.Text = if chosen.name then chosen.name else Config.Ingredients[chosen.id].name
 	footer.About.Text = chosen.about
+	countLabel.Text = `{glassCount} {if glassCount == 1 then "glass" else "glasses"}`
 end
+
+stepper:WaitForChild("Minus").Activated:Connect(function()
+	glassCount = math.max(Service.GlassPick.least, glassCount - 1)
+	draw()
+end)
+stepper:WaitForChild("Plus").Activated:Connect(function()
+	glassCount = math.min(Service.GlassPick.most, glassCount + 1)
+	draw()
+end)
 
 local function setOpen(value: boolean)
 	open = value
@@ -106,7 +120,7 @@ closeButton.Activated:Connect(function()
 	setOpen(false)
 end)
 footer:WaitForChild("Send").Activated:Connect(function()
-	actionRemote:FireServer("OrderBottle", chosen.id)
+	actionRemote:FireServer("OrderBottle", { id = chosen.id, glasses = glassCount })
 	setOpen(false)
 end)
 footer:WaitForChild("Clear").Activated:Connect(function()

@@ -25,6 +25,7 @@ local strength = 0
 local out = 0
 local shownLevel = 0
 local lying = nil
+local swaying = false
 
 local function effectOf()
 	local name = player:GetAttribute("DrinkEffect")
@@ -53,16 +54,25 @@ local function drawView(dt: number)
 	local active = strength > 0 or out > 0
 	blur.Enabled = active
 	grade.Enabled = active
-	if not active then
-		camera.FieldOfView = baseFov
-		return
-	end
 	local now = os.clock()
+	local scripted = camera.CameraType == Enum.CameraType.Scriptable
+	if not active or scripted then
+		if swaying and not scripted then
+			camera.FieldOfView = baseFov
+		end
+		swaying = false
+		if not active then
+			return
+		end
+	end
 	local motion = strength * (if GuiService.ReducedMotionEnabled then View.reducedMotion else 1)
 	local yaw = math.rad(View.yawDegreesPerSecond) * motion * wave(now, View.yawSeconds) * dt
 	local roll = math.rad(View.rollDegrees) * motion * wave(now, View.rollSeconds)
-	camera.CFrame *= CFrame.Angles(0, yaw, roll)
-	camera.FieldOfView = baseFov + View.fovDegrees * motion * wave(now, View.fovSeconds)
+	if not scripted then
+		swaying = true
+		camera.CFrame *= CFrame.Angles(0, yaw, roll)
+		camera.FieldOfView = baseFov + View.fovDegrees * motion * wave(now, View.fovSeconds)
+	end
 	local pulse = 0.5 + 0.5 * wave(now, View.blurSeconds)
 	blur.Size = math.max(View.blur * strength * strength * pulse, View.outBlur * out)
 	grade.Brightness = View.outBrightness * out

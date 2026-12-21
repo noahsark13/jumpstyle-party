@@ -39,7 +39,17 @@ type Glass = {
 	syncedAt: number,
 	tool: Tool?,
 }
-type TableBottle = { model: Model, left: number, pressure: number, emptiedAt: number?, tool: Tool? }
+type TableBottle = {
+	model: Model,
+	left: number,
+	pressure: number,
+	emptiedAt: number?,
+	tool: Tool?,
+	glassKind: string?,
+	owed: number?,
+	set: { Instance }?,
+	placedAt: Vector3?,
+}
 type Work = {
 	kind: "Pour" | "Tap" | "Shake" | "Chug",
 	source: Instance,
@@ -375,6 +385,43 @@ local function countBottles(player: Player): number
 	return count
 end
 
+local function untouched(model: Instance): boolean
+	local glass = glasses[model]
+	return glass ~= nil
+		and model:GetAttribute("State") == OPEN
+		and model:GetAttribute("Holder") == 0
+		and not model:GetAttribute("Filling")
+		and GlassRules.isEmpty(model)
+end
+
+local function tidySet(bottle: TableBottle)
+	local set = bottle.set
+	if not set then
+		return
+	end
+	for index = #set, 1, -1 do
+		if not untouched(set[index]) then
+			table.remove(set, index)
+		end
+	end
+end
+
+local function packSet(bottle: TableBottle)
+	tidySet(bottle)
+	local set = bottle.set
+	if not set then
+		return
+	end
+	for _, model in set do
+		local glass = glasses[model]
+		if glass then
+			destroyGlass(glass)
+			bottle.owed = (bottle.owed or 0) + 1
+		end
+	end
+	table.clear(set)
+end
+
 local function discardDrinks(player: Player)
 	for _, glass in glasses do
 		if glass.tool and glass.model:GetAttribute("Drinker") == player.UserId then
@@ -388,6 +435,7 @@ local function discardDrinks(player: Player)
 			end
 			stopWork(player)
 			dropBottleTool(bottle)
+			packSet(bottle)
 			tableBottles[model] = nil
 			model:Destroy()
 		end
@@ -587,17 +635,47 @@ local function take(player: Player, root: BasePart, target: unknown)
 	end
 end
 
+local function spreadSet(player: Player, bottle: TableBottle, id: number, at: Vector3)
+	local kind = bottle.glassKind
+	local spot = TableSpots.get(id)
+	if not kind or not spot or (bottle.owed or 0) <= 0 then
+		return
+	end
+	local set = bottle.set or {}
+	bottle.set = set
+	local radius = GlassShapes[kind].Rim.radius
+	while (bottle.owed or 0) > 0 do
+		local others = obstacles()
+		table.insert(others, bottle.model)
+		local place = TableSpots.pick(spot, at, radius, others)
+		if not place or (place - at).Magnitude > BottleService.SetSpread then
+			return
+		end
+		local glass = makeGlass(player, kind, CFrame.new(place))
+		glass.owner = 0
+		glass.model:SetAttribute("Owner", 0)
+		glass.model:SetAttribute("State", OPEN)
+		glass.model:SetAttribute("BuyerId", player.UserId)
+		glass.model:SetAttribute(TableShare.ATTRIBUTE, id)
+		glass.model.Parent = items
+		table.insert(set, glass.model)
+		bottle.owed -= 1
+	end
+end
+
 local function setBottle(player: Player, bottle: TableBottle, at: CFrame)
 	stopWork(player)
 	held[player] = nil
 	dropBottleTool(bottle)
 	local id = TableShare.tableNear(at.Position, BottleService.OrderReach)
+	bottle.model:SetAttribute("Home", at)
+	bottle.model:SetAttribute("Holder", 0)
 	if id then
 		bottle.model:SetAttribute(TableShare.ATTRIBUTE, id)
 		tableUsed[id] = os.clock()
+		bottle.placedAt = at.Position
+		spreadSet(player, bottle, id, at.Position)
 	end
-	bottle.model:SetAttribute("Home", at)
-	bottle.model:SetAttribute("Holder", 0)
 end
 
 local function putDownBottle(player: Player, root: BasePart, bottle: TableBottle, position: Vector3): boolean
@@ -967,6 +1045,7 @@ local function removeBottle(bottle: TableBottle)
 		end
 	end
 	dropBottleTool(bottle)
+	packSet(bottle)
 	tableBottles[bottle.model] = nil
 	bottle.model:Destroy()
 end
@@ -982,8 +1061,8 @@ local function makeBottle(player: Player, id: number?, ingredient: string, at: V
 		then sparkling.ounces
 		elseif info.strength then BottleService.SpiritOunces
 		else BottleService.MixerOunces
-	local facing = Vector3.new(0, at.Y, 0) + homeOf(player.Character :: any) * Vector3.new(1, 0, 1)
-	local home = CFrame.lookAt(at, facing)
+	local toward = (homeOf(player.Character :: any) - at) * Vector3.new(1, 0, 1)
+	local home = if toward.Magnitude > 1e-3 then CFrame.lookAt(at, at + toward) else CFrame.new(at)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	model.Target.Value = nil
 	model:SetAttribute("Holder", 0)
@@ -1005,14 +1084,14 @@ local function makeBottle(player: Player, id: number?, ingredient: string, at: V
 	return { model = model, left = left, pressure = 0 }
 end
 
-local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string)
+local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string, count: number)
 	local guests = {}
 	for _, seat in seats:GetChildren() do
 		if seat:GetAttribute(TableShare.ATTRIBUTE) == spot.id and seat.Occupant then
 			table.insert(guests, seat)
 		end
 	end
-	local wanted = math.clamp(#guests, BottleService.Glasses.least, BottleService.Glasses.most)
+	local wanted = count
 	for _, glass in glasses do
 		local model = glass.model
 		if
@@ -1042,8 +1121,16 @@ local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string
 	end
 end
 
-local function orderBottle(player: Player, root: BasePart, id: unknown)
+local function orderBottle(player: Player, root: BasePart, request: unknown)
 	local now = os.clock()
+	if type(request) ~= "table" then
+		return
+	end
+	local id, asked = (request :: any).id, (request :: any).glasses
+	local pick = BottleService.GlassPick
+	local count = if type(asked) == "number" and asked == asked
+		then math.clamp(math.floor(asked), pick.least, pick.most)
+		else pick.start
 	local choice
 	for _, item in BottleService.Menu do
 		if item.id == id then
@@ -1061,8 +1148,12 @@ local function orderBottle(player: Player, root: BasePart, id: unknown)
 			notify(player, "CarryFull")
 			return
 		end
-		for _, ingredient in choice.bottles do
+		for index, ingredient in choice.bottles do
 			local bottle = makeBottle(player, nil, ingredient, root.Position)
+			if index == 1 then
+				bottle.glassKind = choice.glass
+				bottle.owed = count
+			end
 			tableBottles[bottle.model] = bottle
 			carryBottle(player, bottle, false)
 		end
@@ -1095,7 +1186,7 @@ local function orderBottle(player: Player, root: BasePart, id: unknown)
 		bottle.model.Parent = items
 	end
 	tableUsed[spot.id] = now
-	bringGlasses(player, spot, choice.glass)
+	bringGlasses(player, spot, choice.glass, count)
 	notify(player, "BottleSent")
 end
 
@@ -1356,7 +1447,11 @@ Players.PlayerRemoving:Connect(function(player)
 	lastAim[player] = nil
 	lastBottle[player] = nil
 	for _, glass in glasses do
-		if glass.owner == player.UserId and glass.model:GetAttribute("State") == PREPARING then
+		local model = glass.model
+		local mine = model:GetAttribute("Drinker") == player.UserId
+		local holder = model:GetAttribute("Holder")
+		local preparing = glass.owner == player.UserId and model:GetAttribute("State") == PREPARING
+		if preparing or (mine and (holder == 0 or holder == player.UserId or holder == nil)) then
 			destroyGlass(glass)
 		end
 	end
@@ -1369,6 +1464,22 @@ for _, station in stations:GetChildren() do
 end
 
 task.spawn(TableSpots.assign, seats:GetChildren())
+
+task.spawn(function()
+	while true do
+		task.wait(BottleService.SetCheckSeconds)
+		for _, bottle in tableBottles do
+			local carrier = bottle.tool and bottle.model:GetAttribute("Carrier")
+			if carrier and bottle.placedAt and bottle.set and #bottle.set > 0 then
+				local owner = Players:GetPlayerByUserId(carrier)
+				local root = owner and rootOf(owner)
+				if not root or not inReach(root, bottle.placedAt, BottleService.ReturnReach) then
+					packSet(bottle)
+				end
+			end
+		end
+	end
+end)
 
 while true do
 	task.wait(Config.Cleanup.every)

@@ -23,6 +23,10 @@ function Pointer.swing(held: number, period: number): number
 	return (1 - math.cos(held / period * math.pi * 2)) / 2
 end
 
+function Pointer.sweep(held: number, period: number): number
+	return 1 - math.abs((held / period) % 1 * 2 - 1)
+end
+
 function Pointer.pieces(): Folder?
 	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
 	return assets and assets:FindFirstChild("PitGames") :: Folder?

@@ -19,6 +19,7 @@ end
 local function place(station, sim)
 	local pivot = station.model:GetPivot()
 	local balls = ballsOf(station)
+	local filled = {}
 	for k = 0, 15 do
 		local part = balls[k]
 		local ball = sim.balls[k]
@@ -26,8 +27,19 @@ local function place(station, sim)
 			if ball.on then
 				part.CFrame = pivot * CFrame.new(ball.x, P.BallHeight, ball.z) * ball.rot
 			else
-				local pocket = P.Pockets[ball.pocket or 1]
-				part.CFrame = pivot * CFrame.new(pocket[1], P.PocketHeight, pocket[2]) * ball.rot
+				local index = ball.pocket or 1
+				local pocket = P.Pockets[index]
+				local count = filled[index] or 0
+				filled[index] = count + 1
+				local angle = count * math.pi * 2 / 3
+				local spread = if count == 0 then 0 else P.PocketSpread
+				part.CFrame = pivot
+					* CFrame.new(
+						pocket[1] + math.cos(angle) * spread,
+						P.PocketHeight + math.floor(count / 3) * P.PocketStack,
+						pocket[2] + math.sin(angle) * spread
+					)
+					* ball.rot
 			end
 		end
 	end
@@ -75,12 +87,13 @@ function Pool.run(station)
 		local shooter = order[turn]
 		local lines = {}
 		for index, player in order do
-			local g = group[player]
+			local g = group[index]
 			local tag = if g then ` · {g} ({remaining(sim, g)} left)` else ""
 			local mark = if index == turn then "▶ " else ""
-			table.insert(lines, `{mark}{player.DisplayName}{tag}`)
+			local seat = if order[1] == order[2] then ` ({index})` else ""
+			table.insert(lines, `{mark}{player.DisplayName}{seat}{tag}`)
 		end
-		local mine = viewer == shooter
+		local mine = viewer == shooter and station.waitFor ~= nil
 		return {
 			lines = lines,
 			status = note,
@@ -132,8 +145,8 @@ function Pool.run(station)
 			continue
 		end
 		if not shot then
-			missed[shooter] = (missed[shooter] or 0) + 1
-			if missed[shooter] >= P.MissedTurns then
+			missed[index] = (missed[index] or 0) + 1
+			if missed[index] >= P.MissedTurns then
 				return `{other.DisplayName} wins · {shooter.DisplayName} ran out of time`
 			end
 			note = `{shooter.DisplayName} ran out of time · {other.DisplayName} has ball in hand`
@@ -142,7 +155,7 @@ function Pool.run(station)
 			breaking = false
 			continue
 		end
-		missed[shooter] = 0
+		missed[index] = 0
 		local cue = sim.balls[0]
 		if inHand then
 			cue.x, cue.z, cue.on = shot.cx, shot.cz, true
@@ -160,7 +173,7 @@ function Pool.run(station)
 		station:push()
 		task.wait(sim.time + P.SettleSeconds)
 
-		local mine = group[shooter]
+		local mine = group[index]
 		local clearedBefore = false
 		if mine then
 			clearedBefore = remaining(sim, mine) == 0
@@ -217,8 +230,8 @@ function Pool.run(station)
 		end
 
 		if not mine and not breaking and not reason and firstPotted then
-			group[shooter] = firstPotted
-			group[other] = if firstPotted == "solids" then "stripes" else "solids"
+			group[index] = firstPotted
+			group[3 - index] = if firstPotted == "solids" then "stripes" else "solids"
 			mine = firstPotted
 			ownPotted = true
 		end

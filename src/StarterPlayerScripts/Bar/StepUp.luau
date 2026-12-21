@@ -35,6 +35,11 @@ local function plan(character: Model, root: BasePart, target: Vector3): Step?
 		facing = -flat(wall.Normal).Unit
 		depth = math.max(Config.near, flat(target - wall.Position):Dot(facing) + Config.clearance)
 	end
+	local level = Vector3.new(root.Position.X, target.Y - Config.edgeDrop, root.Position.Z)
+	local edge = Workspace:Raycast(level, flat(target - level), params)
+	if edge then
+		depth = math.max(depth, flat(target - edge.Position):Dot(facing) + Config.edgeClearance)
+	end
 	local goal = target - facing * depth - facing:Cross(Vector3.yAxis) * Config.shoulder
 	return {
 		target = target,

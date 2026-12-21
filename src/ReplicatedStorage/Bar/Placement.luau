@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending")).Placement
+local Tables = require(ReplicatedStorage.Config:WaitForChild("BottleService")).Tables
 local GlassShapes = require(script.Parent:WaitForChild("GlassShapes"))
 
 local MAX_PASSES = 8
@@ -83,10 +84,15 @@ function Placement.feet(character: Model): number?
 	return root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight
 end
 
+local function isTableTop(part: BasePart): boolean
+	return table.find(Tables.parts, part.Name) ~= nil or part:GetAttribute(Tables.tagged) ~= nil
+end
+
 function Placement.isSurface(hit: RaycastResult, feet: number): boolean
 	local height = hit.Position.Y - feet
+	local lowest = if isTableTop(hit.Instance) then Config.tableAboveFeet else Config.minAboveFeet
 	return hit.Normal.Y >= Config.minUp
-		and height >= Config.minAboveFeet
+		and height >= lowest
 		and height <= Config.maxAboveFeet
 		and not isBlocked(hit.Instance)
 end

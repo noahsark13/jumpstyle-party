@@ -1,7 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
+local PongSim = require(ReplicatedStorage.PitGames.PongSim)
+
+local bar = ServerScriptService:FindFirstChild("Bar")
+local drunkModule = bar and bar:FindFirstChild("Drunkenness")
+local Drunkenness = if drunkModule then require(drunkModule) :: any else nil
 
 local G = Config.Pong
 
@@ -93,15 +99,21 @@ function Pong.run(station)
 			local colour = if TEAM_SIDE[t] == 1 then "Violet" else "Blue"
 			table.insert(lines, `{mark}{colour} · {teamName(t)} · {count(TEAM_SIDE[t])} cups`)
 		end
-		local mine = viewer == thrower
-		local myTeam = (table.find(order, viewer) or 1) - 1
+		local mine = viewer == thrower and station.waitFor ~= nil
+		local viewTeam = if table.find(members(team), viewer) then team else 3 - team
+		local playing = table.find(members(1), viewer) ~= nil or table.find(members(2), viewer) ~= nil
+		local myCups = count(TEAM_SIDE[viewTeam])
+		local theirCups = count(TEAM_SIDE[3 - viewTeam])
 		return {
+			losing = if playing then math.max(0, theirCups - myCups) else 0,
 			lines = lines,
 			status = note,
 			active = mine,
 			phase = if mine then "Throw" else "Watch",
-			side = TEAM_SIDE[myTeam % 2 + 1],
-			hint = if mine then "Aim at a cup, hold to charge, let go in the bright band" else nil,
+			side = TEAM_SIDE[viewTeam],
+			hint = if mine
+				then "Aim and click, then click again to throw · the meter sets how far it goes · right-click to re-aim"
+				else nil,
 		}
 	end
 
@@ -142,52 +154,63 @@ function Pong.run(station)
 				continue
 			end
 			missed[thrower] = 0
-			local long = (aim.power - G.SweetSpot) * G.LengthPerPower
-			local x = aim.x - side * long + gauss() * G.Scatter
-			local z = aim.z + gauss() * G.Scatter
-			local result, hitIndex, best = "miss", nil, math.huge
+			local landing = Boards.pongLanding(side, aim.x, aim.z, aim.power)
+			landing += Vector2.new(gauss(), gauss()) * G.Scatter
+			local start = PongSim.start(side)
+			local velocity = PongSim.launch(start, landing)
+			local standing = {}
+			local cups = {}
 			for index, spot in Boards.cupSpots(target) do
 				if alive[target][index] then
-					local distance = (Vector2.new(x, z) - spot).Magnitude
-					if distance < best then
-						best, hitIndex = distance, index
-					end
+					table.insert(standing, index)
+					table.insert(cups, { index = index, spot = spot })
 				end
 			end
-			if best < G.RimRadius - G.BallRadius * 0.6 then
-				result = "cup"
-			elseif best < G.RimRadius + G.BallRadius then
-				result = "rim"
-			else
-				hitIndex = nil
-			end
+			local flight = PongSim.run(start, velocity, cups)
 			station:play({
 				kind = "PongThrow",
 				side = side,
-				x = x,
-				z = z,
-				result = result,
-				cup = hitIndex,
 				target = target,
+				start = start,
+				velocity = velocity,
+				cups = standing,
 				thrower = thrower.UserId,
 			})
-			note = if result == "cup"
-				then `{thrower.DisplayName} sank one!`
-				elseif result == "rim" then `{thrower.DisplayName} hit the rim`
+			local sank = flight.result == "cup" and flight.cup ~= nil
+			note = if sank and flight.bounces > 0
+				then `{thrower.DisplayName} bounced it in!`
+				elseif sank then `{thrower.DisplayName} sank one!`
+				elseif flight.rim then `{thrower.DisplayName} rimmed out`
 				else `{thrower.DisplayName} missed`
+			task.wait(flight.seconds)
 			station:push()
-			task.wait(G.FlightSeconds)
-			if result == "cup" and hitIndex then
+			if sank and flight.cup then
+				local hitIndex = flight.cup
 				alive[target][hitIndex] = nil
-				task.wait(G.RemoveDelay)
+				local defenders = members(3 - team)
+				local lost = #Boards.cupSpots(target) - count(target)
+				local drinker = defenders[(lost - 1) % math.max(#defenders, 1) + 1]
+				task.wait(G.SinkSeconds)
+				station:play({
+					kind = "PongSip",
+					target = target,
+					cup = hitIndex,
+					drinker = if drinker then drinker.UserId else nil,
+				})
 				local cup = cupsFolder(station):FindFirstChild(`Cup{SIDES[target]}_{hitIndex}`)
 				if cup then
 					cup:Destroy()
 				end
+				if drinker and Drunkenness then
+					Drunkenness.sip(drinker, G.SipLevel)
+				end
 				station:push()
+				task.wait(G.RemoveDelay)
 				if count(target) == 0 then
 					return `{teamName(team)} win!`
 				end
+			else
+				task.wait(G.RemoveDelay)
 			end
 		end
 		task.wait(G.ResetSeconds)

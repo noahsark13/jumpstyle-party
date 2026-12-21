@@ -24,7 +24,7 @@ for _, anchor in anchors:GetChildren() do
 	local rules = games[key]
 	local model = pit:FindFirstChild(modelName)
 	if anchor:IsA("BasePart") and rules and model then
-		table.insert(stations, Station.new(anchor, model, key, rules.run, rules.reset))
+		table.insert(stations, Station.new(anchor, model, key, rules))
 	else
 		warn(`[PitGames] station {anchor.Name} has no game or table`)
 	end

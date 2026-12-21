@@ -1,3 +1,4 @@
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -8,6 +9,7 @@ local Pointer = require(script.Parent.Pointer)
 local PoolSim = require(ReplicatedStorage.PitGames.PoolSim)
 
 local P = Config.Pool
+local FOCUS_ATTRIBUTE = "GameFocus"
 local R = P.BallRadius
 
 local PoolView = {}
@@ -27,6 +29,8 @@ function PoolView.new(ctx)
 		animating = {},
 		cue = nil,
 		guide = nil,
+		hidden = {},
+		cleared = nil,
 	}, PoolView)
 	return self
 end
@@ -92,10 +96,72 @@ function PoolView:hideProps()
 	end
 end
 
+function PoolView:restoreView()
+	for part, before in self.hidden do
+		if part.Parent then
+			part.LocalTransparencyModifier = before
+		end
+	end
+	table.clear(self.hidden)
+end
+
+function PoolView:clearView(height: number)
+	local model = self.model :: Model
+	local pivot = model:GetPivot()
+	local bottom = P.BallHeight + P.ClearAbove
+	local top = P.BallHeight + height
+	local halfX, halfZ = P.FieldX + P.CameraMargin, P.FieldZ + P.CameraMargin
+	local centre = pivot * CFrame.new(0, (bottom + top) / 2, 0)
+	local box = Vector3.new(halfX * 2, top - bottom, halfZ * 2)
+	local function consider(part: BasePart)
+		if self.hidden[part] ~= nil or part:IsDescendantOf(model) or part.Transparency >= 1 then
+			return
+		end
+		local size = part.Size
+		if math.max(size.X, size.Y, size.Z) > P.ClearMaxSize then
+			return
+		end
+		local cf = pivot:ToObjectSpace(part.CFrame)
+		local h = size / 2
+		local function reach(axis: string): number
+			return math.abs(cf.XVector[axis]) * h.X
+				+ math.abs(cf.YVector[axis]) * h.Y
+				+ math.abs(cf.ZVector[axis]) * h.Z
+		end
+		local p = cf.Position
+		if
+			p.Y - reach("Y") >= bottom
+			and p.Y - reach("Y") < top
+			and math.abs(p.X) - reach("X") < halfX
+			and math.abs(p.Z) - reach("Z") < halfZ
+		then
+			self.hidden[part] = part.LocalTransparencyModifier
+			part.LocalTransparencyModifier = 1
+		end
+	end
+	for _, part in Workspace:GetPartBoundsInBox(centre, box) do
+		consider(part)
+	end
+	local place = pit()
+	if place then
+		for _, part in place:GetDescendants() do
+			if part:IsA("BasePart") and not part.CanQuery then
+				consider(part)
+			end
+		end
+	end
+end
+
 function PoolView:setView(view)
 	self.view = view
+	Lighting:SetAttribute(FOCUS_ATTRIBUTE, if view then true else nil)
 	local place = pit()
-	self.model = if view and place then place:FindFirstChild(view.model) else nil
+	local model = if view and place then place:FindFirstChild(view.model) else nil
+	if model ~= self.model then
+		self:restoreView()
+		self.cleared = nil
+	end
+	self.model = model
 	if not view or not view.active then
 		self.pressing = false
 		self.placed = nil
@@ -122,6 +188,10 @@ function PoolView:camera()
 	local size = camera.ViewportSize
 	local aspect = size.X / math.max(size.Y, 1)
 	local height = math.max((P.FieldZ + P.CameraMargin) / half, (P.FieldX + P.CameraMargin) / (half * aspect))
+	if self.cleared ~= height then
+		self.cleared = height
+		self:clearView(height)
+	end
 	local centre = pivot.Position + pivot.UpVector * P.BallHeight
 	return CFrame.fromMatrix(centre + pivot.UpVector * height, pivot.RightVector, pivot.LookVector), P.CameraFov
 end
