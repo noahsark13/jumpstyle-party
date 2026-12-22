@@ -19,10 +19,6 @@ local function finite(value: unknown): boolean
 	return type(value) == "number" and value == value and math.abs(value) < 1e6
 end
 
-local function gauss(): number
-	return math.sqrt(-2 * math.log(1 - random:NextNumber())) * math.cos(2 * math.pi * random:NextNumber())
-end
-
 local function writeSlate(station, names: string?, scores: string?)
 	local screen = station.model:FindFirstChild("SlateScreen")
 	local gui = screen and screen:FindFirstChildOfClass("SurfaceGui")
@@ -36,6 +32,7 @@ local function writeSlate(station, names: string?, scores: string?)
 end
 
 function Darts.reset(station)
+	station:arm(nil, false)
 	station:play({ kind = "DartsClear" })
 	writeSlate(station, nil, nil)
 end
@@ -60,10 +57,6 @@ function Darts.run(station)
 	local thrown = {}
 	local note = `{order[1].DisplayName} throws first`
 
-	local function scoreText(player: Player): string
-		return if clock then `next {clockTarget(step[player])}` else tostring(left[player])
-	end
-
 	local function slate()
 		local names = { if clock then "Clock" else mode }
 		local scores = { `R{round}` }
@@ -79,80 +72,70 @@ function Darts.run(station)
 
 	station.describe = function(viewer: Player)
 		local thrower = order[turn]
-		local lines = {}
-		for index, player in order do
-			if station:has(player) then
-				local mark = if index == turn then "▶ " else ""
-				table.insert(lines, `{mark}{player.DisplayName} · {scoreText(player)}`)
-			end
-		end
 		local mine = viewer == thrower and station.waitFor ~= nil
 		local labels = {}
 		for _, dart in thrown do
 			table.insert(labels, dart.label)
 		end
-		local finish = if clock then nil else Boards.checkout(left[thrower], D.DartsPerTurn - #thrown)
-		local detail = table.concat(labels, "  ")
-		if finish and mine then
-			detail = `{detail}{if detail ~= "" then "   ·   " else ""}Finish: {finish}`
+		local cards = {}
+		for index, player in order do
+			if station:has(player) then
+				local up = index == turn
+				table.insert(cards, {
+					ids = { player.UserId },
+					name = player.DisplayName,
+					sub = if up and #labels > 0
+						then table.concat(labels, "  ")
+						elseif clock then "Next number"
+						else "Left",
+					score = if clock then clockTarget(step[player]) else tostring(left[player]),
+					pips = if up then { D.DartsPerTurn - #thrown, D.DartsPerTurn } else nil,
+					active = up,
+				})
+			end
 		end
+		local finish = if clock then nil else Boards.checkout(left[thrower], D.DartsPerTurn - #thrown)
 		return {
-			title = `Darts · {D.ModeNames[mode]}`,
-			lines = lines,
+			title = D.ModeNames[mode],
+			sub = `Round {round}`,
+			cards = cards,
 			status = note,
-			detail = if detail ~= "" then detail else nil,
+			detail = if finish and mine then `Finish: {finish}` else nil,
 			active = mine,
 			phase = if mine then "Throw" else "Watch",
 			thrower = thrower.UserId,
 			round = round,
 			dart = #thrown + 1,
 			hint = if mine
-				then "Hold on the board, then pull back and flick the mouse up to throw · steady the crosshair first"
+				then "Aim, hold to close the ring, let go to throw · the dart lands inside the ring"
 				else nil,
 		}
 	end
 
 	local function check(_kind: string, data: unknown)
-		if
-			type(data) ~= "table"
-			or not (finite(data.right) and finite(data.up) and finite(data.speed) and finite(data.drift))
-		then
+		if type(data) ~= "table" or not (finite(data.right) and finite(data.up) and finite(data.spread)) then
 			return nil
 		end
 		return {
 			right = math.clamp(data.right, -D.AimLimit, D.AimLimit),
 			up = math.clamp(data.up, -D.AimLimit, D.AimLimit),
-			speed = math.clamp(data.speed, 0, 50),
-			drift = math.clamp(data.drift, -5, 5),
+			spread = math.clamp(data.spread, 0, 1),
 		}
 	end
 
 	local function throwOnce(thrower: Player, dart: number, aim)
-		local right, up, feel = Boards.dartLanding(aim.right, aim.up, aim.speed, aim.drift)
-		right += gauss() * D.Scatter
-		up += gauss() * D.Scatter
+		local angle = random:NextNumber(0, math.pi * 2)
+		local off = Boards.dartRing(aim.spread) * random:NextNumber()
+		local right = aim.right + math.cos(angle) * off
+		local up = aim.up + math.sin(angle) * off
 		local hit = Boards.dartHit(right, up)
-		local bounce = false
-		if hit.points > 0 then
-			local blocked = Boards.wireDistance(right, up) < D.BounceWire
-			for _, other in thrown do
-				if other.right and math.sqrt((other.right - right) ^ 2 + (other.up - up) ^ 2) < D.DartGap then
-					blocked = true
-				end
-			end
-			bounce = blocked and random:NextNumber() < D.BounceChance
-		end
-		if bounce then
-			hit = { points = 0, label = "Bounce-out", number = 0, multiple = 0 }
-		end
-		table.insert(thrown, { label = hit.label, right = if bounce then nil else right, up = up })
+		table.insert(thrown, { label = hit.label })
 		station:play({
 			kind = "Dart",
 			right = right,
 			up = up,
 			label = hit.label,
-			feel = feel,
-			bounce = bounce,
+			perfect = aim.spread <= D.PerfectShare,
 			thrower = thrower.UserId,
 			index = dart,
 		})
@@ -179,6 +162,7 @@ function Darts.run(station)
 		local turnTotal = 0
 		table.clear(thrown)
 		slate()
+		station:arm(thrower, true)
 		local bust, won = false, false
 		for dart = 1, D.DartsPerTurn do
 			local _, aim = station:await(thrower, { "Throw" }, D.TurnSeconds, check)
@@ -192,6 +176,7 @@ function Darts.run(station)
 			end
 			missed[thrower] = 0
 			local hit = throwOnce(thrower, dart, aim)
+			station:arm(thrower, dart < D.DartsPerTurn)
 			if clock then
 				local target = step[thrower]
 				local need = if target > 20 then 25 else target
@@ -224,6 +209,7 @@ function Darts.run(station)
 				break
 			end
 		end
+		station:arm(thrower, false)
 		if won then
 			slate()
 			local how = if clock then "round the clock" else `checked out on {thrown[#thrown].label}`

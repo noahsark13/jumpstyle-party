@@ -1,13 +1,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerScriptService = game:GetService("ServerScriptService")
 
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
 local PongSim = require(ReplicatedStorage.PitGames.PongSim)
-
-local bar = ServerScriptService:FindFirstChild("Bar")
-local drunkModule = bar and bar:FindFirstChild("Drunkenness")
-local Drunkenness = if drunkModule then require(drunkModule) :: any else nil
 
 local G = Config.Pong
 
@@ -37,6 +32,7 @@ local function cupsFolder(station): Model
 end
 
 function Pong.reset(station)
+	station:arm(nil, false)
 	local folder = cupsFolder(station)
 	folder:ClearAllChildren()
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
@@ -56,12 +52,34 @@ function Pong.reset(station)
 	end
 end
 
+local function rerack(station, target: number, standing: { [number]: Vector2 })
+	local placed = Boards.rerack(target, standing)
+	if not placed then
+		return
+	end
+	local moves = {}
+	for index, spot in placed do
+		table.insert(moves, { index = index, from = standing[index], to = spot })
+		standing[index] = spot
+	end
+	station:play({ kind = "PongRerack", target = target, moves = moves })
+	task.wait(G.RerackSeconds + G.RerackSettle)
+	local pivot = station.model:GetPivot()
+	local folder = cupsFolder(station)
+	for _, move in moves do
+		local cup = folder:FindFirstChild(`Cup{SIDES[target]}_{move.index}`)
+		if cup then
+			cup:PivotTo(pivot * CFrame.new(move.to.X, G.TableHeight + 0.002, move.to.Y))
+		end
+	end
+end
+
 function Pong.run(station)
 	local order = table.clone(station.players)
 	local alive = { [1] = {}, [-1] = {} }
 	for side in SIDES do
-		for index in Boards.cupSpots(side) do
-			alive[side][index] = true
+		for index, spot in Boards.cupSpots(side) do
+			alive[side][index] = spot
 		end
 	end
 	local function count(side: number): number
@@ -87,37 +105,59 @@ function Pong.run(station)
 		end
 		return if #names > 0 then table.concat(names, " & ") else "Nobody"
 	end
+	local calls = { G.ReracksPerTeam, G.ReracksPerTeam }
 	local team = 1
 	local thrower = order[1]
 	local missed = {}
 	local note = `{thrower.DisplayName} throws first`
 
 	station.describe = function(viewer: Player)
-		local lines = {}
+		local cards = {}
 		for t = 1, 2 do
-			local mark = if t == team then "▶ " else ""
-			local colour = if TEAM_SIDE[t] == 1 then "Violet" else "Blue"
-			table.insert(lines, `{mark}{colour} · {teamName(t)} · {count(TEAM_SIDE[t])} cups`)
+			local ids = {}
+			for _, player in members(t) do
+				table.insert(ids, player.UserId)
+			end
+			local cups = count(TEAM_SIDE[t])
+			table.insert(cards, {
+				ids = ids,
+				name = teamName(t),
+				sub = if cups == 1 then "Last cup" else "Cups left",
+				score = tostring(cups),
+				pips = { cups, #Boards.cupSpots(TEAM_SIDE[t]) },
+				colour = if TEAM_SIDE[t] == 1 then "Violet" else "Blue",
+				active = t == team,
+			})
 		end
 		local mine = viewer == thrower and station.waitFor ~= nil
 		local viewTeam = if table.find(members(team), viewer) then team else 3 - team
 		local playing = table.find(members(1), viewer) ~= nil or table.find(members(2), viewer) ~= nil
 		local myCups = count(TEAM_SIDE[viewTeam])
 		local theirCups = count(TEAM_SIDE[3 - viewTeam])
+		local mates = members(viewTeam)
+		local place = table.find(mates, viewer)
+		local callable = mine and calls[team] > 0 and count(-TEAM_SIDE[team]) > 1
 		return {
 			losing = if playing then math.max(0, theirCups - myCups) else 0,
-			lines = lines,
+			cards = cards,
 			status = note,
 			active = mine,
 			phase = if mine then "Throw" else "Watch",
 			side = TEAM_SIDE[viewTeam],
-			hint = if mine
-				then "Aim and click, then click again to throw · the meter sets how far it goes · right-click to re-aim"
+			stand = if #mates > 1 and place then (place * 2 - 3) * G.TeamSpread else 0,
+			rerack = if callable and Boards.rerack(-TEAM_SIDE[team], alive[-TEAM_SIDE[team]])
+				then `Re-rack ({calls[team]})`
 				else nil,
+			hint = if mine then "Aim and click to throw · the power bar sets how far it goes" else nil,
 		}
 	end
 
-	local function check(_kind: string, data: unknown)
+	local function check(kind: string, data: unknown)
+		if kind == "Rerack" then
+			local target = -TEAM_SIDE[team]
+			local allowed = calls[team] > 0 and count(target) > 1 and Boards.rerack(target, alive[target]) ~= nil
+			return if allowed then true else nil
+		end
 		if type(data) ~= "table" or not (finite(data.x) and finite(data.z) and finite(data.power)) then
 			return nil
 		end
@@ -141,13 +181,22 @@ function Pong.run(station)
 			if not station:has(thrower) then
 				break
 			end
-			local _, aim = station:await(thrower, { "Throw" }, G.TurnSeconds, check)
+			station:arm(thrower, true)
+			local kind, aim = station:await(thrower, { "Throw", "Rerack" }, G.TurnSeconds, check)
+			while kind == "Rerack" do
+				calls[team] -= 1
+				note = `{thrower.DisplayName} called a re-rack · {calls[team]} left`
+				station:push()
+				rerack(station, target, alive[target])
+				kind, aim = station:await(thrower, { "Throw", "Rerack" }, G.TurnSeconds, check)
+			end
 			if not station:has(thrower) then
 				break
 			end
 			if not aim then
 				missed[thrower] = (missed[thrower] or 0) + 1
 				note = `{thrower.DisplayName} ran out of time`
+				station:arm(nil, false)
 				if missed[thrower] >= G.MissedTurns then
 					station:leave(thrower)
 				end
@@ -158,13 +207,9 @@ function Pong.run(station)
 			landing += Vector2.new(gauss(), gauss()) * G.Scatter
 			local start = PongSim.start(side)
 			local velocity = PongSim.launch(start, landing)
-			local standing = {}
 			local cups = {}
-			for index, spot in Boards.cupSpots(target) do
-				if alive[target][index] then
-					table.insert(standing, index)
-					table.insert(cups, { index = index, spot = spot })
-				end
+			for index, spot in alive[target] do
+				table.insert(cups, { index = index, spot = spot })
 			end
 			local flight = PongSim.run(start, velocity, cups)
 			station:play({
@@ -173,19 +218,21 @@ function Pong.run(station)
 				target = target,
 				start = start,
 				velocity = velocity,
-				cups = standing,
+				cups = cups,
 				thrower = thrower.UserId,
 			})
+			station:arm(thrower, false)
 			local sank = flight.result == "cup" and flight.cup ~= nil
 			note = if sank and flight.bounces > 0
 				then `{thrower.DisplayName} bounced it in!`
 				elseif sank then `{thrower.DisplayName} sank one!`
 				elseif flight.rim then `{thrower.DisplayName} rimmed out`
 				else `{thrower.DisplayName} missed`
-			task.wait(flight.seconds)
+			task.wait(flight.seconds + Boards.releaseSeconds(G.Body))
 			station:push()
 			if sank and flight.cup then
 				local hitIndex = flight.cup
+				local hitSpot = alive[target][hitIndex]
 				alive[target][hitIndex] = nil
 				local defenders = members(3 - team)
 				local lost = #Boards.cupSpots(target) - count(target)
@@ -194,25 +241,26 @@ function Pong.run(station)
 				station:play({
 					kind = "PongSip",
 					target = target,
-					cup = hitIndex,
+					spot = hitSpot,
 					drinker = if drinker then drinker.UserId else nil,
 				})
 				local cup = cupsFolder(station):FindFirstChild(`Cup{SIDES[target]}_{hitIndex}`)
 				if cup then
 					cup:Destroy()
 				end
-				if drinker and Drunkenness then
-					Drunkenness.sip(drinker, G.SipLevel)
-				end
 				station:push()
 				task.wait(G.RemoveDelay)
 				if count(target) == 0 then
 					return `{teamName(team)} win!`
 				end
+				if count(target) == 1 then
+					rerack(station, target, alive[target])
+				end
 			else
 				task.wait(G.RemoveDelay)
 			end
 		end
+		station:arm(nil, false)
 		task.wait(G.ResetSeconds)
 		team = 3 - team
 		local nextUp = members(team)[1]

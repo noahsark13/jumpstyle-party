@@ -186,14 +186,18 @@ function PoolView:camera()
 	local pivot = model:GetPivot()
 	local half = math.tan(math.rad(P.CameraFov / 2))
 	local size = camera.ViewportSize
-	local aspect = size.X / math.max(size.Y, 1)
-	local height = math.max((P.FieldZ + P.CameraMargin) / half, (P.FieldX + P.CameraMargin) / (half * aspect))
+	local top = self.ctx.hud:bottom()
+	local free = math.max(size.Y - top - P.ScreenBottom, 1)
+	local wide = math.max(size.X - P.ScreenSide * 2, 1)
+	local perPixel = math.max(P.RailZ * 2 / free, P.RailX * 2 / wide)
+	local height = perPixel * size.Y / 2 / half
+	local lift = pivot.LookVector * perPixel * (top + free / 2 - size.Y / 2)
 	if self.cleared ~= height then
 		self.cleared = height
 		self:clearView(height)
 	end
 	local centre = pivot.Position + pivot.UpVector * P.BallHeight
-	return CFrame.fromMatrix(centre + pivot.UpVector * height, pivot.RightVector, pivot.LookVector), P.CameraFov
+	return CFrame.fromMatrix(centre + lift + pivot.UpVector * height, pivot.RightVector, pivot.LookVector), P.CameraFov
 end
 
 function PoolView:tableLocal(position: Vector2): Vector2?

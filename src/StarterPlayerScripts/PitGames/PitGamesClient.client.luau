@@ -9,6 +9,8 @@ local DartsView = require(script.Parent.DartsView)
 local Hud = require(script.Parent.Hud)
 local PongView = require(script.Parent.PongView)
 local PoolView = require(script.Parent.PoolView)
+local Stand = require(script.Parent.Stand)
+local ThrowBody = require(script.Parent.ThrowBody)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("PG_State")
@@ -31,6 +33,8 @@ local views = {
 	Pong = PongView.new(ctx),
 }
 
+ThrowBody.start()
+
 local current = nil
 local cameraTaken = false
 local savedFov = nil
@@ -49,7 +53,7 @@ local function showBoards(view)
 	for _, anchor in stations:GetChildren() do
 		local board = anchor:FindFirstChild("Board")
 		if board and board:IsA("BillboardGui") then
-			board.Enabled = not (view and anchor:GetAttribute("Table") == view.model)
+			board.Enabled = view == nil
 		end
 	end
 end
@@ -84,6 +88,7 @@ local function setSelfHidden(hidden: boolean)
 end
 
 local function releaseCamera()
+	Stand.keep(nil)
 	if cameraTaken then
 		cameraTaken = false
 		setSelfHidden(false)
@@ -111,6 +116,7 @@ RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, fu
 			camera.CFrame = cframe
 			camera.FieldOfView = fov
 			setSelfHidden(true)
+			Stand.keep(player.Character and player.Character:FindFirstChildOfClass("Humanoid"))
 			return
 		end
 	end

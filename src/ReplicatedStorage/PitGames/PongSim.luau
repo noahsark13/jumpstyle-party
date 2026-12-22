@@ -57,6 +57,7 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 	local result: Result =
 		{ result = "miss", cup = nil, rim = false, bounces = 0, path = path, seconds = 0, firstContact = nil }
 	local rolling = false
+	local caught: Cup? = nil
 	local steps = math.floor(G.SimSeconds / step)
 	local sampleEvery = math.max(1, math.floor(1 / (step * G.SampleRate)))
 	for n = 1, steps do
@@ -65,6 +66,9 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 		position += speed * step
 		local ended = false
 		for _, cup in cups do
+			if caught and caught ~= cup then
+				continue
+			end
 			local flat = Vector2.new(position.X - cup.spot.X, position.Z - cup.spot.Y)
 			local distance = flat.Magnitude
 			if position.Y < rimY and before.Y >= rimY and distance < rimR - radius * G.SinkMargin then
@@ -73,11 +77,23 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 				ended = true
 				break
 			end
-			if distance < rimR + radius * 2 then
+			if not caught and distance < rimR + radius * 2 then
 				local outward = if distance > 1e-4 then flat / distance else Vector2.new(1, 0)
 				local lip = Vector3.new(cup.spot.X + outward.X * rimR, rimY, cup.spot.Y + outward.Y * rimR)
 				local gap = position - lip
-				if gap.Magnitude < radius then
+				if
+					gap.Magnitude < radius
+					and speed.Y < 0
+					and position.Y > rimY - radius
+					and distance < rimR + radius * G.CatchShare
+				then
+					local airtime = 2 * G.RattleHop / G.Gravity
+					caught = cup
+					speed = Vector3.new(-flat.X / airtime, G.RattleHop, -flat.Y / airtime)
+					position = Vector3.new(position.X, math.max(position.Y, rimY), position.Z)
+					result.rim = true
+					result.firstContact = result.firstContact or lip
+				elseif gap.Magnitude < radius then
 					local normal = if gap.Magnitude > 1e-5 then gap.Unit else Vector3.yAxis
 					local into = speed:Dot(normal)
 					if into < 0 then

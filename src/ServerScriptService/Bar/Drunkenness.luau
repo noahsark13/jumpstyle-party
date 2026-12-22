@@ -112,13 +112,6 @@ function Drunkenness.drink(player: Player, taken: { Drinks.Layer })
 	state.level = math.max(0, state.level - (sobering - fromPending))
 end
 
-function Drunkenness.sip(player: Player, amount: number)
-	local state = states[player]
-	if state and not state.outUntil then
-		state.pending += amount
-	end
-end
-
 function Drunkenness.give(player: Player, name: string, seconds: number)
 	local state = states[player]
 	if not state then

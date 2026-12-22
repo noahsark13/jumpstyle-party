@@ -20,6 +20,10 @@ end
 function Station.new(anchor: BasePart, model: Model, key: string, rules)
 	local prompt = anchor:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	local board = anchor:FindFirstChild("Board")
+	local label = board and board:FindFirstChild("Text")
+	if label then
+		label.Text = Config.Games[key].Sign
+	end
 	local self = setmetatable({
 		anchor = anchor,
 		model = model,
@@ -30,7 +34,6 @@ function Station.new(anchor: BasePart, model: Model, key: string, rules)
 		reset = rules.reset,
 		mode = if rules.modes then rules.modes[1] else nil,
 		prompt = prompt,
-		label = board and board:FindFirstChild("Text"),
 		players = {},
 		state = "Idle",
 		waitFor = nil,
@@ -49,38 +52,64 @@ function Station.new(anchor: BasePart, model: Model, key: string, rules)
 	return self
 end
 
-function Station:names(): string
-	local names = {}
-	for _, player in self.players do
-		table.insert(names, player.DisplayName)
-	end
-	return table.concat(names, ", ")
-end
-
 function Station:has(player: Player): boolean
 	return table.find(self.players, player) ~= nil
 end
 
+function Station:lobbyView(player: Player)
+	local short = #self.players < self:needed()
+	local cards = {}
+	for index, member in self.players do
+		table.insert(cards, {
+			ids = { member.UserId },
+			name = member.DisplayName,
+			sub = if index == 1 then "Host" else "Ready",
+		})
+	end
+	return {
+		game = self.key,
+		model = self.model.Name,
+		phase = "Lobby",
+		title = self.info.Name,
+		cards = cards,
+		open = self.info.MaxPlayers - #self.players,
+		count = `{#self.players}/{self.info.MaxPlayers}`,
+		status = if short then "Waiting for another player" else "Starting soon",
+		endsAt = if short then nil else self.endsAt,
+		length = self.length,
+		canStart = not short,
+		modeText = if self.mode then `Mode: {self.rules.modeName(self.mode)}` else nil,
+		canMode = self.mode ~= nil and self.players[1] == player,
+	}
+end
+
+function Station:resultView(player: Player)
+	local last = if self.describe then self.describe(player) else {}
+	for _, card in last.cards or {} do
+		card.active = false
+	end
+	return {
+		game = self.key,
+		model = self.model.Name,
+		phase = "Result",
+		title = last.title or self.info.Name,
+		cards = last.cards,
+		count = "Final",
+		status = self.status,
+		endsAt = self.endsAt,
+		length = self.length,
+	}
+end
+
 function Station:baseView(player: Player)
-	local info = self.info
 	if self.state == "Lobby" then
-		local short = #self.players < self:needed()
-		return {
-			game = self.key,
-			title = info.Name,
-			lines = { `Players: {self:names()}`, if self.mode then `Mode: {self.rules.modeName(self.mode)}` else nil },
-			status = if short then "Waiting for another player" else "Starting soon",
-			endsAt = if short then nil else self.endsAt,
-			length = self.length,
-			canStart = not short,
-			model = self.model.Name,
-			modeText = if self.mode then `Mode: {self.rules.modeName(self.mode)}` else nil,
-			canMode = self.mode ~= nil and self.players[1] == player,
-		}
+		return self:lobbyView(player)
+	elseif self.state == "Result" then
+		return self:resultView(player)
 	end
 	local view = if self.describe then self.describe(player) else {}
 	view.game = self.key
-	view.title = view.title or info.Name
+	view.title = view.title or self.info.Name
 	view.status = view.status or self.status
 	view.model = self.model.Name
 	if view.endsAt == nil and self.waitFor then
@@ -90,26 +119,12 @@ function Station:baseView(player: Player)
 	return view
 end
 
-function Station:boardText(): string
-	local info = self.info
-	if self.state == "Idle" then
-		return `{info.Name} · {info.Prompt}`
-	elseif self.state == "Lobby" then
-		return `{info.Name} · {self:names()} · join in`
-	end
-	local names = self:names()
-	return `{info.Name} · {self.status or (if names ~= "" then names else "in play")}`
-end
-
 function Station:refresh()
 	local info = self.info
 	local open = self.state == "Idle" or (self.state == "Lobby" and #self.players < info.MaxPlayers)
 	self.prompt.Enabled = open
 	self.prompt.ActionText = if self.state == "Idle" then info.Prompt else "Join"
 	self.prompt.ObjectText = info.Name
-	if self.label then
-		self.label.Text = self:boardText()
-	end
 end
 
 function Station:push()
@@ -186,10 +201,9 @@ end
 
 function Station:finish(text: string?)
 	self.waitFor = nil
-	if text then
+	if text and #self.players > 0 then
 		self.state = "Result"
 		self.status = text
-		self.describe = nil
 		self.endsAt = Workspace:GetServerTimeNow() + Config.ResultSeconds
 		self.length = Config.ResultSeconds
 		self:push()
@@ -218,6 +232,9 @@ function Station:leave(player: Player)
 		if self.players[index] == player then
 			table.remove(self.players, index)
 		end
+	end
+	if self.model:GetAttribute("Thrower") == player.UserId then
+		self:arm(nil, false)
 	end
 	if player.Parent then
 		stateRemote:FireClient(player, nil)
@@ -280,6 +297,12 @@ function Station:act(player: Player, kind: string, data: unknown)
 	if clean ~= nil then
 		waiting.got = { kind = kind, data = clean }
 	end
+end
+
+function Station:arm(player: Player?, loaded: boolean)
+	self.model:SetAttribute("ThrowGame", self.key)
+	self.model:SetAttribute("Loaded", loaded)
+	self.model:SetAttribute("Thrower", if player then player.UserId else nil)
 end
 
 function Station:say(text: string?)

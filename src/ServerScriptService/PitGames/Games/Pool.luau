@@ -5,6 +5,8 @@ local PoolSim = require(ReplicatedStorage.PitGames.PoolSim)
 
 local P = Config.Pool
 
+local GROUP_NAMES = { solids = "Solids", stripes = "Stripes" }
+
 local Pool = {}
 
 local function ballsOf(station)
@@ -85,17 +87,23 @@ function Pool.run(station)
 
 	station.describe = function(viewer: Player)
 		local shooter = order[turn]
-		local lines = {}
+		local cards = {}
 		for index, player in order do
 			local g = group[index]
-			local tag = if g then ` · {g} ({remaining(sim, g)} left)` else ""
-			local mark = if index == turn then "▶ " else ""
+			local count = if g then remaining(sim, g) else nil
 			local seat = if order[1] == order[2] then ` ({index})` else ""
-			table.insert(lines, `{mark}{player.DisplayName}{seat}{tag}`)
+			table.insert(cards, {
+				ids = { player.UserId },
+				name = `{player.DisplayName}{seat}`,
+				sub = if not g then "Open table" elseif count == 0 then "On the 8" else GROUP_NAMES[g],
+				score = count and tostring(count),
+				pips = count and { count, 7 },
+				active = index == turn,
+			})
 		end
 		local mine = viewer == shooter and station.waitFor ~= nil
 		return {
-			lines = lines,
+			cards = cards,
 			status = note,
 			active = mine,
 			phase = if mine then "Shoot" else "Watch",

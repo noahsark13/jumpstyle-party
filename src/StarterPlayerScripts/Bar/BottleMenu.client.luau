@@ -133,7 +133,7 @@ RunService.PreRender:Connect(function()
 	if open and not ready then
 		setOpen(false)
 	end
-	pill.Visible = ready and not open
+	pill.Visible = ready and not open and not player:GetAttribute("GameView")
 	local lift = if barActions.Visible then barActions.AbsoluteSize.Y + STACK_GAP else 0
 	local beside = if gamesPill.Visible then (gamesPill.AbsoluteSize.X + PILL_GAP) / 2 else 0
 	pill.Position = UDim2.new(0.5, beside, 1, -BOTTOM_GAP - lift)
