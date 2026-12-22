@@ -6,9 +6,28 @@ local Config = require(ReplicatedStorage.Config.TableGames)
 local games = {
 	Questions = require(script.Parent.Games.Questions),
 	Eights = require(script.Parent.Games.Eights),
+	Answers = require(script.Parent.Games.Answers),
 }
 
 local stateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TG_State")
+
+local ATTRIBUTES = {
+	"Game",
+	"Card",
+	"Deck",
+	"Mover",
+	"Move",
+	"MoveId",
+	"Question",
+	"Kind",
+	"AskId",
+	"Prompt",
+	"Line",
+	"Played",
+	"Answers",
+	"Winner",
+	"RoundId",
+}
 
 local TableSession = {}
 TableSession.__index = TableSession
@@ -57,17 +76,6 @@ function TableSession:pending(view): (number, number)
 	return waiting, asked
 end
 
-local function votesOf(view): { { string } }
-	local votes = {}
-	for index in view.options do
-		votes[index] = {}
-	end
-	for player, choice in view.answers do
-		table.insert(votes[choice], player.DisplayName)
-	end
-	return votes
-end
-
 local function isOffered(view, choice: number): boolean
 	return view.options[choice] ~= nil or (view.cards ~= nil and view.cards[choice - #view.options] ~= nil)
 end
@@ -92,10 +100,11 @@ function TableSession:playView(player: Player)
 		text = view.text,
 		detail = view.detail,
 		hand = view.hand and view.hand(player),
-		options = if asked or view.reveal then view.options else nil,
+		options = if asked then view.options else nil,
+		tints = view.tints,
+		call = self.callFor and self.callFor(player),
 		active = asked and not view.answers[player],
 		choice = view.answers[player],
-		votes = if view.reveal then votesOf(view) else nil,
 		status = status,
 		endsAt = view.endsAt,
 		length = view.length,
@@ -105,13 +114,17 @@ end
 function TableSession:viewFor(player: Player)
 	local joined = table.find(self.players, player) ~= nil
 	local info = self.game and Config.Games[self.game]
-	if self.state == "Play" and joined then
+	if self.state == "Open" then
+		return { mode = "open", title = info.Name }
+	elseif self.state == "Play" and joined then
 		return self:playView(player)
 	elseif self.state == "Lobby" and joined then
 		return {
 			mode = "lobby",
 			title = info.Name,
-			text = if #self.seated < info.MinPlayers then "Waiting for someone to sit down" else "Asking the table",
+			text = if #self.seated < info.MinPlayers
+				then `Needs {info.MinPlayers} players, {#self.seated} at the table`
+				else "Asking the table",
 			detail = `In: {self:names(self.players)}`,
 			endsAt = self.startsAt,
 			length = Config.LobbySeconds,
@@ -142,6 +155,7 @@ function TableSession:drop(player: Player)
 	local index = table.find(self.players, player)
 	if index then
 		table.remove(self.players, index)
+		player:SetAttribute("CardsLeft", nil)
 	end
 	if self.view then
 		self.view.answers[player] = nil
@@ -155,10 +169,15 @@ function TableSession:close(notice: string?)
 	self.game = nil
 	self.view = nil
 	self.startsAt = nil
+	self.callFor = nil
+	self.onCall = nil
 	self.notice = notice
+	for _, player in self.players do
+		player:SetAttribute("CardsLeft", nil)
+	end
 	table.clear(self.players)
 	table.clear(self.replies)
-	for _, name in { "Game", "Card", "Deck", "Mover", "Move", "MoveId" } do
+	for _, name in ATTRIBUTES do
 		self.marker:SetAttribute(name, nil)
 	end
 	self:push()
@@ -169,7 +188,7 @@ function TableSession:close(notice: string?)
 end
 
 function TableSession:check()
-	if self.state == "Lobby" and #self.players == 0 then
+	if self.state == "Lobby" and #self.players == 0 or self.state == "Open" and #self.seated == 0 then
 		self:close()
 	elseif self.state == "Play" and #self.players < Config.Games[self.game].MinPlayers then
 		self:close("Not enough players left")
@@ -233,7 +252,7 @@ end
 
 function TableSession:run()
 	if not self:gather() then
-		self:close("Nobody joined this time")
+		self:close(if #self.players > 1 then "Not enough players joined" else "Nobody joined this time")
 		return
 	end
 	self.state = "Play"
@@ -249,8 +268,15 @@ function TableSession:start(player: Player, key: unknown)
 	if self.state ~= "Idle" or type(key) ~= "string" or not Config.Games[key] then
 		return
 	end
-	self.state = "Lobby"
 	self.game = key
+	if Config.Games[key].Open then
+		self.state = "Open"
+		self.marker:SetAttribute("Game", key)
+		games[key].open(self)
+		self:push()
+		return
+	end
+	self.state = "Lobby"
 	self.players = { player }
 	self.replies = { [player] = true }
 	self:push()
@@ -258,7 +284,7 @@ function TableSession:start(player: Player, key: unknown)
 end
 
 function TableSession:join(player: Player)
-	if self.state == "Idle" or table.find(self.players, player) then
+	if self.state == "Idle" or self.state == "Open" or table.find(self.players, player) then
 		return
 	end
 	self.replies[player] = true
@@ -267,7 +293,7 @@ function TableSession:join(player: Player)
 end
 
 function TableSession:leave(player: Player)
-	if self.state == "Idle" then
+	if self.state == "Idle" or self.state == "Open" then
 		return
 	end
 	self.replies[player] = false
@@ -288,7 +314,41 @@ function TableSession:choose(player: Player, id: unknown, choice: unknown)
 		return
 	end
 	view.answers[player] = choice
+	if view.onAnswer then
+		view.onAnswer(player)
+	end
 	self:push()
+end
+
+function TableSession:call(player: Player)
+	if self.state == "Play" and self.onCall and table.find(self.players, player) then
+		self.onCall(player)
+		self:push()
+	end
+end
+
+local function isKind(key: unknown): boolean
+	for _, kind in Config.Questions.Kinds do
+		if kind.Key == key then
+			return true
+		end
+	end
+	return false
+end
+
+function TableSession:askTable(_player: Player, kind: unknown)
+	local now = os.clock()
+	if self.state ~= "Open" or not isKind(kind) or now - (self.askedAt or 0) < Config.Questions.GapSeconds then
+		return
+	end
+	self.askedAt = now
+	games[self.game].ask(self, kind)
+end
+
+function TableSession:putAway()
+	if self.state == "Open" then
+		self:close()
+	end
 end
 
 function TableSession:show(view, seconds: number)

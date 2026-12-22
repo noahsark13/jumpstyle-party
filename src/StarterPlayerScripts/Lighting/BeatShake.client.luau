@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting")).BeatShake
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
 local ZONE_TAG = "BeatShakeZone"
@@ -44,7 +45,7 @@ local function zoneStrength(position: Vector3): number
 end
 
 local function targetStrength(): number
-	if not playing or GuiService.ReducedMotionEnabled then
+	if not playing or GuiService.ReducedMotionEnabled or not PlayerSettings.get("CameraMovement") then
 		return 0
 	end
 	local character = player.Character

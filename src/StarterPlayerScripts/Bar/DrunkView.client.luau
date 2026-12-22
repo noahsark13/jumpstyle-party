@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Drinking"))
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local View = Config.View
 local Drunk = Config.Drunk
 
@@ -65,7 +66,12 @@ local function drawView(dt: number)
 			return
 		end
 	end
-	local motion = strength * (if GuiService.ReducedMotionEnabled then View.reducedMotion else 1)
+	local motion = strength
+		* (
+			if GuiService.ReducedMotionEnabled or not PlayerSettings.get("CameraMovement")
+				then View.reducedMotion
+				else 1
+		)
 	local yaw = math.rad(View.yawDegreesPerSecond) * motion * wave(now, View.yawSeconds) * dt
 	local roll = math.rad(View.rollDegrees) * motion * wave(now, View.rollSeconds)
 	if not scripted then

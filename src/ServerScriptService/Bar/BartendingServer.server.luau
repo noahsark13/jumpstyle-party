@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -16,6 +17,7 @@ local GlassRules = require(ReplicatedStorage.Bar.GlassRules)
 local GlassShapes = require(ReplicatedStorage.Bar.GlassShapes)
 local Orders = require(script.Parent.Orders)
 local Placement = require(ReplicatedStorage.Bar.Placement)
+local Profiles = require(ServerScriptService.Profiles.Profiles)
 local TableShare = require(ReplicatedStorage.Bar.TableShare)
 local TableSpots = require(script.Parent.TableSpots)
 
@@ -55,6 +57,7 @@ type Work = {
 	source: Instance,
 	glass: Glass?,
 	ingredient: string?,
+	goal: number?,
 	elapsed: number,
 }
 
@@ -139,6 +142,7 @@ local function sync(glass: Glass)
 	glass.syncedAt = os.clock()
 	glass.touched = os.clock()
 	glass.model:SetAttribute("Layers", Drinks.encode(glass.layers))
+	glass.model:SetAttribute("Fullest", math.max(glass.model:GetAttribute("Fullest") or 0, Drinks.total(glass.layers)))
 	if glass.tool and Drinks.total(glass.layers) <= AMOUNT_EPSILON then
 		glass.tool.Name = "Empty glass"
 	end
@@ -462,6 +466,7 @@ local function reset(glass: Glass, owner: number, state: string)
 	glass.drunk = 0
 	glass.ordered = false
 	glass.owner = owner
+	glass.model:SetAttribute("Fullest", nil)
 	glass.model:SetAttribute("Shaken", nil)
 	glass.model:SetAttribute("Bartender", nil)
 	glass.model:SetAttribute("Drinker", nil)
@@ -786,6 +791,16 @@ local function pour(player: Player, root: BasePart, target: unknown)
 	elseif not ingredient then
 		return
 	end
+	local goal = nil
+	if ingredient and GlassRules.isMaker(player, glass.model) then
+		local needed = Drinks.needed(DrinkEffects.recipe(player:GetAttribute("Recipe")), glass.layers, ingredient)
+		if needed and needed <= AMOUNT_EPSILON then
+			notify(player, "Enough")
+			return
+		elseif needed then
+			goal = (Drinks.amounts(glass.layers)[ingredient] or 0) + needed
+		end
+	end
 	if Drinks.total(glass.layers) >= glass.capacity - AMOUNT_EPSILON then
 		notify(player, "Full")
 		return
@@ -809,7 +824,14 @@ local function pour(player: Player, root: BasePart, target: unknown)
 			end
 		end
 	end
-	begin(player, { kind = "Pour", source = source, glass = glass, ingredient = ingredient, elapsed = 0 })
+	begin(player, {
+		kind = "Pour",
+		source = source,
+		glass = glass,
+		ingredient = ingredient,
+		goal = goal,
+		elapsed = 0,
+	})
 end
 
 local function addExtra(player: Player, root: BasePart, target: unknown)
@@ -927,6 +949,7 @@ local function pop(player: Player, root: BasePart, aim: unknown)
 	model:SetAttribute("Aim", level)
 	model:SetAttribute("Spray", bottle.pressure)
 	model:SetAttribute("PoppedAt", Workspace:GetServerTimeNow())
+	Profiles.add(player, "Pops", 1)
 	model:SetAttribute("Left", bottle.left)
 	bottle.pressure = 0
 	model:SetAttribute("Pressure", 0)
@@ -965,6 +988,20 @@ local function serve(player: Player, root: BasePart, target: unknown)
 	glass.touched = os.clock()
 	glass.model:SetAttribute("Bartender", player.DisplayName)
 	glass.model:SetAttribute("State", SERVED)
+	Profiles.add(player, "DrinksMade", 1)
+	if player:GetAttribute("Recipe") == glass.model:GetAttribute("Drink") then
+		player:SetAttribute("Recipe", nil)
+	end
+end
+
+local function pickRecipe(player: Player, root: BasePart, name: unknown)
+	if typeof(name) ~= "string" or not DrinkEffects.recipe(name) then
+		return
+	elseif player:GetAttribute("Recipe") == name then
+		player:SetAttribute("Recipe", nil)
+	elseif isStaff(player, root) then
+		player:SetAttribute("Recipe", name)
+	end
 end
 
 local function swallow(player: Player, glass: Glass, ounces: number)
@@ -978,8 +1015,10 @@ local function swallow(player: Player, glass: Glass, ounces: number)
 	)
 	local taken = Drinks.drain(glass.layers, ounces)
 	glass.drunk += Drinks.total(taken)
-	if Drinks.total(glass.layers) < glass.capacity * 0.02 then
+	if #taken > 0 and Drinks.total(glass.layers) < glass.capacity * 0.02 then
 		table.clear(glass.layers)
+		local drink = model:GetAttribute("Drink")
+		Profiles.finishDrink(player, if drink ~= Config.CustomName then drink else nil)
 	end
 	Drunkenness.drink(player, taken)
 	if result then
@@ -1157,6 +1196,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 			tableBottles[bottle.model] = bottle
 			carryBottle(player, bottle, false)
 		end
+		Profiles.add(player, "Bottles", #choice.bottles)
 		notify(player, "BottleCarried")
 		return
 	elseif #bottlesAt(spot.id) + #choice.bottles > BottleService.MaxBottlesPerTable then
@@ -1187,6 +1227,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 	end
 	tableUsed[spot.id] = now
 	bringGlasses(player, spot, choice.glass, count)
+	Profiles.add(player, "Bottles", #choice.bottles)
 	notify(player, "BottleSent")
 end
 
@@ -1234,6 +1275,7 @@ local handlers: { [string]: (Player, BasePart, unknown) -> () } = {
 	Pop = pop,
 	Aim = aimBottle,
 	Serve = serve,
+	Recipe = pickRecipe,
 	Sip = sip,
 	Chug = chug,
 	Order = order,
@@ -1288,6 +1330,9 @@ local function fill(player: Player, job: Work, glass: Glass, dt: number)
 		end
 	else
 		local ingredient = job.ingredient :: string
+		if job.goal then
+			room = math.min(room, job.goal - (Drinks.amounts(glass.layers)[ingredient] or 0))
+		end
 		local amount = math.min(room, Config.Ingredients[ingredient].rate * dt)
 		local bottle = tableBottles[job.source]
 		if bottle then
@@ -1425,7 +1470,10 @@ local function sweep()
 	end
 end
 
-Drunkenness.start(putAway)
+Drunkenness.start(function(player)
+	Profiles.add(player, "Blackouts", 1)
+	putAway(player)
+end)
 
 local function watchCharacter(player: Player)
 	player.CharacterRemoving:Connect(function()

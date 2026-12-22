@@ -5,7 +5,9 @@ local Workspace = game:GetService("Workspace")
 local BoothEqualizer = require(script.Parent:WaitForChild("BoothEqualizer"))
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local BeamConfig = LightingConfig.Beam
+local SteadyConfig = LightingConfig.Steady
 local HazeConfig = LightingConfig.Haze
 local SmokeConfig = LightingConfig.Smoke
 local FadeConfig = LightingConfig.Fade
@@ -141,18 +143,23 @@ local function findEmitters(model)
 	return emitters
 end
 
-local function findFloorTiles(model)
-	local tiles = {}
+local function findFloorDiagonals(model)
+	local diagonals = {}
 	for _, descendant in ipairs(model:GetDescendants()) do
 		if descendant:IsA("BasePart") then
 			local col = descendant:GetAttribute("Col")
 			local row = descendant:GetAttribute("Row")
 			if type(col) == "number" and type(row) == "number" then
-				table.insert(tiles, { part = descendant, col = col, row = row })
+				local diagonal = diagonals[col + row]
+				if not diagonal then
+					diagonal = { parts = {} }
+					diagonals[col + row] = diagonal
+				end
+				table.insert(diagonal.parts, descendant)
 			end
 		end
 	end
-	return tiles
+	return diagonals
 end
 
 local function findScreenParts(fixture, model)
@@ -238,6 +245,29 @@ local function findFlashParts(fixture, model)
 		fixture.beam.Brightness = FlashConfig.BeamBrightness
 	end
 	fixture.flashIndex = model:GetAttribute("Index")
+end
+
+type FadePoint = { time: number, level: number }
+
+local function beamFalloff(width0: number, width1: number): { FadePoint }
+	local widening = width1 / width0
+	local points = {}
+	for step = 0, BeamConfig.Segments do
+		local time = step / BeamConfig.Segments
+		local stretched = time * widening / (1 - time + time * widening)
+		local taper = (1 - BeamConfig.TextureFalloff * stretched) / (1 - BeamConfig.TextureFalloff * time)
+		local ending = math.clamp((1 - time) / (1 - BeamConfig.EndFadeStart), 0, 1)
+		points[step + 1] = { time = time, level = taper * ending }
+	end
+	return points
+end
+
+local function beamFade(falloff: { FadePoint }, alpha: number): NumberSequence
+	local keypoints = table.create(#falloff)
+	for index, point in falloff do
+		keypoints[index] = NumberSequenceKeypoint.new(point.time, 1 - alpha * point.level)
+	end
+	return NumberSequence.new(keypoints)
 end
 
 local function captureBeamShape(fixture, shapes)
@@ -326,6 +356,13 @@ local function gatherFixtures()
 					moveAmount = 0,
 				}
 
+				if fixture.beam and fixture.beam:IsA("Beam") then
+					fixture.beam.Segments = BeamConfig.Segments
+					fixture.beamFalloff = if beamShapes[fixture.beam]
+						then beamFalloff(beamShapes[fixture.beam].width0, beamShapes[fixture.beam].width1)
+						else beamFalloff(fixture.beam.Width0, fixture.beam.Width1)
+				end
+
 				colorSlots[standalone] += 1
 
 				local side = model:GetAttribute("Side")
@@ -389,7 +426,7 @@ local function gatherFixtures()
 				if fixtureType == LightingTypes.FixtureType.Flash then
 					findFlashParts(fixture, model)
 				elseif fixtureType == LightingTypes.FixtureType.Floor then
-					fixture.tiles = findFloorTiles(model)
+					fixture.diagonals = findFloorDiagonals(model)
 					fixture.offLevel = model:GetAttribute("OffLevel") or LightingConfig.Floor.OffLevel
 					fixture.neutralTint = model:GetAttribute("NeutralTint")
 					fixture.pulseCurve = model:GetAttribute("PulseCurve") or 1
@@ -643,7 +680,7 @@ local function renderMovingHead(fixture, params)
 		local key = math.floor(alpha * 128)
 		if fixture._beamTransparencyKey ~= key then
 			fixture._beamTransparencyKey = key
-			fixture.beam.Transparency = NumberSequence.new(if key == 0 then 1 else 1 - alpha)
+			fixture.beam.Transparency = beamFade(fixture.beamFalloff, if key == 0 then 0 else alpha)
 		end
 
 		local hazeKey = math.floor(params.haze * 100)
@@ -757,7 +794,7 @@ Handlers[LightingTypes.FixtureType.Flash] = function(fixture, params)
 
 	if fixture.beam then
 		fixture.beam.Color = ColorSequence.new(color)
-		fixture.beam.Transparency = NumberSequence.new(1 - level * FlashConfig.Alpha)
+		fixture.beam.Transparency = beamFade(fixture.beamFalloff, level * FlashConfig.Alpha)
 	end
 	if fixture.light then
 		fixture.light.Color = color
@@ -774,20 +811,25 @@ local function floorColor(fixture, color)
 end
 
 Handlers[LightingTypes.FixtureType.Floor] = function(fixture, params)
-	if not fixture.tiles then
+	if not fixture.diagonals then
 		return
 	end
-	local beatIndex = math.floor(params.beats)
+	local beatIndex = if params.steady then 0 else math.floor(params.beats)
 	local inten = math.max(params.inten, 0) ^ fixture.pulseCurve
-	for _, tile in fixture.tiles do
+	for index, diagonal in fixture.diagonals do
 		local level = 0
 		if not params.outputOff then
-			local on = (tile.col + tile.row + beatIndex) % 2 == 0
-			level = inten * (if on then 1 else fixture.offLevel)
+			local on = (index + beatIndex) % 2 == 0
+			level = inten * fixture.lightScale * (if on then 1 else fixture.offLevel)
 		end
-		local color =
-			floorColor(fixture, paletteColor(params.colorPhase, (tile.col + tile.row) * FloorConfig.ColorStep))
-		tile.part.Color = FLOOR_DARK:Lerp(color, math.clamp(level, 0, 1))
+		local color = floorColor(fixture, paletteColor(params.colorPhase, index * FloorConfig.ColorStep))
+		local shown = FLOOR_DARK:Lerp(color, math.clamp(level, 0, 1))
+		if diagonal.shown ~= shown then
+			diagonal.shown = shown
+			for _, part in diagonal.parts do
+				part.Color = shown
+			end
+		end
 	end
 	if fixture.light then
 		fixture.light.Color = floorColor(fixture, paletteColor(params.colorPhase, 0))
@@ -994,7 +1036,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local beats = beatPosition()
 	local beatFraction = beats % 1
 
-	local pulse = (1 - beatFraction) ^ 3
+	local steady = not PlayerSettings.get("FlashingLights")
+	local pulse = if steady then SteadyConfig.PulseLevel else (1 - beatFraction) ^ 3
 
 	local energy = controls.energy
 	local speed = math.max(0.05, controls.speed)
@@ -1020,7 +1063,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local tiltMid = (controls.tiltMin + controls.tiltMax) * 0.5
 	local tiltHalf = (controls.tiltMax - controls.tiltMin) * 0.5
 
-	local strobeActive = controls.strobe == true
+	local strobeActive = controls.strobe == true and not steady
 	local strobeGate = 1
 	if strobeActive then
 		strobeGate = ((beats * STROBE_DIV) % 1 < 0.5) and 1 or 0
@@ -1077,7 +1120,9 @@ RunService.RenderStepped:Connect(function(dt)
 			local flashing = sequenced or (groupState ~= nil and groupState.flash)
 			local flashLevel = nil
 			if flashing and not hardOff then
-				if sequenced then
+				if steady then
+					flashLevel = SteadyConfig.FlashLevel
+				elseif sequenced then
 					flashLevel = sequenceLevel(fixture, beats)
 				else
 					flashLevel = if (flashStep + fixture.flashSide) % 2 == 0 then flashDecay else 0
@@ -1130,7 +1175,8 @@ RunService.RenderStepped:Connect(function(dt)
 			params.inten = intensity
 			params.panA = panA
 			params.tiltA = tiltA
-			params.strobeActive = flashLevel ~= nil or strobing
+			params.strobeActive = (flashLevel ~= nil and not steady) or strobing
+			params.steady = steady
 			params.outputOff = fixtureOff
 			params.flashLevel = flashLevel or 0
 			params.fade = if flashLevel then 1 else fade * dimmer

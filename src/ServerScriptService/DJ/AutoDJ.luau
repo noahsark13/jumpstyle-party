@@ -247,7 +247,8 @@ function AutoDJ.Resume(djSystem)
 		return
 	end
 	local adoptDeck = nil
-	for index = 1, 2 do
+	local audibleFirst = if djSystem.GetCrossfaderPos() < 0.5 then { 1, 2 } else { 2, 1 }
+	for _, index in audibleFirst do
 		local deckState = djSystem.GetState(index)
 		if deckState.isPlaying and deckState.timePosition > 0 then
 			adoptDeck = index
@@ -268,6 +269,7 @@ function AutoDJ.Resume(djSystem)
 	state.currentIndex = index
 	markPlayed(index)
 	DJSystem.SetCrossfader(if adoptDeck == 1 then 0 else 1)
+	DJSystem.GlideTempo(adoptDeck, 1, (60 / currentBpm()) * Config.TempoReturnBeats)
 	log("resumed; letting " .. (track.name or track.id) .. " finish")
 
 	prepareNext()

@@ -15,6 +15,8 @@ local Drinks = require(barModules:WaitForChild("Drinks"))
 local GlassRules = require(barModules:WaitForChild("GlassRules"))
 local GlassShapes = require(barModules:WaitForChild("GlassShapes"))
 local Placement = require(barModules:WaitForChild("Placement"))
+local RecipeCard =
+	require(Players.LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Bar"):WaitForChild("RecipeCard"))
 local RecipeGuide = require(script.Parent:WaitForChild("RecipeGuide"))
 local TableShare = require(barModules:WaitForChild("TableShare"))
 
@@ -22,12 +24,11 @@ local PREPARING, SERVED, TAKEN, OPEN = GlassRules.PREPARING, GlassRules.SERVED, 
 local SHAKER = "Shaker"
 local RAY_LENGTH = 80
 local ACTIVE_RANGE = 60
+local METER_LIFT = 0.25
 local TIP_OFFSET = Vector2.new(18, 14)
 local GHOST_TRANSPARENCY = 0.45
 local GHOST_OK = Color3.fromRGB(225, 235, 240)
 local GHOST_BAD = Color3.fromRGB(200, 60, 60)
-local ROW_WHITE = Color3.fromRGB(245, 245, 247)
-local ROW_MUTED = Color3.fromRGB(130, 130, 140)
 local PINNED = Color3.fromRGB(62, 62, 71)
 local UNPINNED = Color3.fromRGB(38, 38, 44)
 
@@ -39,14 +40,16 @@ local actionsHome = actions.Position
 local servePrompt = hud:WaitForChild("ServePrompt")
 local serveScale = servePrompt:WaitForChild("Pop")
 local side = hud:WaitForChild("Side")
-local mixCard = side:WaitForChild("Mix")
-local recipeCard = side:WaitForChild("Recipes")
+local makingCard = side:WaitForChild("Making")
 local orderCard = side:WaitForChild("Orders")
+local sideScale = side:WaitForChild("UIScale")
 local reticle = hud:WaitForChild("Reticle")
 local rowTemplate = hud:WaitForChild("Templates"):WaitForChild("Row")
-local recipeTemplate = hud.Templates:WaitForChild("Recipe")
 local orderTemplate = hud.Templates:WaitForChild("Order")
 local controls = hud:WaitForChild("BarControls")
+local drinkMeter = hud:WaitForChild("DrinkMeter")
+local drinkFill = drinkMeter:WaitForChild("Fill")
+local menu = player:WaitForChild("PlayerGui"):WaitForChild("DrinkMenu")
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local actionRemote = remotes:WaitForChild("Bar_Action")
@@ -60,6 +63,7 @@ local items = Workspace:WaitForChild("BarItems")
 local highlight = templates:WaitForChild("Parts"):WaitForChild("Hover"):Clone()
 highlight.Parent = hud
 local guide = RecipeGuide.new(player, stations, items, templates.Parts:WaitForChild("Needed"), hud)
+local making = RecipeCard.new(makingCard, rowTemplate)
 
 local KEY_NAMES = {
 	Action = { key = "F", pad = "X" },
@@ -72,7 +76,6 @@ local stockGlasses = {}
 local stands = {}
 local taps = {}
 local ghosts = {}
-local rows = {}
 local pinned = nil
 local busy = false
 local lastPlaced = nil
@@ -86,8 +89,8 @@ local current = nil
 local secondary = nil
 local press = nil
 local orderRows = {}
-local specialShown = nil
-local staffNow = false
+local meterGlass = nil
+local meterShare = 0
 local popAt = 0
 local poppedFor = nil
 
@@ -198,8 +201,18 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 		intent.hint = Config.Notices.PopFirst
 	elseif held and mine and (held:GetAttribute("Ingredient") or heldKind == SHAKER) then
 		local ingredient = held:GetAttribute("Ingredient")
-		intent.hint = if ingredient then `Hold to pour {Config.Ingredients[ingredient].short}` else "Hold to pour"
-		intent.action, intent.argument, intent.hold = "Pour", target, true
+		local layers = if finished then {} else contents(target)
+		local ours = finished or isMine(target)
+		local needed = if ours and ingredient then Drinks.needed(pinned, layers, ingredient) else nil
+		if needed and needed <= Config.EmptyOunces then
+			intent.hint = Config.Notices.Enough
+			return intent
+		elseif needed then
+			intent.hint = `Pour {RecipeCard.ounces(needed)} oz {Config.Ingredients[ingredient].short}`
+		else
+			intent.hint = if ingredient then `Hold to pour {Config.Ingredients[ingredient].short}` else "Hold to pour"
+		end
+		intent.action, intent.argument, intent.hold = "Pour", target, needed == nil
 	elseif held and mine and held:GetAttribute("Extra") then
 		intent.hint = `Add {string.lower(Config.Extras[held:GetAttribute("Extra")].name)}`
 		intent.action, intent.argument = "Add", target
@@ -599,155 +612,36 @@ local function setButton(button: GuiObject, visible: boolean, label: string?)
 	button.Key.Text = if kind == "Gamepad" then names.pad else names.key
 end
 
-local function ounces(amount: number): string
-	return (string.gsub(string.format("%.1f", amount), "%.0$", ""))
+local function drawMaking(glass: Instance?)
+	if pinned then
+		making:showRecipe(pinned, guide:vessels())
+	elseif glass and isMine(glass) and #contents(glass) > 0 then
+		making:showContents(glass)
+	else
+		making:hide()
+	end
 end
 
-local function rowAt(index: number)
-	local row = rows[index]
-	if not row then
-		row = rowTemplate:Clone()
-		row.LayoutOrder = index
-		row.Parent = mixCard.Rows
-		rows[index] = row
+local function drawDrinkMeter(held: Instance?, dt: number)
+	local drinking = held ~= nil and canDrink(held)
+	drinkMeter.Visible = drinking
+	if not drinking then
+		meterGlass = nil
+		return
 	end
-	return row
+	local glass = held :: Instance
+	local layers = contents(glass)
+	local share = math.clamp(Drinks.total(layers) / (glass:GetAttribute("Fullest") or math.huge), 0, 1)
+	if meterGlass ~= glass then
+		meterGlass, meterShare = glass, share
+	end
+	meterShare += (share - meterShare) * (1 - math.exp(-dt * Config.DrinkMeterFollow))
+	drinkFill.Size = UDim2.fromScale(meterShare, 1)
+	drinkFill.BackgroundColor3 = Drinks.color(layers):Lerp(Color3.new(1, 1, 1), METER_LIFT)
 end
 
 local function clock(seconds: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
-end
-
-local function drawEffect(glass: Instance, layers: { Drinks.Layer })
-	local kind = glass:GetAttribute("Kind")
-	local name, perfect = glass:GetAttribute("Drink"), glass:GetAttribute("Perfect") == true
-	local ordered = glass:GetAttribute("Ordered") == true
-	local result = if kind ~= SHAKER and #layers > 0 then DrinkEffects.of(kind, name, perfect, ordered, layers) else nil
-	mixCard.Effect.Visible = result ~= nil
-	mixCard.Bonus.Visible = result ~= nil
-	if not result then
-		return
-	end
-	local effect = Drinking.Effects[result.effect]
-	local bonus = { clock(result.seconds) }
-	if perfect then
-		table.insert(bonus, "perfect")
-	elseif DrinkEffects.recipe(name) then
-		table.insert(bonus, "longer if made perfectly")
-	end
-	if ordered then
-		table.insert(bonus, "ordered")
-	end
-	if name == DrinkEffects.special() then
-		table.insert(bonus, "tonight's special")
-	end
-	mixCard.Effect.Text = `{effect.name}: {string.lower(effect.blurb)}`
-	mixCard.Effect.TextColor3 = effect.color
-	mixCard.Bonus.Text = table.concat(bonus, ", ")
-end
-
-local function drawMix(glass: Instance?)
-	mixCard.Visible = glass ~= nil
-	if not glass then
-		return
-	end
-	local layers = contents(glass)
-	local amounts = Drinks.amounts(layers)
-	local info = Config.Glasses[glass:GetAttribute("Kind")]
-	mixCard.Title.Text = glass:GetAttribute("Drink")
-	mixCard.Fill.Text = `{ounces(Drinks.total(layers))} / {info.capacity} oz`
-	drawEffect(glass, layers)
-	local order, wanted = {}, {}
-	if pinned and isMine(glass) then
-		for _, part in pinned.parts do
-			wanted[part[1]] = part[2]
-			table.insert(order, part[1])
-		end
-	end
-	for _, layer in layers do
-		if not table.find(order, layer.ingredient) then
-			table.insert(order, layer.ingredient)
-		end
-	end
-	for index, ingredient in order do
-		local row = rowAt(index)
-		local amount = amounts[ingredient] or 0
-		row.Visible = true
-		row.Swatch.BackgroundColor3 = Config.Ingredients[ingredient].color
-		row.Label.Text = Config.Ingredients[ingredient].short
-		row.Label.TextColor3 = if amount > 0 then ROW_WHITE else ROW_MUTED
-		row.Amount.Text = if wanted[ingredient]
-			then `{ounces(amount)} / {ounces(wanted[ingredient])}`
-			else ounces(amount)
-	end
-	for index = #order + 1, #rows do
-		rows[index].Visible = false
-	end
-end
-
-local function finishing(recipe): string
-	local parts = {}
-	if recipe.shaken then
-		table.insert(parts, "shaken")
-	end
-	for _, extra in recipe.extras do
-		table.insert(parts, string.lower(Config.Extras[extra].name))
-	end
-	return table.concat(parts, ", ")
-end
-
-local function drawPins()
-	local chosen = if staffNow then pinned and pinned.name else player:GetAttribute("Order")
-	for _, row in recipeCard.List:GetChildren() do
-		if row:IsA("GuiButton") then
-			row.BackgroundColor3 = if chosen == row.Name then PINNED else UNPINNED
-		end
-	end
-end
-
-for index, recipe in Config.Recipes do
-	local row = recipeTemplate:Clone()
-	local parts = {}
-	for _, part in recipe.parts do
-		table.insert(parts, `{ounces(part[2])} {Config.Ingredients[part[1]].short}`)
-	end
-	local finish = finishing(recipe)
-	row.Visible = true
-	row.Name = recipe.name
-	row.LayoutOrder = index
-	row.Title.Text = recipe.name
-	row.Glass.Text = Config.Glasses[recipe.glass].name
-	row.Detail.Text = table.concat(parts, ", ") .. (if finish ~= "" then `\n{finish}` else "")
-	local effect = Drinking.Effects[recipe.effect]
-	row.Effect.Text = `{effect.name}: {string.lower(effect.blurb)}`
-	row.Effect.TextColor3 = effect.color
-	row.Effect.Visible = Drinking.EffectsEnabled
-	row.Special.Visible = false
-	row.Activated:Connect(function()
-		if staffNow then
-			pinned = if pinned == recipe then nil else recipe
-			drawPins()
-		else
-			send("Order", recipe.name)
-		end
-	end)
-	row.Parent = recipeCard.List
-end
-
-player:GetAttributeChangedSignal("Order"):Connect(drawPins)
-
-local function drawSpecial()
-	local special = DrinkEffects.special()
-	if special == specialShown then
-		return
-	end
-	specialShown = special
-	for index, recipe in Config.Recipes do
-		local row = recipeCard.List[recipe.name]
-		local isSpecial = recipe.name == special
-		row.LayoutOrder = if isSpecial then 0 else index
-		row.Special.Visible = isSpecial
-	end
 end
 
 local function orderRow(index: number)
@@ -756,8 +650,9 @@ local function orderRow(index: number)
 		row = orderTemplate:Clone()
 		row.LayoutOrder = index
 		row.Activated:Connect(function()
-			pinned = DrinkEffects.recipe(row.Drink.Text)
-			drawPins()
+			if player:GetAttribute("Recipe") ~= row.Drink.Text then
+				send("Recipe", row.Drink.Text)
+			end
 		end)
 		row.Parent = orderCard.List
 		orderRows[index] = row
@@ -785,7 +680,8 @@ local function drawOrders(staff: boolean)
 		local row = orderRow(index)
 		row.Visible = true
 		row.Drink.Text = name
-		row.Who.Text = customer.DisplayName
+		local waited = math.max(0, Workspace:GetServerTimeNow() - (customer:GetAttribute("OrderedAt") or 0))
+		row.Who.Text = `{customer.DisplayName}, {clock(waited)}`
 		row.BackgroundColor3 = if pinned and pinned.name == name then PINNED else UNPINNED
 	end
 	for index = shown + 1, #orderRows do
@@ -895,6 +791,27 @@ local function drawTip(intent)
 	tip.Position = UDim2.fromOffset(pointer.X + TIP_OFFSET.X, pointer.Y + TIP_OFFSET.Y)
 end
 
+local function placeStack()
+	local bottom = if hotbarShown() then Config.HotbarClearance else Config.BottomGap
+	actions.Position = UDim2.new(actionsHome.X, UDim.new(actionsHome.Y.Scale, -bottom))
+	if actions.Visible and actions.AbsoluteSize.Y > 0 then
+		bottom += actions.AbsoluteSize.Y + Config.StackGap
+	end
+	drinkMeter.Position = UDim2.new(actionsHome.X, UDim.new(actionsHome.Y.Scale, -bottom))
+	if drinkMeter.Visible then
+		bottom += drinkMeter.AbsoluteSize.Y + Config.StackGap
+	end
+	if hud:GetAttribute("StackTop") ~= bottom then
+		hud:SetAttribute("StackTop", bottom)
+	end
+end
+
+local function setMenu(name: string, value: boolean)
+	if menu:GetAttribute(name) ~= value then
+		menu:SetAttribute(name, value)
+	end
+end
+
 local function clear()
 	current, secondary = nil, nil
 	highlight.Adornee = nil
@@ -907,6 +824,9 @@ local function clear()
 	poppedFor = nil
 	side.Visible = false
 	reticle.Visible = false
+	drinkMeter.Visible = false
+	setMenu("Open", false)
+	placeStack()
 end
 
 local function updatePointer()
@@ -918,66 +838,74 @@ local function updatePointer()
 	end
 end
 
-local function step()
+local function step(dt: number)
 	local root = rootPart()
 	if not root or (BarAreas.distance(staffArea, root.Position) > ACTIVE_RANGE and #items:GetChildren() == 0) then
 		clear()
 		return
 	end
 	updatePointer()
+	pinned = DrinkEffects.recipe(player:GetAttribute("Recipe"))
+	local staff = isStaff(root)
+	local atBar = staff or DrinkEffects.atBar(staffArea, root.Position)
+	setMenu("Staff", staff)
+	if not atBar then
+		setMenu("Open", false)
+	end
+	local open = menu:GetAttribute("Open") == true
 	local held, resting = scan()
 	stepPress(held)
-	local intent, spot, clearSpot = findIntent(root, held, resting)
+	local intent, spot, clearSpot = nil, nil, false
+	if not open then
+		intent, spot, clearSpot = findIntent(root, held, resting)
+	end
+	local filling = fillingGlass(held)
 	if not busy then
 		current = intent
-		secondary = findSecondary(root, held, intent, spot, clearSpot)
+		secondary = if open or filling then nil else findSecondary(root, held, intent, spot, clearSpot)
 	end
-	local staff = isStaff(root)
+	local action = if intent then intent.action else nil
+	local claimed = action ~= nil and action ~= "Sip" and action ~= "Set"
+	hud:SetAttribute("ClaimsPointer", claimed or busy)
 	local glow = if intent and intent.action then intent.model else nil
 	highlight.Adornee = glow
 	highlight.Enabled = glow ~= nil
 	showGhost(held, if inputKind() == "Touch" then nil else spot, clearSpot)
 	drawTip(intent)
 
-	if staff ~= staffNow then
-		staffNow = staff
-		drawPins()
-	end
-	if not staff then
+	if staff then
+		guide:step(pinned, root.Position, held, filling, glow)
+	else
 		guide:hide()
-	elseif guide:step(pinned, root.Position, held, fillingGlass(held), glow) then
-		pinned = nil
-		drawPins()
 	end
-	drawSpecial()
 	drawOrders(BarAreas.isBehindBar(player, staffArea, root.Position))
-	local atBar = staff or DrinkEffects.atBar(staffArea, root.Position)
-	local open = atBar and recipeCard:GetAttribute("Open") == true
 	local active = staff or held ~= nil
-	actions.Visible = active or atBar or secondary ~= nil
-	actions.Position = if hotbarShown()
-		then UDim2.new(actionsHome.X, UDim.new(actionsHome.Y.Scale, -Config.HotbarClearance))
-		else actionsHome
+	actions.Visible = not open and (active or atBar or secondary ~= nil)
 	local serving = secondary ~= nil and secondary.at ~= nil
 	setButton(actions.Action, secondary ~= nil and not serving, if secondary then secondary.label else nil)
 	setButton(actions.PutAway, canPutBack(held), putAwayLabel(held))
 	drawServe()
-	setButton(actions.Recipes, atBar, if staff then "Recipes" else "Order a drink")
-	side.Visible = active or open or (intent ~= nil and intent.glass ~= nil)
-	recipeCard.Visible = open
-	recipeCard.Title.Text = if staff then "Recipes" else "Order a drink"
-	local inProgress = glassInProgress(root, held)
-	local shownGlass = if busy and inProgress
-		then inProgress
-		elseif intent and intent.glass then intent.glass
-		elseif held and held:GetAttribute("Kind") then held
-		else inProgress
-	drawMix(shownGlass)
-	reticle.Visible = active and inputKind() == "Gamepad"
+	local ordered = player:GetAttribute("Order")
+	setButton(
+		actions.Recipes,
+		atBar,
+		if staff then "Recipes" elseif ordered then `Ordered: {ordered}` else "Order a drink"
+	)
+	side.Visible = staff and not open
+	if staff then
+		drawMaking(if held and held:GetAttribute("Kind") then held else glassInProgress(root, held))
+	end
+	drawDrinkMeter(held, dt)
+	placeStack()
+	reticle.Visible = active and not open and inputKind() == "Gamepad"
 end
 
 local function pressUse()
-	beginPress(current)
+	if menu:GetAttribute("Open") then
+		return
+	end
+	local onPlayer = player:GetAttribute("PointingAt") and not hud:GetAttribute("ClaimsPointer")
+	beginPress(if onPlayer then nil else current)
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -989,7 +917,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		pointer = Vector2.new(input.Position.X, input.Position.Y) + GuiService:GetGuiInset()
 		touchedAt = os.clock()
 		touchStart = { at = os.clock(), position = pointer }
-		step()
+		step(0)
 		if current and current.hold then
 			pressUse()
 			touchStart = nil
@@ -1025,13 +953,32 @@ controls:WaitForChild("Action").Pressed:Connect(function()
 end)
 controls.Action.Released:Connect(stopHolding)
 controls:WaitForChild("PutAway").Pressed:Connect(function()
-	if actions.PutAway.Visible and not UserInputService:GetFocusedTextBox() then
+	if menu:GetAttribute("Open") then
+		menu:SetAttribute("Open", false)
+	elseif actions.PutAway.Visible and actions.Visible and not UserInputService:GetFocusedTextBox() then
 		send("PutAway")
 	end
 end)
 controls:WaitForChild("Recipes").Pressed:Connect(function()
-	if actions.Recipes.Visible and not UserInputService:GetFocusedTextBox() then
-		recipeCard:SetAttribute("Open", recipeCard:GetAttribute("Open") ~= true)
+	if UserInputService:GetFocusedTextBox() then
+		return
+	elseif menu:GetAttribute("Open") then
+		menu:SetAttribute("Open", false)
+	elseif actions.Visible and actions.Recipes.Visible then
+		menu:SetAttribute("Open", true)
+	end
+end)
+
+local function fitScreen()
+	sideScale.Scale = math.min(1, hud.AbsoluteSize.Y / Config.SideFullHeight)
+end
+
+hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
+fitScreen()
+
+makingCard:WaitForChild("Stop").Activated:Connect(function()
+	if pinned then
+		send("Recipe", pinned.name)
 	end
 end)
 

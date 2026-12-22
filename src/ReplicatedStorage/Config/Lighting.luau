@@ -3,6 +3,9 @@ return {
 		MaxSpread = 2.5,
 		MinLightAngle = 6,
 		EaseRate = 6,
+		Segments = 10,
+		EndFadeStart = 0.8,
+		TextureFalloff = 0.93,
 	},
 	Haze = {
 		Normal = 1.5,
@@ -13,6 +16,10 @@ return {
 		LaserAlpha = 0.95,
 		LaserDim = 0.5,
 		BrightBoost = 2,
+	},
+	Steady = {
+		PulseLevel = 0.5,
+		FlashLevel = 0.35,
 	},
 	Fade = {
 		OutSeconds = 1.2,

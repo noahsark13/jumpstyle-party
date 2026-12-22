@@ -1,9 +1,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Config.PitGames)
+local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("PG_State")
@@ -15,6 +17,17 @@ Station.__index = Station
 
 local function soloAllowed(): boolean
 	return Config.SoloInStudio and RunService:IsStudio()
+end
+
+local function differentPlayers(players: { Player }): number
+	local seen, count = {}, 0
+	for _, player in players do
+		if not seen[player] then
+			seen[player] = true
+			count += 1
+		end
+	end
+	return count
 end
 
 function Station.new(anchor: BasePart, model: Model, key: string, rules)
@@ -192,9 +205,14 @@ function Station:lobby()
 	self.state = "Play"
 	self.status = nil
 	self:push()
-	local ok, result = pcall(self.runner, self)
+	local contested = differentPlayers(self.players) > 1
+	local ok, result, winners = pcall(self.runner, self)
 	if not ok then
 		warn(`[PitGames] {self.key} stopped: {result}`)
+	elseif contested then
+		for _, winner in winners or {} do
+			Profiles.add(winner, `{self.key}Wins`, 1)
+		end
 	end
 	self:finish(if ok then result else "Game stopped")
 end

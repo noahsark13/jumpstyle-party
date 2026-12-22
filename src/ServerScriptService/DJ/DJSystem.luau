@@ -1,8 +1,10 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Config.DJ).Deck
+local DJConfig = require(ReplicatedStorage.Config.DJ)
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
+
+local Config = DJConfig.Deck
 
 local CROSSFADE_CURVE = "equal_power"
 local CROSSFADER_CUTOFF = 0.05
@@ -246,7 +248,7 @@ function DJSystem.Init(parent: Instance)
 		Q = ROOM_FILTER_Q,
 		Bypass = true,
 	})
-	local roomFader = create("AudioFader", "DJ_RoomFader", parent, { Volume = 1 })
+	local roomFader = create("AudioFader", "DJ_RoomFader", parent, { Volume = DJConfig.MusicVolume })
 	wire(parent, roomFilter, "Output", roomFader, "Input")
 	wire(parent, roomFader, "Output", output, "Input")
 	local masterBus = create("AudioFader", "DJ_MasterBus", parent, { Volume = 1 })
@@ -610,6 +612,19 @@ function DJSystem.ClearLoop(index: number)
 	deck.loopStart = nil
 	deck.loopEnd = nil
 	deck.loopBeats = nil
+end
+
+function DJSystem.ResetDeck(index: number)
+	local deck, fx = decks[index], fxState[index]
+	DJSystem.FlatEQ(index)
+	DJSystem.SetFilter(index, 0)
+	DJSystem.Nudge(index, 0)
+	DJSystem.ClearLoop(index)
+	DJSystem.SetDeckVolume(index, Config.DefaultVolume)
+	deck.synced = false
+	fx.reverb, fx.echo, fx.distortion = false, false, false
+	updateFxSend(deck, fx)
+	deck.reverbOut.Volume, deck.echoOut.Volume, deck.distOut.Volume = 0, 0, 0
 end
 
 function DJSystem.Tick()

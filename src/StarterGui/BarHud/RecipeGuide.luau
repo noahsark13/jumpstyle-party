@@ -106,12 +106,12 @@ function RecipeGuide.nearestStations(self: any, from: Vector3): { Instance }
 	return list
 end
 
-function RecipeGuide.wasServed(self: any): boolean
-	local glass = self.working[self.recipe.glass]
-	return glass ~= nil
-		and glass.Parent == self.items
-		and glass:GetAttribute("State") ~= GlassRules.PREPARING
-		and glass:GetAttribute("Drink") == self.recipe.name
+function RecipeGuide.vessels(self: any): (Instance?, Instance?)
+	local recipe = self.recipe
+	local glass = self.working[recipe.glass]
+	local shaker = if recipe.shaken then self.working[SHAKER] else nil
+	return if self:isWorking(glass, recipe.glass) then glass else nil,
+		if self:isWorking(shaker, SHAKER) then shaker else nil
 end
 
 function RecipeGuide.show(self: any, name: string, target: Instance?)
@@ -133,16 +133,14 @@ function RecipeGuide.step(
 	held: Instance?,
 	filling: Instance?,
 	hovered: Instance?
-): boolean
+)
 	if recipe ~= self.recipe then
 		self.recipe = recipe
 		self.working = {}
 		self:hide()
 	end
 	if not recipe then
-		return false
-	elseif self:wasServed() then
-		return true
+		return
 	end
 	local touched = {}
 	for _, vessel in { held or false, filling or false } do
@@ -170,7 +168,6 @@ function RecipeGuide.step(
 		end
 		self:show(name, if target ~= hovered then target else nil)
 	end
-	return false
 end
 
 return RecipeGuide

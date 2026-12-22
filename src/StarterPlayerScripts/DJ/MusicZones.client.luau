@@ -4,11 +4,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ")).MusicZones
+local DJConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ"))
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
+
+local Config = DJConfig.MusicZones
 
 local CLEAR_ZONE_TAG = "MusicClearZone"
 local OPEN_HZ = 20000
 local APPLY_EPSILON = 0.002
+local MUFFLE_ATTRIBUTE = "MusicMuffle"
 
 local player = Players.LocalPlayer
 local audioFolder = Workspace:WaitForChild("DJAudio")
@@ -41,8 +45,11 @@ local function listenerPosition(): Vector3
 	return Workspace.CurrentCamera.CFrame.Position
 end
 
-local function distanceOutside(position: Vector3): number
-	local nearest = math.huge
+local function targetBlend(position: Vector3): number
+	if #zones == 0 then
+		return 0
+	end
+	local nearest = 1
 	for _, zone in zones do
 		local offset = zone.CFrame:PointToObjectSpace(position)
 		local half = zone.Size / 2
@@ -51,16 +58,20 @@ local function distanceOutside(position: Vector3): number
 			math.max(math.abs(offset.Y) - half.Y, 0),
 			math.max(math.abs(offset.Z) - half.Z, 0)
 		)
-		nearest = math.min(nearest, outside.Magnitude)
+		local fadeDistance = zone:GetAttribute("FadeDistance") or Config.FadeDistance
+		nearest = math.min(nearest, outside.Magnitude / fadeDistance)
 	end
 	return nearest
 end
 
 local function apply()
 	applied = blend
-	roomFilter.Bypass = blend <= APPLY_EPSILON
-	roomFilter.Frequency = OPEN_HZ * (Config.DistantCutoffHz / OPEN_HZ) ^ blend
-	roomFader.Volume = 1 + (Config.DistantVolume - 1) * blend
+	local muffle = player:GetAttribute(MUFFLE_ATTRIBUTE) or 0
+	roomFilter.Bypass = blend <= APPLY_EPSILON and muffle <= APPLY_EPSILON
+	local roomHz = OPEN_HZ * (Config.DistantCutoffHz / OPEN_HZ) ^ blend
+	roomFilter.Frequency = roomHz * (Config.MuffledCutoffHz / roomHz) ^ muffle
+	local distance = (1 + (Config.DistantVolume - 1) * blend) * (1 + (Config.MuffledVolume - 1) * muffle)
+	roomFader.Volume = DJConfig.MusicVolume * PlayerSettings.volume("Music") * distance
 end
 
 for _, instance in CollectionService:GetTagged(CLEAR_ZONE_TAG) do
@@ -69,11 +80,11 @@ end
 CollectionService:GetInstanceAddedSignal(CLEAR_ZONE_TAG):Connect(addZone)
 CollectionService:GetInstanceRemovedSignal(CLEAR_ZONE_TAG):Connect(removeZone)
 
+PlayerSettings.observe("Music", apply)
+player:GetAttributeChangedSignal(MUFFLE_ATTRIBUTE):Connect(apply)
+
 RunService.Heartbeat:Connect(function(deltaTime: number)
-	local target = 0
-	if #zones > 0 then
-		target = math.clamp(distanceOutside(listenerPosition()) / Config.FadeDistance, 0, 1)
-	end
+	local target = targetBlend(listenerPosition())
 	blend += (target - blend) * (1 - math.exp(-deltaTime / Config.SmoothingSeconds))
 	if math.abs(target - blend) < APPLY_EPSILON then
 		blend = target

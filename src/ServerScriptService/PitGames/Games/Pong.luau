@@ -171,7 +171,8 @@ function Pong.run(station)
 	while true do
 		if #members(1) == 0 or #members(2) == 0 then
 			local stay = if #members(1) > 0 then 1 else 2
-			return if #members(stay) > 0 then `{teamName(stay)} win · the other side left` else "Game over"
+			return if #members(stay) > 0 then `{teamName(stay)} win · the other side left` else "Game over",
+				members(stay)
 		end
 		local side = TEAM_SIDE[team]
 		local target = -side
@@ -251,7 +252,7 @@ function Pong.run(station)
 				station:push()
 				task.wait(G.RemoveDelay)
 				if count(target) == 0 then
-					return `{teamName(team)} win!`
+					return `{teamName(team)} win!`, members(team)
 				end
 				if count(target) == 1 then
 					rerack(station, target, alive[target])

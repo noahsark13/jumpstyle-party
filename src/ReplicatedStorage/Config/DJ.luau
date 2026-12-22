@@ -1,4 +1,9 @@
 return {
+	MusicVolume = 0.25,
+	Booth = {
+		LeaveDistance = 20,
+		LeaveGraceSeconds = 2,
+	},
 	AutoDJ = {
 		CrossfadeBeats = 16,
 		FadeLeadBeats = 16,
@@ -20,6 +25,8 @@ return {
 		FadeDistance = 14,
 		DistantCutoffHz = 650,
 		DistantVolume = 0.75,
+		MuffledCutoffHz = 130,
+		MuffledVolume = 0.7,
 		SmoothingSeconds = 0.35,
 	},
 	NowPlaying = {

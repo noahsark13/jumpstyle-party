@@ -213,7 +213,7 @@ function Darts.run(station)
 		if won then
 			slate()
 			local how = if clock then "round the clock" else `checked out on {thrown[#thrown].label}`
-			return `{thrower.DisplayName} wins · {how}`
+			return `{thrower.DisplayName} wins · {how}`, { thrower }
 		end
 		if not clock and not bust and turnTotal >= D.BigTurn then
 			station:play({
@@ -237,7 +237,7 @@ function Darts.run(station)
 						best, bestScore = player, score
 					end
 				end
-				return if best then `{best.DisplayName} wins · best after {rounds} rounds` else "Game over"
+				return if best then `{best.DisplayName} wins · best after {rounds} rounds` else "Game over", { best }
 			end
 		end
 		turn = nextTurn

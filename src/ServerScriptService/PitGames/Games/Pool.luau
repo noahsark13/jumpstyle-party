@@ -142,7 +142,7 @@ function Pool.run(station)
 	while true do
 		if station:short() then
 			local winner = station.players[1]
-			return if winner then `{winner.DisplayName} wins · opponent left` else "Game over"
+			return if winner then `{winner.DisplayName} wins · opponent left` else "Game over", { winner }
 		end
 		local index = turn
 		local shooter = order[index]
@@ -155,7 +155,7 @@ function Pool.run(station)
 		if not shot then
 			missed[index] = (missed[index] or 0) + 1
 			if missed[index] >= P.MissedTurns then
-				return `{other.DisplayName} wins · {shooter.DisplayName} ran out of time`
+				return `{other.DisplayName} wins · {shooter.DisplayName} ran out of time`, { other }
 			end
 			note = `{shooter.DisplayName} ran out of time · {other.DisplayName} has ball in hand`
 			turn = 3 - index
@@ -229,11 +229,12 @@ function Pool.run(station)
 			else
 				place(station, sim)
 				if clearedBefore and not reason then
-					return `{shooter.DisplayName} wins · sank the 8`
+					return `{shooter.DisplayName} wins · sank the 8`, { shooter }
 				end
 				return `{other.DisplayName} wins · {shooter.DisplayName} sank the 8 {if reason
 					then "on a foul"
-					else "early"}`
+					else "early"}`,
+					{ other }
 			end
 		end
 

@@ -1,38 +1,25 @@
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local Config = require(ReplicatedStorage.Config.TableGames).Questions
 local QuestionList = require(script.Parent.Parent.QuestionList)
 
 local random = Random.new()
 
-return function(session)
-	local deck = table.clone(QuestionList)
-	random:Shuffle(deck)
-	for round = 1, Config.Rounds do
-		local question = deck[round]
-		local options = question.Options
-		if not options then
-			options = {}
-			for _, player in session.players do
-				table.insert(options, player.DisplayName)
-			end
-		end
-		session:lay("?", Config.Rounds - round, "Flip")
-		local title = `Question {round} of {Config.Rounds}`
-		local answers = session:ask(
-			{ title = title, text = question.Text, options = options, prompt = "Pick your answer" },
-			Config.AnswerSeconds
-		)
-		session:tell({
-			title = title,
-			text = question.Text,
-			options = options,
-			answers = answers,
-			reveal = true,
-			waiting = if not next(answers)
-				then "Nobody answered"
-				elseif round < Config.Rounds then "Next question soon"
-				else "That was the last one",
-		}, Config.RevealSeconds)
-	end
+local Questions = {}
+
+function Questions.open(session)
+	session.decks = {}
+	session.marker:SetAttribute("AskId", 0)
 end
+
+function Questions.ask(session, kind: string)
+	local deck = session.decks[kind]
+	if not deck or #deck == 0 then
+		deck = table.clone(QuestionList[kind])
+		random:Shuffle(deck)
+		session.decks[kind] = deck
+	end
+	local marker = session.marker
+	marker:SetAttribute("Question", table.remove(deck))
+	marker:SetAttribute("Kind", kind)
+	marker:SetAttribute("AskId", marker:GetAttribute("AskId") + 1)
+end
+
+return Questions

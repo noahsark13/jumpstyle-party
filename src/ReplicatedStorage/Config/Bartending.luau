@@ -448,6 +448,7 @@ return {
 		NotYours = "Still being made",
 		NotYourDrink = "That's someone else's drink",
 		Full = "That glass is full",
+		Enough = "That's all the recipe needs",
 		Empty = "Nothing in it yet",
 		StaffOnly = "Bartenders only",
 		Ordered = "Order sent to the bar",
@@ -479,6 +480,10 @@ return {
 		quietDetail = rgb(140, 140, 150),
 	},
 	HotbarClearance = 84,
+	BottomGap = 18,
+	StackGap = 10,
+	SideFullHeight = 500,
+	DrinkMeterFollow = 10,
 	TapTouchSeconds = 0.3,
 	TapTouchPixels = 12,
 }

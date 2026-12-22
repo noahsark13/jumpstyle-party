@@ -2,6 +2,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local TextService = game:GetService("TextService")
 
 local AutoDJ = require(script.Parent.AutoDJ)
@@ -9,6 +10,7 @@ local Config = require(ReplicatedStorage.Config.DJ)
 local CrateStore = require(script.Parent.CrateStore)
 local DJSystem = require(script.Parent.DJSystem)
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
+local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local STATE_SYNC_INTERVAL_SECONDS = 0.1
 
@@ -16,9 +18,11 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local actionRemote = remotes:WaitForChild("DJ_Action")
 local stateSyncRemote = remotes:WaitForChild("DJ_StateSync")
 local cratesRemote = remotes:WaitForChild("DJ_Crates")
-local prompt = workspace:WaitForChild("DJBooth"):WaitForChild("BoothPart"):WaitForChild("ProximityPrompt")
+local boothPart = workspace:WaitForChild("DJBooth"):WaitForChild("BoothPart")
+local prompt = boothPart:WaitForChild("ProximityPrompt")
 
 local currentDJ: Player? = nil
+local awaySince: number? = nil
 local lastCrateRequestAt = {}
 local saveScheduled = {}
 local libraryPublished = false
@@ -111,20 +115,40 @@ local function releaseBooth(player: Player)
 		return
 	end
 	currentDJ = nil
+	awaySince = nil
 	DJSystem.SetBoothHolder(nil)
 	prompt.Enabled = true
 	if player.Parent then
 		actionRemote:FireClient(player, { action = "BoothReleased" })
 	end
-	DJSystem.FlatEQ(1)
-	DJSystem.FlatEQ(2)
-	DJSystem.SetFilter(1, 0)
-	DJSystem.SetFilter(2, 0)
-	DJSystem.Nudge(1, 0)
-	DJSystem.Nudge(2, 0)
+	DJSystem.ResetDeck(1)
+	DJSystem.ResetDeck(2)
 	DJSystem.CancelCrossfade()
 	log(player.Name .. " released the booth; resuming AutoDJ.")
 	AutoDJ.Resume(DJSystem)
+end
+
+local function releaseIfGone()
+	local dj = currentDJ
+	if not dj then
+		return
+	end
+	local character = dj.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 then
+		releaseBooth(dj)
+		return
+	end
+	if (character:GetPivot().Position - boothPart.Position).Magnitude <= Config.Booth.LeaveDistance then
+		awaySince = nil
+		return
+	end
+	local now = os.clock()
+	local since = awaySince or now
+	awaySince = since
+	if now - since >= Config.Booth.LeaveGraceSeconds then
+		releaseBooth(dj)
+	end
 end
 
 local function scheduleSave(userId: number)
@@ -140,9 +164,15 @@ local function scheduleSave(userId: number)
 	end)
 end
 
+local freshTrack: { [number]: boolean } = {}
+
 local deckActions = {
 	Play = function(deck)
 		DJSystem.Play(deck)
+		if currentDJ and freshTrack[deck] then
+			freshTrack[deck] = nil
+			Profiles.add(currentDJ, "Songs", 1)
+		end
 	end,
 	Pause = function(deck)
 		DJSystem.Pause(deck)
@@ -150,6 +180,7 @@ local deckActions = {
 	LoadTrack = function(deck, args)
 		if isTrackIndex(args.trackIndex) then
 			DJSystem.LoadTrack(deck, DJSystem.Library[args.trackIndex])
+			freshTrack[deck] = true
 		end
 	end,
 	SetEQ = function(deck, args)
@@ -308,7 +339,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	sinceSync += dt
 	if sinceSync >= STATE_SYNC_INTERVAL_SECONDS then
+		if currentDJ then
+			Profiles.add(currentDJ, "BoothSeconds", sinceSync)
+		end
 		sinceSync = 0
+		releaseIfGone()
 		stateSyncRemote:FireAllClients({
 			deck1 = DJSystem.GetState(1),
 			deck2 = DJSystem.GetState(2),

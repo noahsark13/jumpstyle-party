@@ -39,6 +39,9 @@ local handlers = {
 	Join = TableSession.join,
 	Leave = TableSession.leave,
 	Choose = TableSession.choose,
+	Call = TableSession.call,
+	Ask = TableSession.askTable,
+	PutAway = TableSession.putAway,
 }
 
 actionRemote.OnServerEvent:Connect(function(player: Player, action: unknown, first: unknown, second: unknown)

@@ -4,12 +4,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames")).Hologram
+local CardArt = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("CardArt"))
+local TableGames = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames"))
 local TableLayout = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("TableLayout"))
 
-local RED = Color3.fromRGB(255, 96, 118)
-local PALE = Color3.fromRGB(214, 226, 255)
-local HAND_OFFSET = CFrame.new(0, 0, -1.2)
+local Config = TableGames.Hologram
+local HAND_OFFSET = CFrame.new(TableGames.Fan.Offset)
 local STEP_NAME = "TableHolograms"
 
 local template = ReplicatedStorage:WaitForChild("TableGameProps"):WaitForChild("Hologram")
@@ -20,27 +20,12 @@ folder.Parent = Workspace
 
 local views = {}
 
-local function writeFace(card, text: string)
-	local rank = string.match(text, "^[%w?]+")
-	local suit = string.sub(text, #rank + 1)
-	local face = card.Front.FaceUp
-	local color = if suit == "♥" or suit == "♦" then RED else PALE
-	face.Rank.Text = rank
-	face.Rank.TextColor3 = color
-	face.Suit.Text = suit
-	if suit == "" then
-		face.Rank.Position = UDim2.new()
-		face.Rank.Size = UDim2.fromScale(1, 1)
-	end
-	face.Suit.TextColor3 = color
-end
-
 local function newCard(face: string?)
 	local card = template:Clone()
 	card.Front.FaceUp.Visible = face ~= nil
 	card.Front.FaceDown.Visible = face == nil
 	if face then
-		writeFace(card, face)
+		CardArt.draw(card.Front.FaceUp.Face, face)
 	end
 	card.Parent = folder
 	return card
@@ -94,11 +79,11 @@ end
 
 local function rewrite(view, face: string)
 	if view.shown then
-		writeFace(view.shown, face)
+		CardArt.draw(view.shown.Front.FaceUp.Face, face)
 	end
 	for _, flight in view.flights do
 		if flight.to == "pile" then
-			writeFace(flight.card, face)
+			CardArt.draw(flight.card.Front.FaceUp.Face, face)
 		end
 	end
 end

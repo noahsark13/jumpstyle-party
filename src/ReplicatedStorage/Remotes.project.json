@@ -17,6 +17,10 @@
     "TG_Action": { "$className": "RemoteEvent" },
     "PG_State": { "$className": "RemoteEvent" },
     "PG_Action": { "$className": "RemoteEvent" },
-    "PG_Play": { "$className": "RemoteEvent" }
+    "PG_Play": { "$className": "RemoteEvent" },
+    "Settings_Change": { "$className": "RemoteEvent" },
+    "Profile_Request": { "$className": "RemoteFunction" },
+    "Profile_Changed": { "$className": "RemoteEvent" },
+    "Intro_Enter": { "$className": "RemoteEvent" }
   }
 }

@@ -1,0 +1,300 @@
+# Wrong Answers Only
+
+Second draft: drier and more adult. Delete any line you don't want, or rewrite it in place. One card per line.
+
+## Prompts
+
+- I got kicked out of The Underground for ____.
+- My ex left me for ____.
+- The first red flag was ____.
+- I should have gone home before ____.
+- What ended my last relationship? ____.
+- My therapist needed a minute after I mentioned ____.
+- It's 4 a.m. and I'm still thinking about ____.
+- I'm not proud of it, but I've cried over ____.
+- What did I wake up next to? ____.
+- The best man's speech was mostly about ____.
+- My dating profile forgot to mention ____.
+- HR would like a word about ____.
+- What's keeping this marriage together? ____.
+- I told my parents I was at church. I was actually with ____.
+- The divorce papers specifically mention ____.
+- What's my type? ____.
+- I can excuse a lot, but not ____.
+- The bouncer has seen everything, except ____.
+- My love language is ____.
+- We agreed never to speak of ____.
+- Turning 30 is just ____.
+- I didn't get the job because of ____.
+- Nothing says "I'm over you" like ____.
+- The neighbors have complained about ____.
+- What's in the locked drawer? ____.
+- My ex's new partner has one thing I don't: ____.
+- The group chat was renamed after ____.
+- Dinner with her parents was going well until ____.
+- What did I spend my rent on? ____.
+- The hotel charged us extra for ____.
+- In my defense, nobody warned me about ____.
+- Grandma's will left me nothing but ____.
+- They said "come as you are," so I brought ____.
+- I've lied to a doctor about ____.
+- My worst first date involved ____.
+- The walk home was long, mostly because of ____.
+- What do I think about during a long hug? ____.
+- I'm legally not allowed to discuss ____.
+- The office party is canceled this year due to ____.
+- Our anniversary was ruined by ____.
+- What won't my partner let me bring up at dinner? ____.
+- The Uber driver gave me one star for ____.
+- At my funeral, please avoid mentioning ____.
+- What's the secret to a long marriage? ____.
+- I went out for one drink and came back with ____.
+- The couple in the corner booth is arguing about ____.
+- What does the DJ think about up there? ____.
+- They stopped the music and asked who was responsible for ____.
+- My search history is mostly ____.
+- New rule at the club: no ____.
+- I peaked at 19, thanks to ____.
+- What am I giving up this year? ____.
+- The breakup text just said "____."
+- My roommate walked in on ____.
+- I would risk it all for ____.
+- My sleep paralysis demon left because of ____.
+- What's worse than being single? ____.
+
+## Answers
+
+- Someone's husband
+- My ex's much hotter cousin
+- A very understanding wife
+- Separate bedrooms
+- Separate bank accounts
+- A 41-year-old DJ named Tyler
+- A man who says he's "between apartments"
+- A man with no bed frame
+- Four roommates and one towel
+- Getting back together for the lease
+- Staying together for the dog
+- Fighting for custody of the air fryer
+- The other woman, who is honestly lovely
+- Matching with my boss
+- Matching with my boss and getting rejected
+- My ex's mother, who still texts me
+- Texting my ex's mother first
+- "We're on a break"
+- An open relationship that only one of us knew about
+- Two years of "keeping it casual"
+- Meeting the parents by accident at 6 a.m.
+- Yesterday's outfit at today's meeting
+- Flirting at my own divorce hearing
+- The ring, back in its box
+- Pawning the ring
+- A prenup with a suspiciously specific clause
+- Page nine of the prenup
+- Marrying rich and staying tired
+- Marrying for the health insurance
+- Being the hot one in an ugly group
+- Being the ugly one in a hot group
+- Being someone's phase
+- Being someone's cautionary tale
+- A rebound that lasted six years
+- Eye contact that went on far too long
+- A playlist that shuffled to a podcast
+- A scented candle and low expectations
+- Candles near a cheap wig
+- Leather in a heatwave
+- A noise complaint, framed
+- The hotel minibar bill
+- One bed, two ex-husbands
+- A couples' retreat I attended alone
+- A shared calendar for everyone I'm seeing
+- Three dates in one night, same restaurant
+- Dating my way through one friend group
+- A burner phone for no good reason
+- Unsending it too late
+- Liking her sister's photo from 2016
+- "Seen" at 2:14 a.m.
+- Drafting the text with a committee
+- "You up?" from someone I've blocked twice
+- Unblocking him to check something
+- The apology that started with "I'm sorry you feel"
+- A poem he wrote himself
+- An acoustic guitar at a party
+- A man who owns a katana
+- A man who calls his mom "my best girl"
+- His mother's opinion of me
+- His podcast
+- Being a guest on his podcast
+- His crypto losses
+- Explaining crypto to a widow
+- A gym selfie captioned "healing"
+- A tattoo of a name that's no longer relevant
+- A matching tattoo from a four-week relationship
+- A lower back tattoo in Latin, misspelled
+- Emotional unavailability in a nice shirt
+- Unresolved issues with my father
+- Unresolved issues with your father
+- Calling him "Dad" by mistake
+- My therapist's therapist
+- Getting dumped by my therapist
+- Paying $200 an hour to be told I'm the problem
+- Being the problem
+- Closure, in the form of keyed paint
+- Slashing the wrong tires
+- A restraining order with a smiley face on it
+- Technically staying 50 feet away
+- The mug shot, which is flattering
+- Using the mug shot as a profile picture
+- One phone call, wasted
+- Community service, again
+- A lawyer who said "oh no" out loud
+- Cash, no questions
+- A lie I now have to maintain for life
+- A fake name and a fake job
+- Forgetting which fake name I gave
+- An alibi with holes in it
+- Throwing up in a rental
+- Throwing up in a borrowed handbag
+- Throwing up, then rallying
+- Four shots and a bad idea
+- The fifth shot
+- Tequila's version of events
+- What the bartender knows
+- A tab I don't remember opening
+- Buying a round for people who hate me
+- Drinking to forget, and forgetting the wrong part
+- A hangover that lasts until Wednesday
+- Dry January, until the 4th
+- Being "fun" for a living
+- Paying the cover to see my ex
+- Two hours in the queue, ten minutes inside
+- Free advice from a stranger at the sinks
+- Losing my shoes, my phone and my girlfriend, in that order
+- Finding someone else's girlfriend
+- A bachelor party with a survivor
+- What happened at the bachelor party
+- The groom, crying in a kebab shop
+- Objecting at the wedding as a joke
+- An open bar and an old grudge
+- The maid of honor's slideshow
+- My ex, seated at my table
+- A sincere toast to the wrong couple
+- Sobbing into a cheese board
+- Dancing with somebody's grandmother, sincerely
+- Somebody's grandmother, leading
+- A divorce party with a better turnout than the wedding
+- Dividing up the friends
+- Getting the friends nobody wanted
+- An affair with someone in Accounts
+- A work crush with no work ethic
+- Being too hungover for my own performance review
+- Replying all
+- Sharing the wrong screen
+- The muted mic that wasn't muted
+- A long lunch with no lunch in it
+- My boss's knees on the dance floor
+- Seeing my boss in mesh
+- Quitting by voice memo from a taxi
+- No job and a great tan
+- My credit score
+- Student loans until death
+- A second mortgage and a jet ski
+- Buying the boat instead
+- Adult braces and a fresh start
+- Botox with a payment plan
+- A forehead that no longer moves
+- A vasectomy, celebrated with cake
+- Being told to "watch my cholesterol"
+- Throwing my back out while sneezing
+- Leaving the club because of my knees
+- Being called "sir" by someone hot
+- My roommate's girlfriend, who now lives here
+- My roommate's laundry, which now has a smell
+- A wet towel on my side of the bed
+- Whatever's in the shower drain
+- Sleeping in the car to make a point
+- A silent treatment entering week three
+- Winning the argument and losing the house
+- "Fine," said in that tone
+- An argument in a hot tub
+- A hot tub with cloudy water
+- Drunk karaoke aimed at one person in the room
+- Dedicating a song to someone who's left
+- A dance floor kiss with someone called "possibly Mark"
+- Possibly Mark
+- Finding out Mark is married
+- Mark's wife, who I actually prefer
+- Dying alone, but with great skin
+- Lowering my standards
+- Finding out I am the lowered standard
+- An avatar that's better dressed than I've ever been
+- Meeting someone online and it going terribly
+- Falling for a catfish and staying for the conversation
+- Explaining to my date that I know him from Roblox
+- Self-respect, briefly
+- A second chance nobody asked for
+- Doing it again next weekend
+- My mother reading my texts over my shoulder
+- A wedding with a cash bar
+- A cash bar at a funeral
+- Making small talk with my ex's lawyer
+- Splitting the Netflix account in court
+- The friend who peaked in Ibiza
+- Someone's cousin, who "does security"
+- A smoking area friendship
+- Lending money to a man in a hat
+- Getting the last word at a cremation
+
+## Left out (not in the game)
+
+These hint at sex, which Roblox bans even in 18+ games.
+
+- My safe word is "____."
+- Things got weird when they pulled out ____.
+- What killed the mood? ____.
+- Leaving through the window
+- A hickey at a funeral
+- Hooking up at a funeral
+- Crying after
+- A high five afterwards
+- Asking "so, how was that?"
+- A polite round of applause
+- Saying the wrong name
+- Saying my own name
+- The dog watching from the doorway
+- Keeping the socks on
+- Fuzzy handcuffs and a lost key
+- Explaining the handcuffs to a locksmith
+- Roleplay that turned into a tax discussion
+- Silk sheets and a slipped disc
+- Pulling a hamstring at the worst moment
+- Needing a nap first
+- Falling asleep first
+- The lights on
+- A ceiling mirror and regret
+- A massage that was just a massage
+- Thin walls
+- A motel with an hourly rate
+- A threesome that was mostly scheduling
+- A voice note, seven minutes long, mostly breathing
+- Sending it to the family group chat
+- Kissing the bartender for a discount
+- Kissing the bouncer for a wristband
+- A lap dance from someone who's clearly tired
+- Tipping a stripper in coins
+- Running into my dad at the strip club
+- My dad, on first-name terms with the staff
+- Sleeping with a bridesmaid
+- Sleeping with the wrong bridesmaid
+- Reading glasses on a one-night stand
+- Swingers with a really good cheese course
+- A key bowl I thought was for parking
+- A very normal couple from the internet
+- The adults-only part of the cruise
+- A nudist with strong opinions on eye contact
+- Recognizing someone's bedroom from a different app
+- Making eye contact with the neighbor the next morning
+- A costume I now can't return
+- Daddy issues with a payment plan
+- The sheets, which I'll wash eventually
+- A mattress with a history

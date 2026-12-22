@@ -1,0 +1,322 @@
+# Wrong Answers Only
+
+First draft. Delete any line you don't want, or rewrite it in place. One card per line.
+
+## Prompts
+
+- I got kicked out of The Underground for ____.
+- My ex left me for ____.
+- The DJ stopped the music because of ____.
+- Nobody told me the VIP lounge was just ____.
+- It's 4 a.m. and I'm still thinking about ____.
+- The bouncer took one look at me and saw ____.
+- My toxic trait is ____.
+- I'm not drunk, I'm just ____.
+- The real reason I came out tonight: ____.
+- Tonight's special at the bar is ____.
+- My therapist says I need to stop ____.
+- The first red flag was ____.
+- I knew it was love when I saw ____.
+- The group chat went silent after ____.
+- I woke up next to ____.
+- What's that smell? ____.
+- My dating profile just says "____."
+- The wedding was ruined by ____.
+- Instead of flowers, they brought me ____.
+- Never trust anyone who's into ____.
+- What's stuck to the dance floor? ____.
+- The last thing I saw before blacking out was ____.
+- My biggest flex is ____.
+- I peaked in high school because of ____.
+- My best pickup line always involves ____.
+- The security camera caught me with ____.
+- We don't talk about ____ at this table.
+- I'd let you meet my parents, but first we need to discuss ____.
+- What finally ended the party? ____.
+- I lost my dignity and gained ____.
+- My landlord is raising the rent because of ____.
+- The bathroom line is this long because of ____.
+- I told my boss I was sick, but really it was ____.
+- What do I bring to a relationship? ____.
+- You can't fix me. I was raised by ____.
+- Everyone clapped for ____.
+- They're naming a cocktail after me. It tastes like ____.
+- My villain origin story starts with ____.
+- The only thing keeping me going is ____.
+- I spent my last Robux on ____.
+- The next Roblox update adds ____.
+- I got banned for ____.
+- The scariest thing in any Roblox game is ____.
+- My avatar's whole personality is ____.
+- Somewhere, a moderator is crying over ____.
+- The server crashed because of ____.
+- The top-rated game this week is just ____.
+- New limited item just dropped: ____.
+- My build took three years and it's mostly ____.
+- What's hiding under the map? ____.
+- I rage quit because of ____.
+- The tutorial never warned me about ____.
+- The secret ending is just ____.
+- My friends list is 200 people and ____.
+- I gave my heart to someone, and they gave me ____.
+- In my will, I'm leaving you ____.
+- Scientists have finally explained ____.
+- My autobiography is called "____."
+- What will I be remembered for? ____.
+- The night went from a two to a ten thanks to ____.
+
+## Answers: Roblox
+
+- A bacon hair with nothing to lose
+- Falling through the map mid-kiss
+- Saying "brb" and never coming back
+- Spending rent money on a hat
+- Lagging at the worst possible moment
+- A 30-year-old in a free T-shirt
+- Emoting through the breakup
+- Being friend-zoned by an NPC
+- A guest who never logged off
+- The default face, but sad
+- Trading my dignity for a limited
+- A tycoon with only one button left
+- 900 ping and a dream
+- Getting flung into another time zone
+- The oof I left behind
+- A sword fight over who pays the bill
+- Being unanchored, emotionally
+- A free model with a virus in it
+- Jumping in place to show affection
+- A pizza delivery job I took way too seriously
+- An avatar worth more than my car
+- Two people sharing one collision box
+- A chat message that was only hashtags
+- Getting reported by my own best friend
+- Hiding in the walls with noclip
+- A house with no doors and nine kitchens
+- The one staircase that kills you
+- Dying to a red brick
+- An obby built out of trust issues
+- Being carried through every round
+- A headless man giving relationship advice
+- Shift lock confidence
+- Resetting my character instead of apologizing
+- An arm that won't load
+- The gray blob everyone turns into
+- A dance emote at a funeral
+- Someone's alt account
+- Someone's alt account's alt account
+- Begging for donations in a castle I own
+- A game pass that does nothing
+- Paying to skip the only good part
+- The leaderboard kid from last summer
+- A police roleplay that got out of hand
+- Being arrested by a guy in a cat hoodie
+- A badge for simply showing up
+- Private server energy
+- An admin with a grudge
+- Fly commands and poor judgment
+- A trade scam disguised as friendship
+- Falling for the same trade scam twice
+- My inventory of 400 free hats
+- A faceless man in a suit staring at me
+- Standing on someone's head for attention
+- The spawn point at rush hour
+- A build that's 90% neon
+- One loose part ruining everything
+- A script I copied and don't understand
+- An error on line 1
+- "It works in Studio"
+- Unpaid playtesting
+- A roleplay hospital with no doctors
+- A surgeon who jumps while operating
+- A bank robbery with no getaway car
+- Driving a bus full of strangers off a cliff
+- A plane landed by someone on a phone
+- Restarting the server and hoping
+- Being trapped in a chair I can't get out of
+- Walking into a wall for an hour
+- An AFK wedding
+- A bride who disconnected
+- Getting ghosted because their Wi-Fi died
+- Typing for five minutes and sending "ok"
+- My character's dead, unblinking eyes
+- A moderation email at breakfast
+- A one-day ban I tell people was a vacation
+- Appealing the ban with a poem
+- A game with 12 currencies and no gameplay
+- "Free Robux" and other lies I believed
+- The fake button in the bathroom stall
+- A pet I hatched and immediately regretted
+- 4,000 eggs and no legendary
+- Working at a pretend job after my real job
+- Getting fired from a pretend job
+- Being demoted in a military group I don't remember joining
+- Saluting a stranger for twenty minutes
+- A café interview with six follow-up questions
+- A handshake that glitched into violence
+- Ragdolling down the stairs with confidence
+- Proof that I was once on the front page
+- A comeback typed three minutes too late
+- An avatar dressed as my ex
+- Matching outfits with someone I met six minutes ago
+- A horror game where the monster just wants to talk
+- Hiding in a closet someone else is already in
+- Selling out my entire team for a coin
+- Voting myself out by accident
+- Winning because everyone else left
+- A victory dance nobody saw
+- Building a house just to sit outside it
+- A furnished basement I can't explain
+- Upside-down furniture
+- A sofa made of 600 parts
+- The world's least trustworthy portal
+- A door that only opens for premium members
+- Low graphics, high expectations
+- Accidentally buying it twice
+- A sound effect stuck on repeat
+- Music so loud it had to be a scripting error
+- Being bullied by a small duck
+- A dragon in a parking lot
+- Riding a shopping cart into the sun
+- Losing an argument to someone named xX_Soup_Xx
+- A username I picked when I was sad
+- Paying 1,000 Robux to forget that username
+- Wings that don't fit through doors
+- A hat stacked on a hat stacked on a hat
+- An accessory where no accessory should be
+- Seven swords and no plan
+- Being pushed off the edge by a loved one
+- The void, honestly
+- Coming back to a server where nobody remembers me
+- A 2012 account with 2012 opinions
+- Three people in a trench coat, all lagging
+- Speedrunning a friendship
+- The "Are you still there?" popup
+
+## Answers: nightlife, dating and bad decisions
+
+- Unresolved feelings and a strobe light
+- Crying in the smoking area with a new best friend
+- A best friend I made nine minutes ago
+- Texting "you up?" to the wrong group chat
+- My ex, across the room, thriving
+- Dancing like nobody's filming, while everyone's filming
+- One shoe
+- A stranger's coat that fits perfectly
+- Sweat that isn't mine
+- The one guy who came alone and won't stop pointing
+- A 14-minute toast
+- Confidence I borrowed and have to return
+- Emotional baggage with a broken wheel
+- A situationship with a five-year plan
+- Kissing the wrong twin
+- Splitting the bill down to the cent
+- "Let's just be friends," said with a mouth full of fries
+- A birthday that's been going since Thursday
+- Losing my friends and gaining a cult
+- Requesting the same song eleven times
+- Getting booed by a birthday party
+- Clapping on the wrong beat, passionately
+- A dance circle nobody asked for
+- Doing the worm into a table
+- Falling asleep on a speaker
+- The exact moment the lights come on
+- What we all look like when the lights come on
+- A kebab with emotional value
+- Losing a fight to a revolving door
+- Waving back at someone who wasn't waving at me
+- Pretending to know the DJ
+- Pretending to be the DJ
+- The DJ's mom, front row, screaming
+- A fog machine and poor visibility
+- Getting lost on the way to the bathroom and starting a new life
+- Bathroom mirror advice from a woman named Crystal
+- Glitter, forever, everywhere
+- A confession nobody asked for
+- Oversharing with the coat check guy
+- A fake laugh that went on too long
+- My drunk alter ego, Kevin
+- A handshake that turned into a slow dance
+- Slow dancing to hardcore
+- Making eye contact while eating a banana
+- Falling in love with the bartender for being good at their job
+- Tipping my entire personality
+- A drink with an umbrella, a sparkler and consequences
+- Ordering "whatever's strongest" and meaning it
+- The mystery puddle
+- Three regrets in a trench coat
+- A tattoo of the wrong name, spelled wrong
+- Calling a stranger "Mom"
+- Calling my date by the dog's name
+- A breakup by PowerPoint
+- Slide 14 of the breakup PowerPoint
+- Being dumped at a table for two, then eating both meals
+- My mother, on speakerphone, at the worst time
+- An apology written by a lawyer
+- A playlist called "for when they come crawling back"
+- They did not come crawling back
+- Liking a photo from 2016 at 3 a.m.
+- Being the backup plan's backup plan
+- A love triangle with only two people in it
+- Red flags sewn into a lovely quilt
+- "I can fix them," and other last words
+- A grown adult with a bedsheet for a curtain
+- One pillow and no plans to buy another
+- A mattress on the floor and a sword on the wall
+- Owning a sword, casually
+- Bringing up crypto at a funeral
+- A podcast that nobody can stop him from starting
+- Being emotionally unavailable, but on time
+- Trusting a man in sunglasses indoors
+- Wearing leather pants in August
+- The sound leather pants make
+- A shirt unbuttoned past the point of reason
+- Too much cologne and not enough shame
+- Smelling like a decision
+- Practicing my "hey" in the car
+- Rehearsing an argument in the shower and still losing
+- Crying at a car commercial
+- A hug that needed to end four seconds ago
+- Winking with both eyes
+- Finger guns as a goodbye
+- Walking the same direction after saying goodbye
+- Saying "you too" to the waiter
+- Tripping up the stairs
+- Eating off the floor like it's a tasting menu
+- A cheese platter stolen with confidence
+- Stealing a chair, one leg at a time
+- An inflatable crocodile with a VIP wristband
+- A conga line with no way out
+- Hiring a mariachi band for one very petty reason
+- A limbo contest that ended in the hospital
+- A pigeon that got past security
+- A raccoon living my dream
+- A goose with a guest list
+- Security footage of me hugging a plant
+- Apologizing to a mannequin
+- A long, meaningful talk with a traffic cone
+- Taking the traffic cone home to meet my parents
+- Regretting the traffic cone
+- Moving to another country instead of replying
+- Faking a phone call to escape, and then it rings
+- Getting carried out like a rolled-up carpet
+- A hangover with its own zip code
+- Being 26 and making a noise when I sit down
+- Going home at 10:15 p.m., thrilled
+- Canceling plans and feeling alive
+- The friend who says "one more" every single time
+- The designated driver's thousand-yard stare
+- A taxi driver who now knows everything
+- Being left on read by my own sister
+- A haircut I gave myself at midnight
+- Three hours of stories about someone's cousin
+- A pair of jeans that has seen too much
+- Main character energy in a background role
+- Ruining karaoke for the whole family
+- A key change nobody was ready for
+- The audacity
+- A deeply cursed group photo
+- Someone's dad, absolutely destroying the dance floor
+- An uninvited poem
+- Peaking on a Tuesday
+- Doing it all again tomorrow

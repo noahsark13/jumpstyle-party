@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ")).NowPlaying
 local ClubAccent = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("ClubAccent"))
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local Waveforms = require(ReplicatedStorage:WaitForChild("DJ"):WaitForChild("Waveforms"))
 
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
@@ -200,6 +201,10 @@ RunService.RenderStepped:Connect(function(dt)
 		draw()
 		sinceDraw = 0
 	end
+end)
+
+PlayerSettings.observe("SongBanner", function()
+	gui.Enabled = PlayerSettings.get("SongBanner")
 end)
 
 placeCard()

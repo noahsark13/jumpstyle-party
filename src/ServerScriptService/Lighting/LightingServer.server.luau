@@ -246,7 +246,7 @@ local function applyLaser(value)
 end
 
 local restoreGroups = {}
-local defaultFlash = {}
+local defaultGroups = {}
 local standaloneGroups = {}
 
 local function applyLightsOff(value)
@@ -411,6 +411,22 @@ lightingEvent.OnServerEvent:Connect(function(player, args)
 	end
 end)
 
+local function resetControls()
+	local fresh = LightingTypes.defaultControls()
+	fresh.smokeActive = controls.smokeActive
+	fresh.smokeAt = controls.smokeAt
+	fresh.smokeFrom = controls.smokeFrom
+	restoreGroups = {}
+	for name, group in defaultGroups do
+		fresh.groups[name] = table.clone(group)
+		restoreGroups[name] = table.clone(group)
+	end
+	controls = fresh
+	refreshSmoke()
+end
+
+local lastHolder: Player? = nil
+
 local KEEPALIVE_INTERVAL = 2
 local sinceKeepalive = 0
 
@@ -429,28 +445,13 @@ RunService.Heartbeat:Connect(function(dt)
 		changed = true
 	end
 
-	if DJSystem.GetBoothHolder() == nil then
-		if controls.sequence then
-			controls.sequence = false
+	local holder = DJSystem.GetBoothHolder()
+	if holder ~= lastHolder then
+		if lastHolder then
+			resetControls()
 			changed = true
 		end
-		if controls.smoke then
-			controls.smoke = false
-			refreshSmoke()
-			changed = true
-		end
-		if controls.blackout or controls.strobe then
-			controls.blackout = false
-			controls.strobe = false
-			changed = true
-		end
-		for name, group in controls.groups do
-			local flash = defaultFlash[name] and not group.on
-			if group.flash ~= flash then
-				group.flash = flash
-				changed = true
-			end
-		end
+		lastHolder = holder
 	end
 
 	local desiredPeriod = (60 / currentBPM) * BEATS_PER_COLOR_STEP
@@ -474,12 +475,11 @@ local function seedGroupsFromRig()
 
 	for _, entry in LightingTypes.rigGroups(rig) do
 		local flash = entry.flash and not entry.on
-		controls.groups[entry.name] = { on = entry.on, flash = flash }
-		restoreGroups[entry.name] = { on = entry.on, flash = flash }
-		defaultFlash[entry.name] = entry.flash
+		defaultGroups[entry.name] = { on = entry.on, flash = flash }
 		standaloneGroups[entry.name] = entry.standalone or nil
 	end
 end
 
 seedGroupsFromRig()
+resetControls()
 broadcast()

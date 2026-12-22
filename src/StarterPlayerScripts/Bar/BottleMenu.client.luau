@@ -11,7 +11,6 @@ local Service = require(ReplicatedStorage.Config:WaitForChild("BottleService"))
 local IDLE = Color3.fromRGB(38, 38, 44)
 local CHOSEN = Color3.fromRGB(88, 70, 190)
 local BOTTOM_GAP = 18
-local STACK_GAP = 10
 local PILL_GAP = 8
 local FULL_SIZE_HEIGHT = 440
 local VIEW_FOV = 20
@@ -31,7 +30,8 @@ local template = gui:WaitForChild("Templates"):WaitForChild("Card")
 local gamesGui = playerGui:WaitForChild("TableGamesGui")
 local gamesPill = gamesGui:WaitForChild("Pill")
 local gamesHand = gamesGui:WaitForChild("Hand")
-local barActions = playerGui:WaitForChild("BarHud"):WaitForChild("Actions")
+local barHud = playerGui:WaitForChild("BarHud")
+local drinkMenu = playerGui:WaitForChild("DrinkMenu")
 local actionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Bar_Action")
 local stations = Workspace:WaitForChild("Club"):WaitForChild("Bar"):WaitForChild("Stations")
 local tableBottles = ReplicatedStorage:WaitForChild("Barware"):WaitForChild("TableBottles")
@@ -130,13 +130,13 @@ end)
 
 RunService.PreRender:Connect(function()
 	local ready = not player:GetAttribute("PassedOut") and not gamesHand.Visible and not gamesGui.Panel.Visible
+	ready = ready and not drinkMenu:GetAttribute("Open")
 	if open and not ready then
 		setOpen(false)
 	end
 	pill.Visible = ready and not open and not player:GetAttribute("GameView")
-	local lift = if barActions.Visible then barActions.AbsoluteSize.Y + STACK_GAP else 0
 	local beside = if gamesPill.Visible then (gamesPill.AbsoluteSize.X + PILL_GAP) / 2 else 0
-	pill.Position = UDim2.new(0.5, beside, 1, -BOTTOM_GAP - lift)
+	pill.Position = UDim2.new(0.5, beside, 1, -(barHud:GetAttribute("StackTop") or BOTTOM_GAP))
 end)
 
 local function fitScreen()

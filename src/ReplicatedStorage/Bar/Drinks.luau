@@ -152,6 +152,18 @@ local function matches(recipe: Recipe, amounts: { [string]: number }, total: num
 	return true
 end
 
+function Drinks.needed(recipe: Recipe?, layers: { Layer }, ingredient: string): number?
+	if not recipe then
+		return nil
+	end
+	for _, part in recipe.parts do
+		if part[1] == ingredient then
+			return math.max(0, part[2] - (Drinks.amounts(layers)[ingredient] or 0))
+		end
+	end
+	return nil
+end
+
 function Drinks.name(kind: string, layers: { Layer }, extras: { [string]: number }, shaken: boolean): (string, boolean)
 	local total = Drinks.total(layers)
 	if total <= 0 then

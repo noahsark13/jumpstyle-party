@@ -5,25 +5,24 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local CardArt = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("CardArt"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
-local CHOSEN = Color3.fromRGB(88, 70, 190)
+local WHITE = Color3.fromRGB(245, 245, 247)
 local CAMERA_OFFSET = CFrame.new(0, 5, -12)
 local CAMERA_TARGET = CFrame.new(0, 2, 0)
 local BOTTOM_GAP = 18
-local STACK_GAP = 10
 local COLUMN_GAP = 6
 local PILL_GAP = 8
 local TWO_COLUMN_LIMIT = 4
-local RED = Color3.fromRGB(196, 38, 52)
-local INK = Color3.fromRGB(24, 22, 30)
-local PAPER = Color3.fromRGB(226, 220, 210)
-local PAPER_DIM = Color3.fromRGB(128, 124, 122)
 local HAND_WIDTH = 760
 local HAND_SHARE = 0.62
+local WORDS_WIDTH = 830
+local WORDS_SHARE = 0.94
 local CARD_GAP = 6
 local CARD_RAISE = 14
+local CALL_GAP = 34
 local FULL_SIZE_HEIGHT = 460
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -46,10 +45,12 @@ local status = panel:WaitForChild("Status")
 local templates = gui:WaitForChild("Templates")
 local template = templates:WaitForChild("Option")
 local cardTemplate = templates:WaitForChild("Card")
+local wordsTemplate = templates:WaitForChild("AnswerCard")
 local handTray = gui:WaitForChild("Hand")
+local callButton = gui:WaitForChild("Call")
 local panelScale = panel:WaitForChild("UIScale")
 local handScale = handTray:WaitForChild("UIScale")
-local barActions = player:WaitForChild("PlayerGui"):WaitForChild("BarHud"):WaitForChild("Actions")
+local barHud = player:WaitForChild("PlayerGui"):WaitForChild("BarHud")
 
 local bottlePill = player.PlayerGui:WaitForChild("BottleMenu"):WaitForChild("Pill")
 
@@ -95,6 +96,8 @@ local function build(key: string, entries)
 		button.Label.Text = entry.text
 		button.Voters.Text = entry.note or ""
 		button.Voters.Visible = entry.note ~= nil
+		button.BackgroundColor3 = entry.fill or IDLE
+		button.Label.TextColor3 = entry.ink or WHITE
 		button.Activated:Connect(entry.press)
 		button.Parent = options
 		table.insert(buttons, button)
@@ -115,28 +118,35 @@ end
 
 local function placeHand()
 	local count = #handCards
-	local width = cardTemplate.Size.X.Offset
-	local room = math.min(HAND_WIDTH, gui.AbsoluteSize.X * HAND_SHARE / handScale.Scale)
+	if count == 0 then
+		return
+	end
+	local size = handCards[1].Size
+	local width = size.X.Offset
+	local words = view ~= nil and view.hand ~= nil and view.hand[1] ~= nil and view.hand[1].text ~= nil
+	local limit, share = HAND_WIDTH, HAND_SHARE
+	if words then
+		limit, share = WORDS_WIDTH, WORDS_SHARE
+	end
+	local room = math.min(limit, gui.AbsoluteSize.X * share / handScale.Scale)
 	local gap = if count > 1 then math.min(width + CARD_GAP, (room - width) / (count - 1)) else 0
-	handTray.Size = UDim2.fromOffset(width + gap * (count - 1), handTray.Size.Y.Offset)
+	handTray.Size = UDim2.fromOffset(width + gap * (count - 1), size.Y.Offset + CARD_RAISE)
 	for index, card in handCards do
 		card.Position = UDim2.new(0, gap * (index - 1), 1, if card.Active then -CARD_RAISE else 0)
 	end
 end
 
 local function newHandCard(entry, index: number, id: number)
-	local card = cardTemplate:Clone()
-	local rank = string.match(entry.text, "^%w+")
-	local suit = string.sub(entry.text, #rank + 1)
-	local color = if suit == "♥" or suit == "♦" then RED else INK
-	for name, text in { Rank = rank, Corner = suit, Suit = suit } do
-		card[name].Text = text
-		card[name].TextColor3 = color
+	local card = if entry.text then wordsTemplate:Clone() else cardTemplate:Clone()
+	if entry.text then
+		card.Face.Words.Text = entry.text
+	else
+		CardArt.draw(card.Face, entry.card)
 	end
 	local playable = view.active == true and entry.choice ~= nil
 	card.Active = playable
 	card.Selectable = playable
-	card.BackgroundColor3 = if playable or not view.active then PAPER else PAPER_DIM
+	card.Face.Shade.Visible = view.active == true and not playable
 	card.ZIndex = index
 	card.Activated:Connect(function()
 		if playable and view and view.id == id and view.active then
@@ -174,6 +184,13 @@ local function showHand()
 	end
 end
 
+local render
+
+local function closeMenu()
+	menuOpen = false
+	render()
+end
+
 local function setText(label: TextLabel, text: string?)
 	label.Text = text or ""
 	label.Visible = label.Text ~= ""
@@ -205,6 +222,29 @@ local function showMenu()
 	write({ title = "Play a game", status = "Everyone at the table gets asked" })
 end
 
+local function showQuestionMenu()
+	local entries = {}
+	for _, kind in Config.Questions.Kinds do
+		table.insert(entries, {
+			text = kind.Key,
+			ink = kind.Color,
+			press = function()
+				actionRemote:FireServer("Ask", kind.Key)
+				closeMenu()
+			end,
+		})
+	end
+	table.insert(entries, {
+		text = "Stop asking",
+		press = function()
+			actionRemote:FireServer("PutAway")
+			closeMenu()
+		end,
+	})
+	build("questions", entries)
+	write({ title = view.title, status = "Pick what the table gets asked" })
+end
+
 local function showInvite()
 	build("invite", {
 		{
@@ -228,6 +268,7 @@ local function showPlay()
 	for index, text in view.options or {} do
 		table.insert(entries, {
 			text = text,
+			fill = view.tints and view.tints[index],
 			press = function()
 				if view and view.active then
 					actionRemote:FireServer("Choose", view.id, index)
@@ -236,13 +277,10 @@ local function showPlay()
 		})
 	end
 	build(`play{view.id}/{#entries}`, entries)
-	for index, button in buttons do
-		local names = view.votes and view.votes[index]
-		button.BackgroundColor3 = if view.choice == index then CHOSEN else IDLE
+	for _, button in buttons do
 		button.Active = view.active == true
 		button.Selectable = button.Active
 		button.AutoButtonColor = button.Active
-		setText(button.Voters, names and table.concat(names, ", "))
 	end
 	if not view.active then
 		releaseSelection()
@@ -251,23 +289,28 @@ local function showPlay()
 	showHand()
 end
 
-local function render()
+function render()
 	local mode = view and view.mode
-	local idle = mode == "idle"
+	local idle = mode == "idle" or mode == "open"
 	pill.Visible = idle and not menuOpen
 	panel.Visible = view ~= nil and (not idle or menuOpen)
 	if mode ~= "play" then
 		clearHand()
 	end
+	callButton.Visible = view ~= nil and view.call ~= nil
+	callButton.Text = view and view.call or ""
 	if pill.Visible then
 		pill.Text = if view.notice and os.clock() < noticeUntil
 			then view.notice
 			elseif view.joinable then `Join {view.joinable}`
+			elseif mode == "open" then view.title
 			else "Play a game"
 	end
 	if not panel.Visible then
 		shownKey = nil
 		releaseSelection()
+	elseif mode == "open" then
+		showQuestionMenu()
 	elseif idle then
 		showMenu()
 	elseif mode == "invite" then
@@ -283,10 +326,10 @@ end
 stateRemote.OnClientEvent:Connect(function(new)
 	local was = view and view.mode
 	view = new
-	if not new or new.mode ~= "idle" or new.joinable then
+	if not new or new.mode ~= was or new.joinable then
 		menuOpen = false
 	end
-	if new and new.mode == "play" and was ~= "play" then
+	if new and new.mode ~= was and (new.mode == "play" or new.mode == "open") then
 		faceTheTable()
 	end
 	if new and new.notice then
@@ -307,10 +350,13 @@ pill.Activated:Connect(function()
 	end
 end)
 
+callButton.Activated:Connect(function()
+	actionRemote:FireServer("Call")
+end)
+
 leave.Activated:Connect(function()
 	if menuOpen then
-		menuOpen = false
-		render()
+		closeMenu()
 	else
 		actionRemote:FireServer("Leave")
 	end
@@ -320,10 +366,11 @@ RunService.PreRender:Connect(function()
 	if not view then
 		return
 	end
-	local lift = if barActions.Visible then barActions.AbsoluteSize.Y + STACK_GAP else 0
+	local bottom = barHud:GetAttribute("StackTop") or BOTTOM_GAP
 	local beside = if bottlePill.Visible then (bottlePill.AbsoluteSize.X + PILL_GAP) / 2 else 0
-	pill.Position = UDim2.new(0.5, -beside, 1, -BOTTOM_GAP - lift)
-	handTray.Position = UDim2.new(0.5, 0, 1, -BOTTOM_GAP - lift)
+	pill.Position = UDim2.new(0.5, -beside, 1, -bottom)
+	handTray.Position = UDim2.new(0.5, 0, 1, -bottom)
+	callButton.Position = UDim2.new(0.5, 0, 1, -bottom - handTray.Size.Y.Offset * handScale.Scale - CALL_GAP)
 	if view.endsAt then
 		local left = math.clamp((view.endsAt - Workspace:GetServerTimeNow()) / view.length, 0, 1)
 		timerFill.Size = UDim2.fromScale(left, 1)
