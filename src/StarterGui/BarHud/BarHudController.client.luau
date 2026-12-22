@@ -182,6 +182,10 @@ local function canDrink(glass: Instance?): boolean
 		and #contents(glass) > 0
 end
 
+local function canShake(held: Instance?): boolean
+	return held ~= nil and held:GetAttribute("Kind") == SHAKER and #contents(held) > 0
+end
+
 local function isMine(glass: Instance): boolean
 	return GlassRules.isMaker(player, glass)
 end
@@ -199,6 +203,8 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 	local heldKind = held and held:GetAttribute("Kind")
 	if held and held:GetAttribute("Sealed") then
 		intent.hint = Config.Notices.PopFirst
+	elseif held and canShake(held) and not held:GetAttribute("Shaken") then
+		intent.hint = "Hold to shake"
 	elseif held and mine and (held:GetAttribute("Ingredient") or heldKind == SHAKER) then
 		local ingredient = held:GetAttribute("Ingredient")
 		local layers = if finished then {} else contents(target)
@@ -214,6 +220,10 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 		end
 		intent.action, intent.argument, intent.hold = "Pour", target, needed == nil
 	elseif held and mine and held:GetAttribute("Extra") then
+		if not GlassRules.takesExtra(target:GetAttribute("Kind"), held:GetAttribute("Extra")) then
+			intent.hint = Config.Notices.NoFruit
+			return intent
+		end
 		intent.hint = `Add {string.lower(Config.Extras[held:GetAttribute("Extra")].name)}`
 		intent.action, intent.argument = "Add", target
 	elseif not heldKind then
@@ -435,6 +445,7 @@ local function findIntent(root: BasePart, held: Instance?, resting: { Instance }
 			hint = if not clear
 				then Config.Notices.NoRoom
 				elseif canDrink(held) then "Set down, or hold to chug"
+				elseif canShake(held) then "Set down, or hold to shake"
 				else "Set down",
 			action = if clear then "Set" else nil,
 			argument = spot,
@@ -444,6 +455,15 @@ local function findIntent(root: BasePart, held: Instance?, resting: { Instance }
 			clear
 	elseif canDrink(held) then
 		return { title = held:GetAttribute("Drink"), hint = "Drink", action = "Sip", glass = held, quiet = true },
+			nil,
+			false
+	elseif canShake(held) then
+		return {
+			title = held:GetAttribute("Drink"),
+			hint = "Hold to shake",
+			glass = held,
+			quiet = held:GetAttribute("Shaken") == true,
+		},
 			nil,
 			false
 	end
@@ -526,7 +546,7 @@ local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vect
 			hold = true,
 		}
 	elseif held and held:GetAttribute("Kind") == SHAKER then
-		if #contents(held) == 0 then
+		if not canShake(held) then
 			return nil
 		end
 		return { label = if held:GetAttribute("Shaken") then "Shake again" else "Shake", action = "Shake", hold = true }
@@ -573,7 +593,9 @@ local function perform(intent)
 end
 
 local function beginPress(intent)
-	if canDrink((scan())) then
+	local held = scan()
+	local starts = intent ~= nil and intent.hold and intent.action ~= "Pull"
+	if canDrink(held) or (canShake(held) and not starts) then
 		press = { at = os.clock(), intent = intent }
 	elseif intent then
 		perform(intent)
@@ -581,9 +603,16 @@ local function beginPress(intent)
 end
 
 local function stepPress(held: Instance?)
-	if press and not busy and canDrink(held) and os.clock() - press.at >= Drinking.Chug.holdSeconds then
+	if not press or busy then
+		return
+	end
+	local waited = os.clock() - press.at
+	if canDrink(held) and waited >= Drinking.Chug.holdSeconds then
 		press = nil
 		perform({ action = "Chug", hold = true })
+	elseif canShake(held) and waited >= Config.ShakeHoldSeconds then
+		press = nil
+		perform({ action = "Shake", hold = true })
 	end
 end
 

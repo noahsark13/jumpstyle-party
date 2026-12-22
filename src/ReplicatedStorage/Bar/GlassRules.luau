@@ -24,6 +24,10 @@ function GlassRules.isFinished(glass: Instance): boolean
 	return glass:GetAttribute("State") == GlassRules.TAKEN and GlassRules.isEmpty(glass)
 end
 
+function GlassRules.takesExtra(kind: string, extra: string): boolean
+	return not (Config.Glasses[kind].shaker and Config.Extras[extra].fruit)
+end
+
 function GlassRules.canPour(player: Player, glass: Instance, source: Instance?): boolean
 	if GlassRules.isMaker(player, glass) then
 		return true

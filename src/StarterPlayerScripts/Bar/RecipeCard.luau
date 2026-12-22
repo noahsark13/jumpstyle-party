@@ -98,10 +98,12 @@ function RecipeCard.showRecipe(self: any, recipe: any, glass: Instance?, shaker:
 	local inShaker = shaker ~= nil and not GlassRules.isEmpty(shaker)
 	local inGlass = glass ~= nil and not GlassRules.isEmpty(glass)
 	local nextStep = nil
-	if not glass then
-		nextStep = `Take a {string.lower(glassName)}`
-	elseif recipe.shaken and not shaker and not inGlass then
+	if recipe.shaken and not shaker and not inGlass then
 		nextStep = "Take a shaker"
+	elseif shaker and shaker:GetAttribute("Holder") ~= 0 and not inShaker and not inGlass then
+		nextStep = "Set the shaker down"
+	elseif not glass then
+		nextStep = `Take a {string.lower(glassName)}`
 	end
 	local index = 0
 	for _, part in recipe.parts do

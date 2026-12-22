@@ -843,6 +843,9 @@ local function addExtra(player: Player, root: BasePart, target: unknown)
 	end
 	if not extra or not glass or not isWorkable(player, root, glass) then
 		return
+	elseif not GlassRules.takesExtra(glass.kind, extra) then
+		notify(player, "NoFruit")
+		return
 	end
 	local count = glass.extras[extra] or 0
 	if count >= Config.Extras[extra].max then

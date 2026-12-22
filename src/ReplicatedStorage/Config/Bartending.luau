@@ -207,9 +207,9 @@ return {
 	},
 	Extras = {
 		Ice = { name = "Ice", max = 3 },
-		Lime = { name = "Lime wheel", max = 1 },
-		Orange = { name = "Orange wheel", max = 1 },
-		Cherry = { name = "Cherry", max = 1 },
+		Lime = { name = "Lime wheel", max = 1, fruit = true },
+		Orange = { name = "Orange wheel", max = 1, fruit = true },
+		Cherry = { name = "Cherry", max = 1, fruit = true },
 	},
 	Recipes = {
 		{
@@ -328,6 +328,7 @@ return {
 	CustomName = "House mix",
 	ShakerPourRate = 3.5,
 	ShakeSeconds = 2,
+	ShakeHoldSeconds = 0.25,
 	EmptyOunces = 0.001,
 	SipGap = 1.1,
 	Foam = { color = rgb(180, 164, 134), depth = 0.11, share = 0.35 },
@@ -450,6 +451,7 @@ return {
 		Full = "That glass is full",
 		Enough = "That's all the recipe needs",
 		Empty = "Nothing in it yet",
+		NoFruit = "Fruit goes on the glass, not the shaker",
 		StaffOnly = "Bartenders only",
 		Ordered = "Order sent to the bar",
 		OrderFilled = "Order up! They got what they asked for",

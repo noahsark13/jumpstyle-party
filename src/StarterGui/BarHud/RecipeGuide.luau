@@ -68,7 +68,8 @@ function RecipeGuide.needs(self: any, touched: { Instance }): { [string]: string
 		end
 	end
 	local needs = {}
-	if not glass then
+	local shakerOut = shaker ~= nil and (shaker:GetAttribute("Holder") == 0 or not GlassRules.isEmpty(shaker))
+	if not glass and (not recipe.shaken or shakerOut) then
 		needs[recipe.glass] = "Glass"
 	end
 	if recipe.shaken and not shaker and (not glass or GlassRules.isEmpty(glass)) then
@@ -81,7 +82,8 @@ function RecipeGuide.needs(self: any, touched: { Instance }): { [string]: string
 		end
 	end
 	for _, extra in recipe.extras do
-		if not glass or (glass:GetAttribute(extra) or 0) == 0 then
+		local missing = if glass then (glass:GetAttribute(extra) or 0) == 0 else not recipe.shaken
+		if missing then
 			needs[extra] = "Extra"
 		end
 	end
