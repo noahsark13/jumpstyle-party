@@ -1428,17 +1428,27 @@ local function canKeepHolding(player: Player, root: BasePart, model: Model): boo
 	return isStaff(player, root)
 end
 
+local function isAbandoned(model: Instance, now: number): boolean
+	local id = model:GetAttribute(TableShare.ATTRIBUTE)
+	if not id then
+		return false
+	end
+	local buyer = Players:GetPlayerByUserId(model:GetAttribute("BuyerId"))
+	return now - tableUsed[id] > if buyer then BottleService.IdleSeconds else BottleService.BuyerGoneSeconds
+end
+
 local function sweepTables(now: number)
-	for _, seat in seats:GetChildren() do
-		local id = seat:GetAttribute(TableShare.ATTRIBUTE)
-		if id and seat.Occupant then
+	for _, player in Players:GetPlayers() do
+		local id = TableShare.orderTableOf(player)
+		if id then
 			tableUsed[id] = now
 		end
 	end
 	for _, bottle in tableBottles do
-		local id = bottle.model:GetAttribute(TableShare.ATTRIBUTE)
-		local idle = id ~= nil and now - tableUsed[id] > BottleService.IdleSeconds
-		if idle or (bottle.emptiedAt and now - bottle.emptiedAt > BottleService.EmptySeconds) then
+		if
+			isAbandoned(bottle.model, now)
+			or (bottle.emptiedAt and now - bottle.emptiedAt > BottleService.EmptySeconds)
+		then
 			removeBottle(bottle)
 		end
 	end
@@ -1456,8 +1466,7 @@ local function sweep()
 	for _, glass in glasses do
 		local state = glass.model:GetAttribute("State")
 		if state == OPEN then
-			local id = glass.model:GetAttribute(TableShare.ATTRIBUTE)
-			if not id or now - tableUsed[id] > BottleService.IdleSeconds then
+			if not glass.model:GetAttribute(TableShare.ATTRIBUTE) or isAbandoned(glass.model, now) then
 				destroyGlass(glass)
 			end
 		elseif glass.model:GetAttribute("Holder") == 0 then

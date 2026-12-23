@@ -269,6 +269,10 @@ function Hud:tick()
 	self.fill.Size = UDim2.fromScale(math.clamp(left / view.length, 0, 1), 1)
 end
 
+function Hud:setHint(text: string?)
+	setText(self.hint, text)
+end
+
 function Hud:setReticle(position: Vector2?, radius: number?, steady: boolean?)
 	self.reticle.Visible = position ~= nil
 	if position and radius then

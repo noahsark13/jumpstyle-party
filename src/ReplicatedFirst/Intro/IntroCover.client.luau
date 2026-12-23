@@ -4,7 +4,10 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local RunService = game:GetService("RunService")
 
 local RESCUE_SECONDS = 45
-local LOGO_WAIT_SECONDS = 4
+local LOGO_WAIT_SECONDS = 5
+local LONGEST_FRAME = 0.1
+local LOGO_TRIES = 4
+local LOGO_RETRY_SECONDS = 0.5
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -20,6 +23,7 @@ local fill = title:WaitForChild("Fill")
 local white = fill:WaitForChild("Logo")
 local level = 0
 local logoReady = false
+local logoFetched = false
 local filling: RBXScriptConnection
 filling = RunService.PreRender:Connect(function(deltaTime: number)
 	local progress = gui:GetAttribute("Progress")
@@ -35,26 +39,46 @@ filling = RunService.PreRender:Connect(function(deltaTime: number)
 	end
 end)
 
-local function useBackup()
+local function showLogo(shown: boolean)
 	for _, holder in { empty, white } do
-		holder:WaitForChild("Image").Visible = false
-		holder:WaitForChild("Backup").Visible = true
+		holder:WaitForChild("Image").Visible = shown
+		holder:WaitForChild("Backup").Visible = not shown
+	end
+end
+
+local function fetchLogo(image: ImageLabel)
+	for _ = 1, LOGO_TRIES do
+		local status: Enum.AssetFetchStatus? = nil
+		ContentProvider:PreloadAsync({ image }, function(_, fetched)
+			status = fetched
+		end)
+		if status == Enum.AssetFetchStatus.Success then
+			logoFetched = true
+			return
+		end
+		warn(`[Intro] The logo didn't load: {status}`)
+		task.wait(LOGO_RETRY_SECONDS)
 	end
 end
 
 task.spawn(function()
+	local started = os.clock()
 	local image = empty:WaitForChild("Image")
-	task.spawn(function()
-		ContentProvider:PreloadAsync({ image })
-	end)
-	local deadline = os.clock() + LOGO_WAIT_SECONDS
-	while not image.IsLoaded and os.clock() < deadline do
-		task.wait()
+	task.spawn(fetchLogo, image)
+	local waited = 0
+	while gui.Parent and not (logoFetched or image.IsLoaded) do
+		waited += math.min(RunService.PreRender:Wait(), LONGEST_FRAME)
+		if waited >= LOGO_WAIT_SECONDS and not logoReady then
+			showLogo(false)
+			logoReady = true
+		end
 	end
-	if not image.IsLoaded then
-		useBackup()
+	if not gui.Parent then
+		return
 	end
+	showLogo(true)
 	logoReady = true
+	print(string.format("[Intro] Logo ready after %.1f s", os.clock() - started))
 end)
 
 task.wait(RESCUE_SECONDS)

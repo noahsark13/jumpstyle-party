@@ -1,12 +1,12 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TextChatService = game:GetService("TextChatService")
-local TextService = game:GetService("TextService")
 local UserService = game:GetService("UserService")
 
 local Config = require(ReplicatedStorage.Config.Profiles)
+local PlayerText = require(script.Parent.PlayerText)
 local Profiles = require(script.Parent.Profiles)
+local Reports = require(script.Parent.Reports)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestRemote = remotes:WaitForChild("Profile_Request") :: RemoteFunction
@@ -14,8 +14,6 @@ local changedRemote = remotes:WaitForChild("Profile_Changed") :: RemoteEvent
 
 local NOT_READY = "This profile isn't ready yet"
 local LOAD_FAILED = "Profiles can't be loaded right now"
-local FILTER_FAILED = "Couldn't check that text, try again"
-local FILTERED = "Roblox's text filter blocked that"
 
 local tokens: { [Player]: { left: number, at: number } } = {}
 local watching: { [Player]: Player } = {}
@@ -81,6 +79,9 @@ local function viewFor(viewer: Player, owner: Player, data: Profiles.Data)
 	local comments = {}
 	for index = #data.comments, 1, -1 do
 		local comment = data.comments[index]
+		if Reports.hides(viewer, Reports.commentKey(owner.UserId, comment.id)) then
+			continue
+		end
 		table.insert(comments, {
 			id = comment.id,
 			by = comment.by,
@@ -88,6 +89,7 @@ local function viewFor(viewer: Player, owner: Player, data: Profiles.Data)
 			at = comment.at,
 			text = comment.text,
 			mine = viewer == owner or comment.by == viewer.UserId,
+			wrote = comment.by == viewer.UserId,
 		})
 	end
 	return {
@@ -116,42 +118,22 @@ local function announce(owner: Player, except: Player?)
 	end
 end
 
-local function cleanText(player: Player, raw: unknown, most: number): (string?, string?)
-	if type(raw) ~= "string" or #raw > most * 4 then
-		return nil, nil
+local function dropRemoved(owner: Player, data: Profiles.Data): boolean
+	local dropped = false
+	for index = #data.comments, 1, -1 do
+		if Reports.isRemoved(Reports.commentKey(owner.UserId, data.comments[index].id)) then
+			table.remove(data.comments, index)
+			dropped = true
+		end
 	end
-	local length = utf8.len(raw)
-	if not length or length > most then
-		return nil, `Keep it under {most} characters`
-	end
-	local text = string.gsub(string.gsub(raw, "%s+", " "), "^%s*(.-)%s*$", "%1")
-	if text == "" then
-		return "", nil
-	end
-	local ok, filtered = pcall(function()
-		local result = TextService:FilterStringAsync(text, player.UserId, Enum.TextFilterContext.PublicChat)
-		return result:GetNonChatStringForBroadcastAsync()
-	end)
-	if not ok then
-		warn(`[Profiles] Filter failed: {filtered}`)
-		return nil, FILTER_FAILED
-	elseif filtered ~= text and not string.find(string.gsub(filtered, "[#%s%p]", ""), ".") then
-		return nil, FILTERED
-	end
-	return filtered, nil
-end
-
-local function mayChat(player: Player): boolean
-	local ok, can = pcall(function()
-		return TextChatService:CanUserChatAsync(player.UserId)
-	end)
-	return ok and can
+	return dropped
 end
 
 local actions = {}
 
 function actions.View(player: Player, owner: Player, data: Profiles.Data): string?
 	watching[player] = owner
+	dropRemoved(owner, data)
 	learnNames(data.comments)
 	return nil
 end
@@ -169,10 +151,10 @@ end
 function actions.Bio(player: Player, owner: Player, data: Profiles.Data, value: unknown): string?
 	if owner ~= player then
 		return "You can't do that"
-	elseif not mayChat(player) then
+	elseif not PlayerText.mayWrite(player) then
 		return "Your account can't write here"
 	end
-	local text, problem = cleanText(player, value, Config.Bio.MaxLength)
+	local text, problem = PlayerText.clean(player, value, Config.Bio.MaxLength)
 	if not text then
 		return problem or "You can't use that text"
 	end
@@ -198,10 +180,10 @@ function actions.Comment(player: Player, owner: Player, data: Profiles.Data, val
 		return `You can leave {rules.PerAuthor} comments on a profile`
 	end
 	commentedAt[player] = os.clock()
-	if not mayChat(player) then
+	if not PlayerText.mayWrite(player) then
 		return "Your account can't write here"
 	end
-	local text, problem = cleanText(player, value, rules.MaxLength)
+	local text, problem = PlayerText.clean(player, value, rules.MaxLength)
 	if not text or text == "" then
 		commentedAt[player] = nil
 		return problem or "Write something first"
@@ -302,6 +284,15 @@ Players.PlayerRemoving:Connect(function(player)
 	for viewer, owner in watching do
 		if owner == player then
 			watching[viewer] = nil
+		end
+	end
+end)
+
+Reports.Removed:Connect(function()
+	for _, owner in Players:GetPlayers() do
+		local session = Profiles.get(owner)
+		if session and session.loaded and dropRemoved(owner, session.data) then
+			announce(owner)
 		end
 	end
 end)

@@ -13,6 +13,10 @@ function Boards.releaseSeconds(body): number
 	return body.WindupSeconds + body.SnapSeconds * body.LetGoShare
 end
 
+function Boards.dartRing(spread: number): number
+	return D.RingMin + (D.RingMax - D.RingMin) * math.clamp(spread, 0, 1)
+end
+
 function Boards.dartHit(right: number, up: number)
 	local rings = D.Rings
 	local r = math.sqrt(right * right + up * up) / D.FaceRadius
@@ -37,10 +41,6 @@ end
 function Boards.dartScore(right: number, up: number): (number, string)
 	local hit = Boards.dartHit(right, up)
 	return hit.points, hit.label
-end
-
-function Boards.dartRing(spread: number): number
-	return D.RingMin + (D.RingMax - D.RingMin) * math.clamp(spread, 0, 1)
 end
 
 local SEGMENTS = {}

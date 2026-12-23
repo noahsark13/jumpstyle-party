@@ -16,7 +16,7 @@ end
 local function tipped(tip: Vector3, lean: Vector3, degrees: number, height: number, lip: number): CFrame
 	local angle = math.rad(degrees)
 	local up = lean * math.sin(angle) + UP * math.cos(angle)
-	local low = -(UP - up * UP:Dot(up)).Unit
+	local low = lean * math.cos(angle) - UP * math.sin(angle)
 	local right = lean:Cross(UP)
 	local base = tip - up * height - low * lip
 	return CFrame.fromMatrix(base, right, up, right:Cross(up))

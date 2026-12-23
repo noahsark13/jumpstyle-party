@@ -21,6 +21,10 @@
     "Settings_Change": { "$className": "RemoteEvent" },
     "Profile_Request": { "$className": "RemoteFunction" },
     "Profile_Changed": { "$className": "RemoteEvent" },
+    "Photo_Action": { "$className": "RemoteEvent" },
+    "Photo_Event": { "$className": "RemoteEvent" },
+    "Photo_Request": { "$className": "RemoteFunction" },
+    "Report_Request": { "$className": "RemoteFunction" },
     "Intro_Enter": { "$className": "RemoteEvent" }
   }
 }

@@ -106,9 +106,7 @@ function Darts.run(station)
 			thrower = thrower.UserId,
 			round = round,
 			dart = #thrown + 1,
-			hint = if mine
-				then "Aim, hold to close the ring, let go to throw · the dart lands inside the ring"
-				else nil,
+			hint = if mine then "Hold to focus · let go to throw inside the ring" else nil,
 		}
 	end
 
@@ -135,7 +133,6 @@ function Darts.run(station)
 			right = right,
 			up = up,
 			label = hit.label,
-			perfect = aim.spread <= D.PerfectShare,
 			thrower = thrower.UserId,
 			index = dart,
 		})

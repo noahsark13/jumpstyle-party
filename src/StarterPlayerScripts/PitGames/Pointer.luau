@@ -1,6 +1,25 @@
+local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Pointer = {}
+
+local cursorHidden = false
+
+function Pointer.hideCursor(hidden: boolean)
+	if hidden ~= cursorHidden then
+		cursorHidden = hidden
+		UserInputService.MouseIconEnabled = not hidden
+	end
+end
+
+function Pointer.isBelow(position: Vector2?, bottom: number): boolean
+	return position ~= nil and position.Y > bottom - GuiService:GetGuiInset().Y
+end
+
+function Pointer.drift(clock: number, seconds: number, seed: number): number
+	return math.clamp(math.noise(clock / seconds, seed) * 2, -1, 1)
+end
 
 function Pointer.ray(position: Vector2): Ray
 	return Workspace.CurrentCamera:ScreenPointToRay(position.X, position.Y)

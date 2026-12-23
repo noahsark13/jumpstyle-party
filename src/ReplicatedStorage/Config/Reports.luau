@@ -1,0 +1,22 @@
+return {
+	MostPerVisit = 20,
+	GapSeconds = 2,
+	QueueMost = 300,
+	RemovedMost = 2000,
+	HiddenMost = 300,
+	RefreshSeconds = 60,
+	LoadWaitSeconds = 20,
+	ShownAtOnce = 50,
+	SureSeconds = 3,
+	Text = {
+		sent = "Reported. You won't see it again",
+		failed = "Couldn't send that report, try again",
+		slow = "Wait a few seconds and try again",
+		most = "That's enough reports for this visit",
+		gone = "That's already gone",
+		own = "You can't report your own",
+		removed = "Taken down for everyone",
+		kept = "Kept up",
+		cantPost = "That photo was taken down",
+	},
+}

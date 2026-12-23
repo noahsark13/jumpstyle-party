@@ -1,0 +1,488 @@
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
+
+local Albums = require(script.Parent.Albums)
+local BackText = require(script.Parent.BackText)
+local Config = require(ReplicatedStorage.Config.Photos)
+local PhotoPublisher = require(script.Parent.PhotoPublisher)
+local PlayerText = require(ServerScriptService.Profiles.PlayerText)
+local ReportConfig = require(ReplicatedStorage.Config.Reports)
+local Reports = require(ServerScriptService.Profiles.Reports)
+local Snapshot = require(script.Parent.Snapshot)
+local Wall = require(script.Parent.Wall)
+
+local Disposable = Config.Disposable
+local Permanent = Config.Permanent
+
+type Bag = {
+	camera: string?,
+	shots: number?,
+	cameraTool: Tool?,
+	heldTool: Tool?,
+	pinnedAt: number,
+	shotAt: number,
+	windowStart: number,
+	requests: number,
+	shared: { [number]: number },
+}
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local actionRemote = remotes:WaitForChild("Photo_Action")
+local eventRemote = remotes:WaitForChild("Photo_Event")
+
+local requestRemote = remotes:WaitForChild("Photo_Request")
+local board = Workspace:WaitForChild("Club"):WaitForChild("PhotoWall"):WaitForChild("Board")
+
+local bags: { [Player]: Bag } = {}
+local nextFree: { [number]: number } = {}
+
+local function notify(player: Player, key: string)
+	eventRemote:FireClient(player, { kind = "Notice", key = key })
+end
+
+local function makeTool(player: Player, name: string, tip: string, item: string): Tool?
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then
+		return nil
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = name
+	tool.ToolTip = tip
+	tool.RequiresHandle = false
+	tool.CanBeDropped = false
+	tool:SetAttribute("PhotoItem", item)
+	tool.Parent = backpack
+	return tool
+end
+
+local function isCarried(player: Player, tool: Tool?): boolean
+	if not tool then
+		return false
+	end
+	local parent = tool.Parent
+	return parent ~= nil and (parent == player.Character or parent == player:FindFirstChildOfClass("Backpack"))
+end
+
+local function pack(player: Player)
+	local bag = bags[player]
+	if not bag then
+		return
+	end
+	if bag.camera and not isCarried(player, bag.cameraTool) then
+		local kind = Config[bag.camera]
+		bag.cameraTool = makeTool(player, kind.Name, kind.Tip, "Camera")
+		if bag.cameraTool then
+			bag.cameraTool:SetAttribute("Shots", bag.shots)
+		end
+	end
+end
+
+local function sendAlbum(player: Player)
+	eventRemote:FireClient(player, { kind = "Album", ids = Albums.ids(player) })
+end
+
+local function handOver(player: Player, bag: Bag, kind: string)
+	if bag.cameraTool then
+		bag.cameraTool:Destroy()
+		bag.cameraTool = nil
+	end
+	bag.camera = kind
+	bag.shots = if kind == "Disposable" then Disposable.Shots else nil
+	pack(player)
+end
+
+local function own(player: Player)
+	local bag = bags[player]
+	if bag and bag.camera ~= "Permanent" then
+		handOver(player, bag, "Permanent")
+	end
+end
+
+local function takeDisposable(player: Player)
+	local bag = bags[player]
+	if not bag then
+		return
+	elseif bag.camera then
+		notify(player, "have")
+		return
+	end
+	local left = (nextFree[player.UserId] or 0) - os.clock()
+	if left > 0 then
+		eventRemote:FireClient(player, { kind = "Wait", seconds = left })
+		return
+	end
+	nextFree[player.UserId] = os.clock() + Disposable.WaitSeconds
+	handOver(player, bag, "Disposable")
+	notify(player, "took")
+end
+
+local function buyPermanent(player: Player)
+	local bag = bags[player]
+	if not bag then
+		return
+	elseif bag.camera == "Permanent" then
+		notify(player, "owned")
+	elseif Permanent.PassId == 0 then
+		notify(player, "notOnSale")
+	else
+		MarketplaceService:PromptGamePassPurchase(player, Permanent.PassId)
+	end
+end
+
+local function useShot(player: Player, bag: Bag)
+	if not bag.shots then
+		return
+	end
+	bag.shots -= 1
+	local tool = bag.cameraTool
+	tool:SetAttribute("Shots", bag.shots)
+	if bag.shots > 0 then
+		return
+	end
+	task.delay(Disposable.EmptySeconds, function()
+		if bags[player] == bag and bag.camera == "Disposable" and bag.shots == 0 then
+			bag.camera = nil
+			bag.shots = nil
+			if bag.cameraTool then
+				bag.cameraTool:Destroy()
+				bag.cameraTool = nil
+			end
+			notify(player, "empty")
+		end
+	end)
+end
+
+local function putAway(bag: Bag, id: string?): boolean
+	local tool = bag.heldTool
+	if not tool or (id and tool:GetAttribute("PhotoId") ~= id) then
+		return false
+	end
+	bag.heldTool = nil
+	tool:Destroy()
+	return true
+end
+
+local function hold(player: Player, bag: Bag, id: any)
+	if type(id) ~= "string" or putAway(bag, id) or not Albums.get(player, id) then
+		return
+	end
+	putAway(bag)
+	local tool = makeTool(player, Config.PhotoName, Config.PhotoTip, "Photo")
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if tool then
+		tool:SetAttribute("PhotoId", id)
+		bag.heldTool = tool
+		if humanoid then
+			humanoid:EquipTool(tool)
+		end
+	end
+end
+
+local function shoot(player: Player, bag: Bag)
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	local tool = bag.cameraTool
+	if not head or not tool or tool.Parent ~= character then
+		return
+	elseif bag.shots == 0 then
+		return
+	end
+	local now = os.clock()
+	if now - bag.shotAt < Config.ShotSeconds then
+		return
+	elseif Albums.isFull(player) then
+		notify(player, "full")
+		return
+	end
+	bag.shotAt = now
+	local id = HttpService:GenerateGUID(false)
+	Albums.add(player, Snapshot.take(id, player))
+	useShot(player, bag)
+	eventRemote:FireAllClients({ kind = "Shot", userId = player.UserId, id = id })
+	sendAlbum(player)
+end
+
+local function share(player: Player, bag: Bag, id: any, userId: any): (boolean, string)
+	local photo = if type(id) == "string" then Albums.get(player, id) else nil
+	local target = if type(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+	if not photo then
+		return false, Config.Text.shareFailed
+	elseif not player:GetAttribute("PhotoSharing") then
+		return false, Config.Text.noSaving
+	elseif Reports.isRemoved(Reports.photoKey(photo.id)) then
+		return false, ReportConfig.Text.cantPost
+	elseif not target or not bags[target] then
+		return false, Config.Text.shareGone
+	elseif not photo.image then
+		return false, Config.Text.notSaved
+	elseif Albums.get(target, photo.id) then
+		return false, Config.Text.shareHave
+	elseif not target:GetAttribute("PhotoSharing") then
+		return false, Config.Text.shareCant
+	elseif Albums.isFull(target) then
+		return false, Config.Text.theirsFull
+	end
+	local sent = bag.shared[target.UserId] or 0
+	if sent >= Config.Share.MostPerPlayer then
+		return false, Config.Text.shareMost
+	end
+	bag.shared[target.UserId] = sent + 1
+	Albums.add(target, table.clone(photo))
+	sendAlbum(target)
+	eventRemote:FireClient(target, { kind = "Got", name = player.DisplayName })
+	return true, `Sent to {target.DisplayName}`
+end
+
+local function bin(player: Player, bag: Bag, id: any)
+	if type(id) == "string" and Albums.get(player, id) then
+		putAway(bag, id)
+		Albums.remove(player, id)
+		sendAlbum(player)
+	end
+end
+
+local function pin(player: Player, bag: Bag, id: any, raw: any): (boolean, string)
+	local photo = if type(id) == "string" then Albums.get(player, id) else nil
+	local root = player.Character and player.Character.PrimaryPart
+	if not photo then
+		return false, Config.Text.wallGone
+	elseif not player:GetAttribute("PhotoSharing") then
+		return false, Config.Text.noSaving
+	elseif Reports.isRemoved(Reports.photoKey(photo.id)) then
+		return false, ReportConfig.Text.cantPost
+	elseif not Snapshot.isKept(photo) then
+		return false, Config.Text.notSaved
+	elseif not root or (root.Position - board.Position).Magnitude > Config.Wall.ReachDistance then
+		return false, Config.Text.wallFar
+	elseif os.clock() - bag.pinnedAt < Config.Wall.GapSeconds then
+		return false, Config.Text.slow
+	end
+	bag.pinnedAt = os.clock()
+	local boxes, problem = {}, nil
+	if type(raw) == "table" and #raw > 0 then
+		if not player:GetAttribute("PhotoSharing") or not PlayerText.mayWrite(player) then
+			return false, Config.Text.noWriting
+		end
+		boxes, problem = BackText.read(player, raw)
+		if not boxes then
+			bag.pinnedAt = -math.huge
+			return false, problem or Config.Text.wallFailed
+		end
+	end
+	local refused, swapped = Wall.pin(player, photo, boxes)
+	return refused == nil, Config.Text[refused or if swapped then "swapped" else "pinned"]
+end
+
+local function unpin(player: Player, id: any): (boolean, string)
+	if type(id) ~= "string" then
+		return false, Config.Text.wallGone
+	end
+	local refused = Wall.unpin(id, player.UserId, player:GetAttribute("PhotoModerator") == true)
+	return refused == nil, Config.Text[refused or "unpinned"]
+end
+
+local function ownShot(player: Player, id: any): Snapshot.Record?
+	local photo = if type(id) == "string" then Albums.find(id) else nil
+	return if photo and photo.by == player.UserId and not photo.image then photo else nil
+end
+
+local function publish(player: Player, id: any, raw: any): string?
+	if not ownShot(player, id) or type(raw) ~= "table" then
+		return "uploadFailed"
+	elseif not player:GetAttribute("PhotoSharing") then
+		return "noSaving"
+	end
+	local assetId, problem = PhotoPublisher.publish(player, raw.pixels, raw.side)
+	if not assetId then
+		return problem
+	end
+	local photo = ownShot(player, id)
+	if not photo then
+		return "uploadFailed"
+	end
+	Albums.setImage(photo.id, assetId)
+	eventRemote:FireAllClients({ kind = "Image", id = photo.id, image = assetId })
+	return nil
+end
+
+local function recordFor(id: any): { [string]: any }?
+	local photo = if type(id) == "string" then Albums.find(id) or Wall.find(id) else nil
+	if not photo then
+		return nil
+	end
+	return table.clone(photo)
+end
+
+local function maySharePhotos(player: Player): boolean
+	local ok, policy = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	if not ok then
+		warn(`[Photos] Policy check failed: {policy}`)
+		return false
+	end
+	return policy.IsContentSharingAllowed == true
+end
+
+local function isModerator(player: Player): boolean
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(function()
+		return player:GetRankInGroup(game.CreatorId)
+	end)
+	return ok and rank >= Config.Wall.ModeratorRank
+end
+
+local function aim(player: Player, bag: Bag, mode: any)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local ready = bag.cameraTool and bag.cameraTool.Parent == character
+	character:SetAttribute("PhotoAim", if ready and (mode == "Eye" or mode == "Selfie") then mode else nil)
+end
+
+local function allowed(bag: Bag): boolean
+	local now = os.clock()
+	if now - bag.windowStart >= 1 then
+		bag.windowStart = now
+		bag.requests = 0
+	end
+	bag.requests += 1
+	return bag.requests <= Config.MaxRequestsPerSecond
+end
+
+requestRemote.OnServerInvoke = function(player: Player, action: any, id: any, raw: any)
+	local bag = bags[player]
+	if not bag or not allowed(bag) then
+		return { ok = false, message = Config.Text.slow, busy = true }
+	elseif action == "Get" then
+		return { ok = true, photo = recordFor(id) }
+	elseif action == "Album" then
+		return { ok = true, ids = Albums.ids(player) }
+	elseif action == "Pin" then
+		local ok, message = pin(player, bag, id, raw)
+		return { ok = ok, message = message }
+	elseif action == "Share" then
+		local ok, message = share(player, bag, id, raw)
+		return { ok = ok, message = message }
+	elseif action == "Publish" then
+		local problem = publish(player, id, raw)
+		return { ok = problem == nil, key = problem }
+	elseif action == "Unpin" then
+		local ok, message = unpin(player, id)
+		return { ok = ok, message = message }
+	end
+	return { ok = false }
+end
+
+actionRemote.OnServerEvent:Connect(function(player: Player, action: any, a: any)
+	local bag = bags[player]
+	if not bag then
+		return
+	end
+	if not allowed(bag) then
+		return
+	end
+	if action == "Shoot" then
+		shoot(player, bag)
+	elseif action == "Bin" then
+		bin(player, bag, a)
+	elseif action == "Hold" then
+		hold(player, bag, a)
+	elseif action == "Aim" then
+		aim(player, bag, a)
+	end
+end)
+
+local function ownsPass(player: Player): boolean
+	if Permanent.PassId == 0 then
+		return false
+	end
+	local ok, result = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, Permanent.PassId)
+	end)
+	if not ok then
+		warn(`[Photos] Camera pass check failed: {result}`)
+		return false
+	end
+	return result
+end
+
+local function join(player: Player)
+	if bags[player] then
+		return
+	end
+	bags[player] = {
+		camera = nil,
+		shots = nil,
+		cameraTool = nil,
+		heldTool = nil,
+		pinnedAt = -math.huge,
+		shotAt = -math.huge,
+		windowStart = 0,
+		requests = 0,
+		shared = {},
+	}
+	player.CharacterAdded:Connect(function()
+		player:WaitForChild("Backpack")
+		bags[player].heldTool = nil
+		pack(player)
+	end)
+	player:SetAttribute("PhotoModerator", isModerator(player))
+	player:SetAttribute("PhotoSharing", maySharePhotos(player))
+	if ownsPass(player) then
+		own(player)
+	end
+end
+
+Albums.Loaded:Connect(sendAlbum)
+Albums.start()
+Wall.start()
+Players.PlayerAdded:Connect(join)
+for _, player in Players:GetPlayers() do
+	task.spawn(join, player)
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+	if purchased and passId == Permanent.PassId then
+		own(player)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	bags[player] = nil
+end)
+
+local function addPickup(pickup: Instance, kind, onTriggered: (Player) -> ())
+	local part = if pickup:IsA("Model") then pickup.PrimaryPart else pickup
+	if not part then
+		return
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = kind.PickupText
+	prompt.ObjectText = kind.Name
+	prompt.MaxActivationDistance = Config.PickupDistance
+	prompt.RequiresLineOfSight = false
+	prompt.Triggered:Connect(onTriggered)
+	prompt.Parent = part
+end
+
+local function watchPickups(kind, onTriggered: (Player) -> ())
+	CollectionService:GetInstanceAddedSignal(kind.PickupTag):Connect(function(pickup)
+		addPickup(pickup, kind, onTriggered)
+	end)
+	for _, pickup in CollectionService:GetTagged(kind.PickupTag) do
+		addPickup(pickup, kind, onTriggered)
+	end
+end
+
+watchPickups(Disposable, takeDisposable)
+watchPickups(Permanent, buyPermanent)

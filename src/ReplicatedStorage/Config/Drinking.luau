@@ -36,7 +36,7 @@ return {
 		yawSeconds = 3.7,
 		fovDegrees = 5,
 		fovSeconds = 4.3,
-		blur = 9,
+		blur = 5,
 		blurSeconds = 3.1,
 		saturation = 0.22,
 		warmth = rgb(255, 226, 190),

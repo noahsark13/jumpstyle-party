@@ -6,11 +6,13 @@ local SETTLE_SECONDS = 0.1
 local Stand = {}
 
 local latest = nil
+local startedAt = -math.huge
 local blocked: Humanoid? = nil
 
 function Stand.go(humanoid: Humanoid, spot: Vector3, place: boolean)
 	local token = {}
 	latest = token
+	startedAt = os.clock()
 	humanoid:UnequipTools()
 	task.spawn(function()
 		if humanoid.SeatPart then
@@ -35,6 +37,16 @@ function Stand.go(humanoid: Humanoid, spot: Vector3, place: boolean)
 			humanoid:MoveTo(spot)
 		end
 	end)
+end
+
+function Stand.finish(humanoid: Humanoid, spot: Vector3, seconds: number)
+	local root = humanoid.RootPart
+	local character = humanoid.Parent
+	if not root or not character or humanoid.SeatPart or os.clock() - startedAt < seconds then
+		return
+	end
+	character:PivotTo(root.CFrame.Rotation + spot)
+	humanoid:MoveTo(spot)
 end
 
 function Stand.keep(humanoid: Humanoid?)

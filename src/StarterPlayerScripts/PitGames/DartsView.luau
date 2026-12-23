@@ -1,11 +1,15 @@
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
+local HandSway = require(script.Parent.HandSway)
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local Pointer = require(script.Parent.Pointer)
 local Stand = require(script.Parent.Stand)
 local ThrowBody = require(script.Parent.ThrowBody)
@@ -22,12 +26,18 @@ function DartsView.new(ctx)
 		ctx = ctx,
 		view = nil,
 		model = nil,
-		pointer = nil,
+		look = Vector2.zero,
+		moved = 0,
+		dragFrom = nil,
+		locked = false,
+		freed = false,
 		holding = false,
-		holdSince = 0,
+		sway = HandSway.new(),
 		thrown = {},
 		walked = nil,
 		turning = false,
+		turnAt = 0,
+		asideAt = nil,
 		cleared = {},
 	}, DartsView)
 end
@@ -39,6 +49,10 @@ end
 
 function DartsView:release()
 	self.holding = false
+end
+
+local function screenStill(): boolean
+	return GuiService.ReducedMotionEnabled or not PlayerSettings.get("CameraMovement")
 end
 
 local function throwing(view): boolean
@@ -94,6 +108,11 @@ function DartsView:setView(view)
 	end
 	if not view then
 		self.walked = nil
+		self.freed = false
+		self.look = Vector2.zero
+	end
+	if not throwing(view) then
+		self:lockMouse()
 	end
 	local turnKey = view and view.active and `{view.model}/{view.round}`
 	if turnKey and turnKey ~= self.walked and self.model then
@@ -108,8 +127,11 @@ function DartsView:setView(view)
 		local humanoid = localHumanoid()
 		if view and view.thrower and self.model and humanoid then
 			humanoid:MoveTo(spotOf(self.model, D.AsideSpot))
-			humanoid.MoveToFinished:Once(function(reached)
-				self.turning = reached and self.view ~= nil and not throwing(self.view)
+			self.asideAt = os.clock()
+			humanoid.MoveToFinished:Once(function()
+				self.asideAt = nil
+				self.turning = self.view ~= nil and not throwing(self.view)
+				self.turnAt = os.clock()
 			end)
 		end
 	end
@@ -119,6 +141,10 @@ function DartsView:boardPoint(right: number, up: number): Vector3
 	return Boards.dartPoint(self.model :: Model, right, up)
 end
 
+function DartsView:fov(): number
+	return D.CameraFov + (D.FocusFov - D.CameraFov) * self.sway.focus
+end
+
 function DartsView:camera()
 	local model = self.model
 	if not model or not throwing(self.view) then
@@ -126,26 +152,39 @@ function DartsView:camera()
 	end
 	local spot = D.CameraSpot
 	local eye = (model:GetPivot() * CFrame.new(spot[1], spot[2], spot[3])).Position
-	local centre = Boards.dartFace(model).Position
-	return CFrame.lookAt(eye, centre), D.CameraFov
+	local at = if screenStill() then self.look else self:aimPoint()
+	return CFrame.lookAt(eye, Boards.dartPoint(model, at.X, at.Y)), self:fov()
 end
 
-function DartsView:aimPoint(): Vector2?
-	local model = self.model
-	if not model or not self.pointer then
-		return nil
-	end
-	local face = Boards.dartFace(model)
-	local hit = Pointer.onPlane(self.pointer, face.Position, face.LookVector)
-	if not hit then
-		return nil
-	end
-	local here = face:PointToObjectSpace(hit)
-	return Vector2.new(math.clamp(-here.X, -D.AimLimit, D.AimLimit), math.clamp(here.Y, -D.AimLimit, D.AimLimit))
+function DartsView:aimPoint(): Vector2
+	return self.look + self.sway:offset()
 end
 
-function DartsView:spread(): number
-	return if self.holding then 1 - Pointer.sweep(os.clock() - self.holdSince, D.RingPeriod) else 1
+function DartsView:turn(moved: Vector2, perPixel: number)
+	self.moved += moved.Magnitude * perPixel
+	self.look = Vector2.new(
+		math.clamp(self.look.X + moved.X * perPixel, -D.AimLimit, D.AimLimit),
+		math.clamp(self.look.Y - moved.Y * perPixel, -D.AimLimit, D.AimLimit)
+	)
+end
+
+function DartsView:lockMouse()
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local mine = throwing(self.view)
+	local lock = mine and not self.freed and not touch
+	if lock then
+		if self.locked then
+			self:turn(UserInputService:GetMouseDelta(), D.AimPerPixel * self:fov() / D.CameraFov)
+		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	elseif self.locked then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
+	self.locked = lock
+	Pointer.hideCursor(lock)
+	if mine and self.view.active and not touch then
+		self.ctx.hud:setHint(if lock then self.view.hint .. D.LockedHint else D.FreeHint)
+	end
 end
 
 function DartsView:face(dt: number)
@@ -158,13 +197,21 @@ function DartsView:face(dt: number)
 	local stand = Vector3.new(spot.X, root.Position.Y, spot.Z)
 	if (stand - root.Position).Magnitude < D.FaceWithin then
 		ThrowBody.turnTo(root, stand, Boards.dartFace(self.model).Position, dt, D.FaceFollow)
+	else
+		Stand.finish(humanoid, stand, D.WalkSeconds)
 	end
 end
 
 function DartsView:watch(dt: number)
 	local humanoid = localHumanoid()
 	local root = humanoid and humanoid.RootPart
-	if not root or humanoid.MoveDirection.Magnitude > 0.1 or humanoid.Sit then
+	if not root or humanoid.Sit then
+		self.turning = false
+		return
+	elseif humanoid.MoveDirection.Magnitude > 0.1 then
+		if os.clock() - self.turnAt < D.StopSeconds then
+			return
+		end
 		self.turning = false
 		return
 	end
@@ -174,8 +221,18 @@ end
 function DartsView:frame(dt: number)
 	local view = self.view
 	if self.model and throwing(view) then
+		self.sway:step(dt, self.holding, self.moved)
+		self.moved = 0
+		self:lockMouse()
 		self:face(dt)
 		self:clearLane()
+	elseif self.model and self.asideAt then
+		local humanoid = localHumanoid()
+		local root = humanoid and humanoid.RootPart
+		if root and os.clock() - self.asideAt > D.AsideSeconds then
+			self.asideAt = nil
+			humanoid:MoveTo(root.Position)
+		end
 	elseif self.model and self.turning then
 		self:watch(dt)
 	end
@@ -183,42 +240,49 @@ function DartsView:frame(dt: number)
 		return
 	end
 	local aim = self:aimPoint()
-	if not aim then
-		self.ctx.hud:setReticle(nil)
-		return
-	end
 	local camera = Workspace.CurrentCamera
-	local spread = self:spread()
 	local screen, onScreen = camera:WorldToScreenPoint(self:boardPoint(aim.X, aim.Y))
 	if not onScreen then
 		self.ctx.hud:setReticle(nil)
 		return
 	end
-	local edge = camera:WorldToScreenPoint(self:boardPoint(aim.X + Boards.dartRing(spread), aim.Y))
+	local spread = self.sway:spread()
+	local ring = Boards.dartRing(spread)
+	local edge = camera:WorldToScreenPoint(self:boardPoint(aim.X + ring, aim.Y))
 	local radius = (Vector2.new(edge.X, edge.Y) - Vector2.new(screen.X, screen.Y)).Magnitude
-	self.ctx.hud:setReticle(Vector2.new(screen.X, screen.Y), radius, spread <= D.PerfectShare)
+	self.ctx.hud:setReticle(Vector2.new(screen.X, screen.Y), radius, spread < D.TightShare)
 end
 
 function DartsView:input(kind: string, position: Vector2?)
-	if position then
-		self.pointer = position
-	end
 	local view = self.view
-	if not view or not view.active then
+	if not throwing(view) then
 		return
 	end
-	if kind == "Press" and not self.holding and self:aimPoint() then
-		self.holding = true
-		self.holdSince = os.clock()
-	elseif kind == "Release" and self.holding then
-		local aim = self:aimPoint()
-		local spread = self:spread()
-		self:release()
-		if aim then
-			self.ctx.send("Throw", { right = aim.X, up = aim.Y, spread = spread })
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	if kind == "Move" then
+		if touch and self.dragFrom and position then
+			self:turn(position - self.dragFrom, D.AimPerPixelTouch)
+			self.dragFrom = position
 		end
+		return
 	elseif kind == "Cancel" then
 		self:release()
+		self.freed = true
+		return
+	elseif kind == "Press" and self.freed then
+		self.freed = false
+		return
+	end
+	if kind == "Press" then
+		self.dragFrom = position
+		self.holding = view.active
+	elseif kind == "Release" then
+		self.dragFrom = nil
+		if self.holding and view.active then
+			local aim = self:aimPoint()
+			self:release()
+			self.ctx.send("Throw", { right = aim.X, up = aim.Y, spread = self.sway:spread() })
+		end
 	end
 end
 
@@ -260,8 +324,10 @@ function DartsView:fly(model: Model, payload, own: boolean)
 	local face = Boards.dartFace(model)
 	local normal = face.LookVector
 	local target = Boards.dartPoint(model, payload.right, payload.up) - normal * 0.03
-	local spot = D.ThrowSpot
-	local start = ThrowBody.hand(model) or (model:GetPivot() * CFrame.new(spot[1], spot[2] + 5, spot[3])).Position
+	local spot, hand = D.ThrowSpot, D.HandOffset
+	local start = if own
+		then Workspace.CurrentCamera.CFrame * Vector3.new(hand[1], hand[2], hand[3])
+		else ThrowBody.hand(model) or (model:GetPivot() * CFrame.new(spot[1], spot[2] + 5, spot[3])).Position
 	local tilt = CFrame.Angles(math.rad(random:NextNumber(-7, 7)), math.rad(random:NextNumber(-7, 7)), 0)
 	local rest = CFrame.lookAt(target, target + normal) * tilt
 	local dart = pieces:WaitForChild("Dart"):Clone()
@@ -300,8 +366,7 @@ function DartsView:fly(model: Model, payload, own: boolean)
 			trail.Enabled = false
 		end
 		if own then
-			local text = if payload.perfect then `{payload.label}  ·  Perfect` else payload.label
-			self.ctx.hud:flash(text, 1.1, false)
+			self.ctx.hud:flash(payload.label, 1.1, false)
 		else
 			pop(dart, payload)
 		end

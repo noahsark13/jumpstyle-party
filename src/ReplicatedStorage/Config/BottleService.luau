@@ -177,8 +177,9 @@ return {
 	OrderReach = 9,
 	TableHeightReach = 6,
 	ReturnReach = 10,
-	EmptySeconds = 20,
-	IdleSeconds = 120,
+	EmptySeconds = 60,
+	IdleSeconds = 900,
+	BuyerGoneSeconds = 120,
 	Arrival = { lift = 0.7, seconds = 2 },
 	Tables = {
 		parts = { "wood", "walnut" },

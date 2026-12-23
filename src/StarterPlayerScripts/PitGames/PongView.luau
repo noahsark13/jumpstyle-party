@@ -11,6 +11,7 @@ local Pointer = require(script.Parent.Pointer)
 local PongSim = require(ReplicatedStorage.PitGames.PongSim)
 local Stand = require(script.Parent.Stand)
 local ThrowBody = require(script.Parent.ThrowBody)
+local Tipsy = require(script.Parent.Tipsy)
 
 local barScripts = script.Parent.Parent:WaitForChild("Bar")
 local ArmReach = require(barScripts:WaitForChild("ArmReach"))
@@ -30,11 +31,19 @@ function PongView.new(ctx)
 		model = nil,
 		pointer = nil,
 		meterSince = nil,
+		tipsy = Tipsy.new(),
 		thrown = false,
 		touching = false,
 		marker = nil,
 		dots = {},
 		walked = nil,
+		yaw = 0,
+		pitch = G.Watch.Pitch,
+		distance = G.Watch.Distance,
+		dragFrom = nil,
+		seat = nil,
+		seatFov = G.CameraFov,
+		seatAt = 0,
 		blur = Lighting:WaitForChild("PongBlur") :: BlurEffect,
 	}, PongView)
 end
@@ -77,7 +86,8 @@ end
 
 function PongView:face(dt: number)
 	local character = Players.LocalPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = humanoid and humanoid.RootPart
 	if not root then
 		return
 	end
@@ -86,6 +96,8 @@ function PongView:face(dt: number)
 	if (stand - root.Position).Magnitude < G.FaceWithin then
 		local toward = stand - self.model:GetPivot().RightVector * self.view.side
 		ThrowBody.turnTo(root, stand, toward, dt, G.FaceFollow)
+	else
+		Stand.finish(humanoid, stand, G.WalkSeconds)
 	end
 end
 
@@ -101,13 +113,64 @@ function PongView:setView(view)
 	if not view then
 		self.blur.Size = 0
 		self.blur.Enabled = false
+		self.tipsy = Tipsy.new()
+		Pointer.hideCursor(false)
 		self.walked = nil
+		self.seat = nil
+		self.dragFrom = nil
+		self.yaw = 0
+		self.pitch = G.Watch.Pitch
+		self.distance = G.Watch.Distance
 	end
 	local side = view and view.side
 	local key = view and side and `{view.model}/{side}/{view.stand}`
 	if key and key ~= self.walked and self.model then
 		self.walked = key
 		self:walk()
+	end
+end
+
+function PongView:throwing(): boolean
+	return self.model ~= nil and self.model:GetAttribute("Thrower") == Players.LocalPlayer.UserId
+end
+
+function PongView:watching(): boolean
+	return self.view ~= nil and self.view.side ~= nil and not self:throwing()
+end
+
+function PongView:watchCamera(pivot: CFrame, side: number): CFrame
+	local focus = pivot * Vector3.new(0, G.TableHeight + G.Watch.LookUp, 0)
+	local yaw, pitch = math.rad(self.yaw), math.rad(self.pitch)
+	local flat = math.cos(pitch)
+	local out =
+		pivot:VectorToWorldSpace(Vector3.new(side * math.cos(yaw) * flat, math.sin(pitch), side * math.sin(yaw) * flat))
+	local ignored = { pit(), Workspace.CurrentCamera }
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(ignored, other.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = ignored
+	params.RespectCanCollide = true
+	local hit = Workspace:Raycast(focus, out * (self.distance + G.Watch.WallGap), params)
+	local distance = if hit then math.max(hit.Distance - G.Watch.WallGap, G.Watch.WallGap) else self.distance
+	return CFrame.lookAt(focus + out * distance, focus)
+end
+
+function PongView:look(kind: string, position: Vector2?, wheel: number?)
+	local W = G.Watch
+	if kind == "Zoom" and wheel then
+		self.distance = math.clamp(self.distance - wheel * W.ZoomStep, W.DistanceMin, W.DistanceMax)
+	elseif kind == "Press" or kind == "LookStart" then
+		self.dragFrom = position
+	elseif kind == "Release" or kind == "LookEnd" then
+		self.dragFrom = nil
+	elseif kind == "Move" and position and self.dragFrom then
+		local moved = position - self.dragFrom
+		self.dragFrom = position
+		self.yaw += moved.X * W.DegreesPerPixel
+		self.pitch = math.clamp(self.pitch + moved.Y * W.DegreesPerPixel, W.PitchMin, W.PitchMax)
 	end
 end
 
@@ -118,9 +181,21 @@ function PongView:camera()
 		return nil
 	end
 	local pivot = model:GetPivot()
-	local eye = (pivot * CFrame.new(side * G.CameraBack, G.CameraHeight, side * G.CameraSide)).Position
-	local look = (pivot * CFrame.new(-side * G.CameraLookX, G.TableHeight, 0)).Position
-	return CFrame.lookAt(eye, look), G.CameraFov
+	local goal, fov
+	if self:throwing() then
+		local eye = (pivot * CFrame.new(side * G.CameraBack, G.CameraHeight, side * G.CameraSide)).Position
+		local look = (pivot * CFrame.new(-side * G.CameraLookX, G.TableHeight, 0)).Position
+		goal, fov = CFrame.lookAt(eye, look), G.CameraFov
+	else
+		goal, fov = self:watchCamera(pivot, side), G.Watch.Fov
+	end
+	local now = os.clock()
+	local share = 1 - math.exp(-(now - self.seatAt) * G.CameraEase)
+	self.seatAt = now
+	self.seatFov = if self.seat then self.seatFov + (fov - self.seatFov) * share else fov
+	self.seat = if self.seat then self.seat:Lerp(goal, share) else goal
+	local inside = pivot:PointToObjectSpace(self.seat.Position).X * side < G.Watch.ShowSelfInside
+	return self.seat * self.tipsy:camera(), self.seatFov, inside
 end
 
 function PongView:aimPoint(): Vector2?
@@ -135,20 +210,18 @@ function PongView:aimPoint(): Vector2?
 		return nil
 	end
 	local here = pivot:PointToObjectSpace(hit)
-	return Vector2.new(here.X, here.Z)
+	return Vector2.new(here.X, here.Z) + self.tipsy:aim()
 end
 
 function PongView:power(): number
-	return if self.meterSince then Pointer.sweep(os.clock() - self.meterSince, G.PowerPeriod) ^ G.PowerCurve else 0
+	return if self.meterSince then Pointer.sweep(self.tipsy.phase, 1) ^ G.PowerCurve else 0
 end
 
 function PongView:ease(dt: number)
 	local view = self.view
-	local losing = if view and view.losing then view.losing else 0
-	local share = math.clamp((losing - G.LosingFrom) / (G.LosingFull - G.LosingFrom), 0, 1)
-	local goal = G.BlurMax * share
+	self.tipsy:step(dt, if view and view.drunk then view.drunk else 0)
 	local blur = self.blur
-	blur.Size += (goal - blur.Size) * math.min(dt * G.BlurEase, 1)
+	blur.Size = self.tipsy:blur()
 	blur.Enabled = blur.Size > 0.05
 end
 
@@ -178,9 +251,16 @@ function PongView:frame(dt: number)
 		self:face(dt)
 	end
 	if not view or not view.active or self.thrown or not self.model or not self:ensureAimProps() then
+		Pointer.hideCursor(false)
 		return
 	end
-	self.meterSince = self.meterSince or os.clock()
+	Pointer.hideCursor(self.tipsy.share > 0 and Pointer.isBelow(self.pointer, self.ctx.hud:bottom()))
+	if self.meterSince then
+		self.tipsy:bar(dt, G.PowerPeriod)
+	else
+		self.meterSince = os.clock()
+		self.tipsy:startBar()
+	end
 	self.ctx.hud:setPower(self:power(), true)
 	local aim = self:aimPoint()
 	if not aim then
@@ -213,9 +293,14 @@ function PongView:throw()
 	self.ctx.send("Throw", { x = aim.X, z = aim.Y, power = power })
 end
 
-function PongView:input(kind: string, position: Vector2?)
+function PongView:input(kind: string, position: Vector2?, wheel: number?)
 	if position then
 		self.pointer = position
+	end
+	if self:watching() then
+		self:look(kind, position, wheel)
+	else
+		self.dragFrom = nil
 	end
 	local view = self.view
 	if not view or not view.active then
@@ -356,6 +441,12 @@ function PongView:play(payload)
 	end
 	if payload.kind == "PongSip" then
 		self:sip(model, payload)
+		return
+	end
+	if payload.kind == "PongBallsBack" then
+		if self.view and self.view.model == payload.model then
+			self.ctx.hud:flash("Balls back!", G.BallsBackSeconds, true)
+		end
 		return
 	end
 	if payload.kind == "PongRerack" then

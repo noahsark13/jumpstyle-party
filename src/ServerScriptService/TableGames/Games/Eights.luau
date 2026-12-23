@@ -89,12 +89,16 @@ function Eights:order(): { Player }
 	return order
 end
 
-function Eights:step(): Player
+function Eights:nextUp(): (Player, number)
 	local order = self:order()
 	local at = self.last and table.find(order, self.last)
 	local place = if at then at + self.direction elseif self.direction == 1 then self.place else self.place - 1
-	self.place = (place - 1) % #order + 1
-	self.last = order[self.place]
+	place = (place - 1) % #order + 1
+	return order[place], place
+end
+
+function Eights:step(): Player
+	self.last, self.place = self:nextUp()
 	return self.last
 end
 
@@ -324,7 +328,7 @@ function Eights:applyAction(card)
 	elseif card.value == "Skip" then
 		self.news ..= `, {self:step().DisplayName} is skipped`
 	elseif forced then
-		local target = self:step()
+		local target = if Config.DrawLosesTurn[card.value] then self:step() else self:nextUp()
 		self.news ..= `, {target.DisplayName} draws {forced}`
 		self:give(target, forced)
 	end

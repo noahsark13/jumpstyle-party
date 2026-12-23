@@ -44,6 +44,7 @@ return {
 		DealGap = 0.18,
 		CatchDelay = 2,
 		CatchPenalty = 2,
+		DrawLosesTurn = { ["+2"] = false, ["+4"] = true },
 	},
 	Answers = {
 		HandSize = 7,

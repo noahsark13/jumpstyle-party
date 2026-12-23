@@ -133,12 +133,11 @@ function Pong.run(station)
 		local viewTeam = if table.find(members(team), viewer) then team else 3 - team
 		local playing = table.find(members(1), viewer) ~= nil or table.find(members(2), viewer) ~= nil
 		local myCups = count(TEAM_SIDE[viewTeam])
-		local theirCups = count(TEAM_SIDE[3 - viewTeam])
 		local mates = members(viewTeam)
 		local place = table.find(mates, viewer)
 		local callable = mine and calls[team] > 0 and count(-TEAM_SIDE[team]) > 1
 		return {
-			losing = if playing then math.max(0, theirCups - myCups) else 0,
+			drunk = if playing then #Boards.cupSpots(TEAM_SIDE[viewTeam]) - myCups else 0,
 			cards = cards,
 			status = note,
 			active = mine,
@@ -148,7 +147,10 @@ function Pong.run(station)
 			rerack = if callable and Boards.rerack(-TEAM_SIDE[team], alive[-TEAM_SIDE[team]])
 				then `Re-rack ({calls[team]})`
 				else nil,
-			hint = if mine then "Aim and click to throw · the power bar sets how far it goes" else nil,
+			hint = if mine
+				then "Aim and click to throw · the power bar sets how far it goes"
+				elseif viewer ~= thrower then "Drag to look around · scroll to zoom"
+				else nil,
 		}
 	end
 
@@ -177,6 +179,7 @@ function Pong.run(station)
 		local side = TEAM_SIDE[team]
 		local target = -side
 		local throwers = members(team)
+		local hits = 0
 		for throw = 1, G.ThrowsPerTurn do
 			thrower = throwers[(throw - 1) % #throwers + 1]
 			if not station:has(thrower) then
@@ -232,6 +235,7 @@ function Pong.run(station)
 			task.wait(flight.seconds + Boards.releaseSeconds(G.Body))
 			station:push()
 			if sank and flight.cup then
+				hits += 1
 				local hitIndex = flight.cup
 				local hitSpot = alive[target][hitIndex]
 				alive[target][hitIndex] = nil
@@ -260,6 +264,13 @@ function Pong.run(station)
 			else
 				task.wait(G.RemoveDelay)
 			end
+		end
+		if hits >= G.ThrowsPerTurn then
+			note = `{teamName(team)} sank both · balls back!`
+			station:play({ kind = "PongBallsBack" })
+			station:push()
+			task.wait(G.BallsBackSeconds)
+			continue
 		end
 		station:arm(nil, false)
 		task.wait(G.ResetSeconds)

@@ -105,7 +105,7 @@ RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, fu
 	local controller = activeView()
 	if controller then
 		controller:frame(dt)
-		local cframe, fov = controller:camera()
+		local cframe, fov, showSelf = controller:camera()
 		if cframe then
 			local camera = Workspace.CurrentCamera
 			if not cameraTaken then
@@ -115,7 +115,7 @@ RunService:BindToRenderStep("PitGames", Enum.RenderPriority.Camera.Value + 1, fu
 			camera.CameraType = Enum.CameraType.Scriptable
 			camera.CFrame = cframe
 			camera.FieldOfView = fov
-			setSelfHidden(true)
+			setSelfHidden(not showSelf)
 			Stand.keep(player.Character and player.Character:FindFirstChildOfClass("Humanoid"))
 			return
 		end
@@ -137,12 +137,19 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		controller:input("Press", position)
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.Escape then
 		controller:input("Cancel", nil)
+		if input.UserInputType == Enum.UserInputType.MouseButton2 and not processed then
+			controller:input("LookStart", position)
+		end
 	end
 end)
 
-UserInputService.InputChanged:Connect(function(input)
+UserInputService.InputChanged:Connect(function(input, processed)
 	local controller = activeView()
-	if
+	if controller and input.UserInputType == Enum.UserInputType.MouseWheel then
+		if not processed then
+			controller:input("Zoom", nil, input.Position.Z)
+		end
+	elseif
 		controller
 		and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch)
 	then
@@ -154,6 +161,8 @@ UserInputService.InputEnded:Connect(function(input)
 	local controller = activeView()
 	if controller and pointerInput(input) then
 		controller:input("Release", Vector2.new(input.Position.X, input.Position.Y))
+	elseif controller and input.UserInputType == Enum.UserInputType.MouseButton2 then
+		controller:input("LookEnd", nil)
 	end
 end)
 

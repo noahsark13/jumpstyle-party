@@ -5,6 +5,10 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Profiles"))
 
+local BlockedUsers = require(script.Parent:WaitForChild("BlockedUsers"))
+local Reports = require(ReplicatedStorage.Config:WaitForChild("Reports"))
+
+local SURE_TEXT = "Really?"
 local IDLE = Color3.fromRGB(30, 30, 38)
 local LIKED = Color3.fromRGB(178, 120, 30)
 local DISLIKED = Color3.fromRGB(150, 44, 60)
@@ -43,6 +47,7 @@ local openButton = gui:WaitForChild("Open")
 local toggle = gui:WaitForChild("ProfileControls"):WaitForChild("Toggle") :: InputAction
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestRemote = remotes:WaitForChild("Profile_Request") :: RemoteFunction
+local reportRemote = remotes:WaitForChild("Report_Request") :: RemoteFunction
 local changedRemote = remotes:WaitForChild("Profile_Changed") :: RemoteEvent
 
 local shown = nil
@@ -131,11 +136,27 @@ local function drawReceipt(profile)
 	end
 end
 
+local function report(ownerId: number, commentId: number)
+	local ok, reply = pcall(function()
+		return reportRemote:InvokeServer("Comment", ownerId, commentId)
+	end)
+	if viewing() ~= ownerId then
+		return
+	end
+	if ok and reply.ok then
+		request("View")
+	end
+	say(if ok and reply.message then reply.message else Reports.Text.failed)
+end
+
 local function drawComments(profile)
 	clear(commentList)
-	emptyLabel.Visible = #profile.comments == 0
-	commentsCard.Count.Text = tostring(#profile.comments)
+	local count = 0
 	for index, comment in profile.comments do
+		if BlockedUsers.has(comment.by) then
+			continue
+		end
+		count += 1
 		local row = templates.Comment:Clone()
 		row.LayoutOrder = index
 		row.Face.Image = string.format(THUMB, comment.by)
@@ -146,8 +167,25 @@ local function drawComments(profile)
 		row.TakeDown.Activated:Connect(function()
 			request("Remove", comment.id)
 		end)
+		local sureUntil = 0
+		row.Report.Visible = not comment.wrote
+		row.Report.Activated:Connect(function()
+			if os.clock() < sureUntil then
+				report(profile.userId, comment.id)
+				return
+			end
+			sureUntil = os.clock() + Reports.SureSeconds
+			row.Report.Text = SURE_TEXT
+			task.delay(Reports.SureSeconds, function()
+				if row.Parent then
+					row.Report.Text = templates.Comment.Report.Text
+				end
+			end)
+		end)
 		row.Parent = commentList
 	end
+	emptyLabel.Visible = count == 0
+	commentsCard.Count.Text = tostring(count)
 end
 
 local function drawPassFoot()
