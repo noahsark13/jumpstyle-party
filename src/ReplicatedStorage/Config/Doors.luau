@@ -9,4 +9,11 @@ return {
 		OpenDegrees = 86,
 		SwingSeconds = 0.28,
 	},
+	Cubicle = {
+		OpenDegrees = 88,
+		SwingSeconds = 0.45,
+		ReachSlack = 4,
+		OpenText = "Open",
+		CloseText = "Close",
+	},
 }

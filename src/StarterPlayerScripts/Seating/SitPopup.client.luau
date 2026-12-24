@@ -20,17 +20,17 @@ local popIn = TweenInfo.new(Config.PopSeconds, Enum.EasingStyle.Back, Enum.Easin
 local push = TweenInfo.new(Config.PressSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local cleanups: { [ProximityPrompt]: () -> () } = {}
 
-local function drawKey(popup: BillboardGui, inputType: Enum.ProximityPromptInputType)
+local function drawKey(popup: BillboardGui, prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
 	local key = popup.Button.Key
 	local gamepad = inputType == Enum.ProximityPromptInputType.Gamepad
 	key.Letter.Visible = not gamepad
 	key.Icon.Visible = gamepad
 	if gamepad then
-		key.Icon.Image = UserInputService:GetImageForKeyCode(Config.Gamepad)
+		key.Icon.Image = UserInputService:GetImageForKeyCode(prompt.GamepadKeyCode)
 	elseif inputType == Enum.ProximityPromptInputType.Touch then
 		key.Letter.Text = TOUCH_TEXT
 	else
-		key.Letter.Text = UserInputService:GetStringForKeyCode(Config.Key)
+		key.Letter.Text = UserInputService:GetStringForKeyCode(prompt.KeyboardKeyCode)
 	end
 	key.Letter.TextSize = if inputType == Enum.ProximityPromptInputType.Touch then 17 else 32
 end
@@ -39,13 +39,20 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local popup = template:Clone()
 	local scale = popup.Button.UIScale
 	local connections: { RBXScriptConnection } = {}
-	drawKey(popup, inputType)
+	drawKey(popup, prompt, inputType)
 	popup.Button.Action.Text = prompt.ActionText
 	popup.Adornee = prompt.Parent
 	scale.Scale = START_SCALE
 	popup.Enabled = true
 	popup.Parent = playerGui
 	TweenService:Create(scale, popIn, { Scale = 1 }):Play()
+
+	table.insert(
+		connections,
+		prompt:GetPropertyChangedSignal("ActionText"):Connect(function()
+			popup.Button.Action.Text = prompt.ActionText
+		end)
+	)
 
 	local function press(down: boolean)
 		TweenService:Create(scale, push, { Scale = if down then PRESSED_SCALE else 1 }):Play()
@@ -95,7 +102,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 end
 
 ProximityPromptService.PromptShown:Connect(function(prompt, inputType)
-	if prompt.Name ~= Config.Name then
+	if prompt.Name ~= Config.Name and not table.find(Config.OtherNames, prompt.Name) then
 		return
 	end
 	if cleanups[prompt] then

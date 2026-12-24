@@ -35,7 +35,8 @@
       "PitGames": { "$path": "src/ServerScriptService/PitGames" },
       "Settings": { "$path": "src/ServerScriptService/Settings" },
       "Profiles": { "$path": "src/ServerScriptService/Profiles" },
-      "Intro": { "$path": "src/ServerScriptService/Intro" }
+      "Intro": { "$path": "src/ServerScriptService/Intro" },
+      "Doors": { "$path": "src/ServerScriptService/Doors" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {

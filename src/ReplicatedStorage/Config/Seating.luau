@@ -2,6 +2,7 @@ return {
 	HipsAboveCushion = 0.03,
 	Prompt = {
 		Name = "SitPrompt",
+		OtherNames = { "DoorPrompt" },
 		Text = "Sit",
 		Distance = 6,
 		ReachSlack = 4,

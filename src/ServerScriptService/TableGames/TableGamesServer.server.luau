@@ -41,6 +41,7 @@ local handlers = {
 	Choose = TableSession.choose,
 	Call = TableSession.call,
 	Ask = TableSession.askTable,
+	Spin = TableSession.spin,
 	PutAway = TableSession.putAway,
 }
 

@@ -18,8 +18,7 @@ local PILL_GAP = 8
 local TWO_COLUMN_LIMIT = 4
 local HAND_WIDTH = 760
 local HAND_SHARE = 0.62
-local WORDS_WIDTH = 830
-local WORDS_SHARE = 0.94
+local EMPTY_CELL = "-"
 local CARD_GAP = 6
 local CARD_RAISE = 14
 local CALL_GAP = 34
@@ -45,7 +44,6 @@ local status = panel:WaitForChild("Status")
 local templates = gui:WaitForChild("Templates")
 local template = templates:WaitForChild("Option")
 local cardTemplate = templates:WaitForChild("Card")
-local wordsTemplate = templates:WaitForChild("AnswerCard")
 local handTray = gui:WaitForChild("Hand")
 local callButton = gui:WaitForChild("Call")
 local panelScale = panel:WaitForChild("UIScale")
@@ -123,12 +121,7 @@ local function placeHand()
 	end
 	local size = handCards[1].Size
 	local width = size.X.Offset
-	local words = view ~= nil and view.hand ~= nil and view.hand[1] ~= nil and view.hand[1].text ~= nil
-	local limit, share = HAND_WIDTH, HAND_SHARE
-	if words then
-		limit, share = WORDS_WIDTH, WORDS_SHARE
-	end
-	local room = math.min(limit, gui.AbsoluteSize.X * share / handScale.Scale)
+	local room = math.min(HAND_WIDTH, gui.AbsoluteSize.X * HAND_SHARE / handScale.Scale)
 	local gap = if count > 1 then math.min(width + CARD_GAP, (room - width) / (count - 1)) else 0
 	handTray.Size = UDim2.fromOffset(width + gap * (count - 1), size.Y.Offset + CARD_RAISE)
 	for index, card in handCards do
@@ -137,12 +130,8 @@ local function placeHand()
 end
 
 local function newHandCard(entry, index: number, id: number)
-	local card = if entry.text then wordsTemplate:Clone() else cardTemplate:Clone()
-	if entry.text then
-		card.Face.Words.Text = entry.text
-	else
-		CardArt.draw(card.Face, entry.card)
-	end
+	local card = cardTemplate:Clone()
+	CardArt.draw(card.Face, entry.card)
 	local playable = view.active == true and entry.choice ~= nil
 	card.Active = playable
 	card.Selectable = playable
@@ -245,6 +234,26 @@ local function showQuestionMenu()
 	write({ title = view.title, status = "Pick what the table gets asked" })
 end
 
+local function showBottleMenu()
+	build("bottle", {
+		{
+			text = "Spin",
+			press = function()
+				actionRemote:FireServer("Spin")
+				closeMenu()
+			end,
+		},
+		{
+			text = "Put it away",
+			press = function()
+				actionRemote:FireServer("PutAway")
+				closeMenu()
+			end,
+		},
+	})
+	write({ title = view.title, status = "It picks someone at the table" })
+end
+
 local function showInvite()
 	build("invite", {
 		{
@@ -263,8 +272,26 @@ local function showInvite()
 	write(view)
 end
 
+local function addCells(entries)
+	for cell = 1, #view.board do
+		local mark = string.sub(view.board, cell, cell)
+		table.insert(entries, {
+			text = if mark == EMPTY_CELL then "" else mark,
+			ink = Config.TicTacToe.Colors[mark],
+			press = function()
+				if view and view.active and mark == EMPTY_CELL then
+					actionRemote:FireServer("Choose", view.id, cell)
+				end
+			end,
+		})
+	end
+end
+
 local function showPlay()
 	local entries = {}
+	if view.board and view.active and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		addCells(entries)
+	end
 	for index, text in view.options or {} do
 		table.insert(entries, {
 			text = text,
@@ -309,6 +336,8 @@ function render()
 	if not panel.Visible then
 		shownKey = nil
 		releaseSelection()
+	elseif mode == "open" and view.game == "Bottle" then
+		showBottleMenu()
 	elseif mode == "open" then
 		showQuestionMenu()
 	elseif idle then

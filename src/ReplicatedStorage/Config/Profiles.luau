@@ -58,7 +58,7 @@ return {
 				{ key = "PongWins", name = "Pong", kind = "count" },
 				{ key = "DartsWins", name = "Darts", kind = "count" },
 				{ key = "EightsWins", name = "Crazy Eights", kind = "count" },
-				{ key = "AnswersWins", name = "Wrong Answers", kind = "count" },
+				{ key = "TicTacToeWins", name = "Tic Tac Toe", kind = "count" },
 			},
 		},
 		{

@@ -5,8 +5,9 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Config.TableGames)
 local games = {
 	Questions = require(script.Parent.Games.Questions),
+	Bottle = require(script.Parent.Games.Bottle),
 	Eights = require(script.Parent.Games.Eights),
-	Answers = require(script.Parent.Games.Answers),
+	TicTacToe = require(script.Parent.Games.TicTacToe),
 }
 
 local stateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TG_State")
@@ -21,12 +22,17 @@ local ATTRIBUTES = {
 	"Question",
 	"Kind",
 	"AskId",
-	"Prompt",
-	"Line",
-	"Played",
-	"Answers",
-	"Winner",
-	"RoundId",
+	"Board",
+	"BoardLine",
+	"BoardTurn",
+	"BoardWon",
+	"BoardId",
+	"SpinAngle",
+	"SpinTurns",
+	"SpinBy",
+	"SpinPick",
+	"SpinAt",
+	"SpinId",
 }
 
 local TableSession = {}
@@ -102,6 +108,7 @@ function TableSession:playView(player: Player)
 		hand = view.hand and view.hand(player),
 		options = if asked then view.options else nil,
 		tints = view.tints,
+		board = view.board,
 		call = self.callFor and self.callFor(player),
 		active = asked and not view.answers[player],
 		choice = view.answers[player],
@@ -115,7 +122,7 @@ function TableSession:viewFor(player: Player)
 	local joined = table.find(self.players, player) ~= nil
 	local info = self.game and Config.Games[self.game]
 	if self.state == "Open" then
-		return { mode = "open", title = info.Name }
+		return { mode = "open", game = self.game, title = info.Name }
 	elseif self.state == "Play" and joined then
 		return self:playView(player)
 	elseif self.state == "Lobby" and joined then
@@ -338,11 +345,27 @@ end
 
 function TableSession:askTable(_player: Player, kind: unknown)
 	local now = os.clock()
-	if self.state ~= "Open" or not isKind(kind) or now - (self.askedAt or 0) < Config.Questions.GapSeconds then
+	if self.game ~= "Questions" or not isKind(kind) or now - (self.askedAt or 0) < Config.Questions.GapSeconds then
 		return
 	end
 	self.askedAt = now
-	games[self.game].ask(self, kind)
+	games.Questions.ask(self, kind)
+end
+
+function TableSession:seatOf(player: Player): Seat?
+	for _, seat in self.seats do
+		local humanoid = seat.Occupant
+		if humanoid and humanoid.Parent == player.Character then
+			return seat
+		end
+	end
+	return nil
+end
+
+function TableSession:spin(player: Player)
+	if self.game == "Bottle" then
+		games.Bottle.spin(self, player)
+	end
 end
 
 function TableSession:putAway()

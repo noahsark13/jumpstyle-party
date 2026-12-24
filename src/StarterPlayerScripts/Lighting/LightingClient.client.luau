@@ -441,6 +441,16 @@ local function gatherFixtures()
 					end
 				end
 
+				if
+					fixtureType == LightingTypes.FixtureType.Floor
+					or fixtureType == LightingTypes.FixtureType.Blinder
+				then
+					local bounds, size = model:GetBoundingBox()
+					fixture.center = bounds.Position
+					fixture.radius = size.Magnitude / 2
+					fixture.sinceDraw = 0
+				end
+
 				table.insert(fixtures, fixture)
 			end
 		end
@@ -596,6 +606,24 @@ end
 local WHITE = Color3.new(1, 1, 1)
 local Handlers = {}
 
+local viewFrame = CFrame.identity
+local viewSin, viewCos = 0, 1
+
+local function readView()
+	local camera = Workspace.CurrentCamera
+	local size = camera.ViewportSize
+	local halfHeight = math.tan(math.rad(camera.FieldOfView) / 2)
+	local halfAngle = math.atan(halfHeight * math.sqrt(1 + (size.X / math.max(size.Y, 1)) ^ 2))
+	viewFrame = camera.CFrame
+	viewSin, viewCos = math.sin(halfAngle), math.cos(halfAngle)
+end
+
+local function inView(fixture)
+	local seen = viewFrame:PointToObjectSpace(fixture.center)
+	local aside = math.sqrt(seen.X * seen.X + seen.Y * seen.Y)
+	return aside * viewCos + seen.Z * viewSin <= fixture.radius
+end
+
 local function tintParticles(phase)
 	local tintConfetti = confettiTintStale or #paletteLayers > 1
 	confettiTintStale = false
@@ -724,7 +752,7 @@ Handlers[LightingTypes.FixtureType.Wash] = function(fixture, params)
 end
 
 Handlers[LightingTypes.FixtureType.Blinder] = function(fixture, params)
-	if not (fixture.lens and fixture.column) then
+	if not (fixture.lens and fixture.column) or not (fixture.light or inView(fixture)) then
 		return
 	end
 
@@ -814,8 +842,18 @@ Handlers[LightingTypes.FixtureType.Floor] = function(fixture, params)
 	if not fixture.diagonals then
 		return
 	end
-	local beatIndex = if params.steady then 0 else math.floor(params.beats)
 	local inten = math.max(params.inten, 0) ^ fixture.pulseCurve
+	if fixture.light then
+		fixture.light.Color = floorColor(fixture, paletteColor(params.colorPhase, 0))
+		fixture.light.Brightness = if params.outputOff then 0 else inten * FloorConfig.GlowBrightness
+	end
+	fixture.sinceDraw += params.dt
+	if not inView(fixture) or (fixture.sinceDraw < FloorConfig.DrawInterval and not params.strobing) then
+		return
+	end
+	fixture.sinceDraw = 0
+
+	local beatIndex = if params.steady then 0 else math.floor(params.beats)
 	for index, diagonal in fixture.diagonals do
 		local level = 0
 		if not params.outputOff then
@@ -830,10 +868,6 @@ Handlers[LightingTypes.FixtureType.Floor] = function(fixture, params)
 				part.Color = shown
 			end
 		end
-	end
-	if fixture.light then
-		fixture.light.Color = floorColor(fixture, paletteColor(params.colorPhase, 0))
-		fixture.light.Brightness = if params.outputOff then 0 else inten * FloorConfig.GlowBrightness
 	end
 end
 
@@ -1071,6 +1105,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local phase = colorPhase()
 	tintParticles(phase)
+	readView()
 
 	local laser = controls.laser
 	laserSpreadCurrent += (laser.spread - laserSpreadCurrent) * math.clamp(dt * 4, 0, 1)
@@ -1176,6 +1211,7 @@ RunService.RenderStepped:Connect(function(dt)
 			params.panA = panA
 			params.tiltA = tiltA
 			params.strobeActive = (flashLevel ~= nil and not steady) or strobing
+			params.strobing = strobing
 			params.steady = steady
 			params.outputOff = fixtureOff
 			params.flashLevel = flashLevel or 0

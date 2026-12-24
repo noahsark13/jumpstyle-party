@@ -13,6 +13,7 @@ local changed = Instance.new("BindableEvent")
 local track: AnimationTrack? = nil
 local current: number? = nil
 local syncedAt = 0
+local leader: AnimationTrack? = nil
 
 Dancer.Changed = changed.Event
 
@@ -25,6 +26,7 @@ function Dancer.stop()
 		return
 	end
 	current = nil
+	leader = nil
 	if track then
 		track:Stop(Config.FadeSeconds)
 		track:Destroy()
@@ -33,7 +35,7 @@ function Dancer.stop()
 	changed:Fire()
 end
 
-local function canDance(humanoid: Humanoid): boolean
+function Dancer.canDance(humanoid: Humanoid): boolean
 	return humanoid.Health > 0
 		and not humanoid.Sit
 		and not player:GetAttribute("PassedOut")
@@ -46,7 +48,7 @@ function Dancer.play(index: number)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-	if slot.Id == 0 or not animator or not canDance(humanoid) then
+	if slot.Id == 0 or not animator or not Dancer.canDance(humanoid) then
 		return
 	end
 	Dancer.stop()
@@ -62,27 +64,61 @@ function Dancer.play(index: number)
 	changed:Fire()
 end
 
-local function keepTime(playing: AnimationTrack, beats: number)
-	local bpm, beat = BeatClock.read()
-	if not bpm or playing.Length <= 0 then
+function Dancer.follow(index: number, theirs: AnimationTrack)
+	if current ~= index then
+		Dancer.play(index)
+	end
+	if current == index then
+		leader = theirs
+	end
+end
+
+function Dancer.unfollow()
+	leader = nil
+end
+
+local function copyLeader(playing: AnimationTrack)
+	if not leader or not leader.IsPlaying or leader.Length <= 0 then
 		return
 	end
+	if math.abs(playing.Speed - leader.Speed) > 0.001 then
+		playing:AdjustSpeed(leader.Speed)
+	end
+	local off = math.abs(playing.TimePosition - leader.TimePosition)
+	if math.min(off, playing.Length - off) > Config.SyncTolerance then
+		playing.TimePosition = leader.TimePosition
+	end
+end
+
+function Dancer.align(playing: AnimationTrack, index: number): boolean
+	local bpm, beat = BeatClock.read()
+	if not bpm or playing.Length <= 0 then
+		return false
+	end
+	local beats = Config.Slots[index].Beats
 	local speed = playing.Length * bpm / (60 * beats)
 	if speed < Config.SlowestSpeed or speed > Config.FastestSpeed then
-		return
+		return false
 	end
 	if math.abs(playing.Speed - speed) > 0.001 then
 		playing:AdjustSpeed(speed)
 	end
-	local now = os.clock()
-	if now - syncedAt < Config.SyncEverySeconds then
-		return
-	end
-	syncedAt = now
 	local wanted = beat % beats / beats * playing.Length
 	local off = math.abs(playing.TimePosition - wanted)
 	if math.min(off, playing.Length - off) > Config.SyncTolerance then
 		playing.TimePosition = wanted
+	end
+	return true
+end
+
+local function keepTime(playing: AnimationTrack, index: number)
+	local now = os.clock()
+	if playing.Length <= 0 or now - syncedAt < Config.SyncEverySeconds then
+		return
+	end
+	syncedAt = now
+	if not Dancer.align(playing, index) then
+		copyLeader(playing)
 	end
 end
 
@@ -92,17 +128,11 @@ RunService.Heartbeat:Connect(function()
 	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if
-		not humanoid
-		or not track
-		or not canDance(humanoid)
-		or humanoid.MoveDirection.Magnitude > Config.MoveToStop
-		or humanoid.Jump
-	then
+	if not humanoid or not track or not Dancer.canDance(humanoid) or humanoid.Jump then
 		Dancer.stop()
 		return
 	end
-	keepTime(track, Config.Slots[current].Beats)
+	keepTime(track, current)
 end)
 
 return Dancer

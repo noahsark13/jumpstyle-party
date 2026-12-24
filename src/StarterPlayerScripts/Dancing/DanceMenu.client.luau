@@ -10,6 +10,8 @@ local IDLE = Color3.fromRGB(38, 38, 44)
 local CHOSEN = Color3.fromRGB(88, 70, 190)
 local PILL = Color3.fromRGB(13, 13, 16)
 local EMPTY_TEXT = 0.6
+local LIST_HEIGHT = 330
+local ROOM_AROUND_LIST = 190
 
 local player = Players.LocalPlayer
 local gui = player:WaitForChild("PlayerGui"):WaitForChild("DanceMenu")
@@ -78,5 +80,11 @@ player:GetAttributeChangedSignal("GameView"):Connect(function()
 	end
 end)
 
+local function fitScreen()
+	slots.Size = UDim2.new(1, 0, 0, math.min(LIST_HEIGHT, gui.AbsoluteSize.Y - ROOM_AROUND_LIST))
+end
+
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
+fitScreen()
 setOpen(false)
 draw()

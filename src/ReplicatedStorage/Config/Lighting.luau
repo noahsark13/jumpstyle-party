@@ -160,6 +160,7 @@ return {
 		OffLevel = 0.12,
 		GlowBrightness = 3,
 		ColorStep = 0.18,
+		DrawInterval = 1 / 40,
 	},
 	Screen = {
 		ScrollBeats = 16,

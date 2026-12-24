@@ -1,9 +1,14 @@
 return {
-	Order = { "Questions", "Eights", "Answers" },
+	Order = { "Questions", "Bottle", "TicTacToe", "Eights" },
 	Games = {
 		Questions = {
 			Name = "Questions",
 			About = "Pick a type, talk about it",
+			Open = true,
+		},
+		Bottle = {
+			Name = "Spin the Bottle",
+			About = "Tap it, see who it picks, make your own rules",
 			Open = true,
 		},
 		Eights = {
@@ -11,10 +16,10 @@ return {
 			About = "Match the color or number, empty your hand",
 			MinPlayers = 2,
 		},
-		Answers = {
-			Name = "Wrong Answers Only",
-			About = "Fill in the blank, the judge picks the funniest",
-			MinPlayers = 3,
+		TicTacToe = {
+			Name = "Tic Tac Toe",
+			About = "Three in a row, winner stays on",
+			MinPlayers = 2,
 		},
 	},
 	LobbySeconds = 15,
@@ -34,6 +39,20 @@ return {
 		BobSeconds = 4,
 		FlipSeconds = 0.32,
 	},
+	Bottle = {
+		SpinSeconds = 4.5,
+		RestSeconds = 1,
+		LeastTurns = 4,
+		MostTurns = 6,
+		SlowDown = 3.2,
+		MissDegrees = 5,
+		IdleTurnsPerSecond = 0.04,
+		Height = 1.5,
+		BobHeight = 0.05,
+		BobSeconds = 4,
+		Color = Color3.fromRGB(92, 226, 255),
+		PickedColor = Color3.fromRGB(255, 108, 158),
+	},
 	Eights = {
 		HandSize = 7,
 		PlayersPerDeck = 7,
@@ -46,20 +65,16 @@ return {
 		CatchPenalty = 2,
 		DrawLosesTurn = { ["+2"] = false, ["+4"] = true },
 	},
-	Answers = {
-		HandSize = 7,
-		WinsNeeded = 5,
-		PickSeconds = 45,
-		JudgeSeconds = 40,
-		RevealSeconds = 6,
-		SkipSeconds = 3,
-		ResultSeconds = 8,
-		MissedRounds = 2,
-		Height = 2.75,
+	TicTacToe = {
+		TurnSeconds = 20,
+		MissedTurns = 2,
+		ResultSeconds = 4,
+		Height = 2.9,
 		BobHeight = 0.05,
 		BobSeconds = 4,
-		WinnerColor = Color3.fromRGB(255, 206, 84),
-		LoserFade = 0.55,
+		Colors = { X = Color3.fromRGB(92, 226, 255), O = Color3.fromRGB(255, 108, 158) },
+		LoserFade = 0.7,
+		HoverFade = 0.8,
 	},
 	Fan = {
 		Offset = Vector3.new(0, 0.45, -1.5),
