@@ -12,6 +12,8 @@ local PoolView = require(script.Parent.PoolView)
 local Stand = require(script.Parent.Stand)
 local ThrowBody = require(script.Parent.ThrowBody)
 
+local READING = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("HowToPlay")).ReadingAttribute
+
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("PG_State")
 local actionRemote = remotes:WaitForChild("PG_Action")
@@ -69,6 +71,12 @@ stateRemote.OnClientEvent:Connect(function(view)
 end)
 
 playRemote.OnClientEvent:Connect(function(payload)
+	if payload.kind == "Call" then
+		if current and current.model == payload.model then
+			ctx.hud:announce(payload.call)
+		end
+		return
+	end
 	local controller = type(payload) == "table" and views[payload.game]
 	if controller then
 		controller:play(payload)
@@ -134,7 +142,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 	local position = Vector2.new(input.Position.X, input.Position.Y)
 	if pointerInput(input) and not processed then
-		controller:input("Press", position)
+		if not player:GetAttribute(READING) then
+			controller:input("Press", position)
+		end
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.Escape then
 		controller:input("Cancel", nil)
 		if input.UserInputType == Enum.UserInputType.MouseButton2 and not processed then
@@ -163,6 +173,13 @@ UserInputService.InputEnded:Connect(function(input)
 		controller:input("Release", Vector2.new(input.Position.X, input.Position.Y))
 	elseif controller and input.UserInputType == Enum.UserInputType.MouseButton2 then
 		controller:input("LookEnd", nil)
+	end
+end)
+
+player:GetAttributeChangedSignal(READING):Connect(function()
+	local controller = activeView()
+	if controller and player:GetAttribute(READING) then
+		controller:input("Pause", nil)
 	end
 end)
 

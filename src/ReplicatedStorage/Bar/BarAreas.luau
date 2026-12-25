@@ -4,6 +4,8 @@ local CollectionService = game:GetService("CollectionService")
 local SELF_SERVE_TAG = "SelfServeBar"
 local BARTENDER_ATTRIBUTE = "Bartender"
 
+type Reach = { counterReach: number, endReach: number, selfServeReach: number }
+
 local BarAreas = {}
 
 local function distanceTo(area: BasePart, position: Vector3): number
@@ -28,6 +30,20 @@ end
 
 function BarAreas.distance(staffArea: BasePart, position: Vector3): number
 	return math.min(distanceTo(staffArea, position), selfServeDistance(position))
+end
+
+function BarAreas.isAtCounter(staffArea: BasePart, position: Vector3, reach: Reach): boolean
+	if selfServeDistance(position) <= reach.selfServeReach then
+		return true
+	end
+	local offset = staffArea.CFrame:PointToObjectSpace(position)
+	local half = staffArea.Size / 2
+	local alongX = half.X > half.Z
+	local reachX = if alongX then reach.endReach else reach.counterReach
+	local reachZ = if alongX then reach.counterReach else reach.endReach
+	return math.abs(offset.X) <= half.X + reachX
+		and math.abs(offset.Y) <= half.Y
+		and math.abs(offset.Z) <= half.Z + reachZ
 end
 
 function BarAreas.isBehindBar(player: Player, staffArea: BasePart, position: Vector3): boolean

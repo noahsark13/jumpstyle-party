@@ -6,7 +6,10 @@ local Workspace = game:GetService("Workspace")
 
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
+local StageView = require(script.Parent:WaitForChild("StageView"))
+local TaggedZones = require(script.Parent:WaitForChild("TaggedZones"))
 local Config = LightingConfig.Atmosphere
+local StageConfig = LightingConfig.StageView
 local SmokeFog = Config.SmokeFog
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
@@ -20,15 +23,16 @@ local bloom = Lighting:WaitForChild("Bloom") :: BloomEffect
 
 local controls = LightingTypes.defaultControls()
 
-local zones: { BasePart } = {}
+local zones = TaggedZones.new(INDOOR_ZONE_TAG)
 local hazeRates: { [ParticleEmitter]: number } = {}
 
 local indoor = 0
 local smoke = 0
 local lit = 1
 local focus = 0
+local view = 0
 local tint = SmokeFog.LitColor
-local applied = { indoor = -1, smoke = -1, lit = -1, focus = -1, tint = Color3.new() }
+local applied = { indoor = -1, smoke = -1, lit = -1, focus = -1, view = -1, tint = Color3.new() }
 
 lightingEvent.OnClientEvent:Connect(function(packet)
 	if type(packet) ~= "table" or packet.kind ~= "state" then
@@ -39,19 +43,6 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 	end
 end)
 
-local function addZone(instance: Instance)
-	if instance:IsA("BasePart") and not table.find(zones, instance) then
-		table.insert(zones, instance)
-	end
-end
-
-local function removeZone(instance: Instance)
-	local index = table.find(zones, instance :: BasePart)
-	if index then
-		table.remove(zones, index)
-	end
-end
-
 local function addHaze(instance: Instance)
 	if instance:IsA("ParticleEmitter") and hazeRates[instance] == nil then
 		hazeRates[instance] = instance.Rate
@@ -61,21 +52,6 @@ end
 
 local function removeHaze(instance: Instance)
 	hazeRates[instance :: ParticleEmitter] = nil
-end
-
-local function distanceOutside(position: Vector3): number
-	local nearest = math.huge
-	for _, zone in zones do
-		local offset = zone.CFrame:PointToObjectSpace(position)
-		local half = zone.Size / 2
-		local outside = Vector3.new(
-			math.max(math.abs(offset.X) - half.X, 0),
-			math.max(math.abs(offset.Y) - half.Y, 0),
-			math.max(math.abs(offset.Z) - half.Z, 0)
-		)
-		nearest = math.min(nearest, outside.Magnitude)
-	end
-	return nearest
 end
 
 local function paletteTint(): Color3
@@ -120,6 +96,7 @@ local function apply()
 	applied.smoke = smoke
 	applied.lit = lit
 	applied.focus = focus
+	applied.view = view
 	applied.tint = tint
 
 	local inside = Config.Indoor
@@ -127,7 +104,8 @@ local function apply()
 	local fogged = smoke * indoor
 
 	local clearDensity = mix(1 / outside.FogEnd, 1 / inside.FogEnd, indoor)
-	Lighting.FogEnd = 1 / mix(clearDensity, 1 / SmokeFog.FogEnd, fogged)
+	local density = mix(clearDensity, 1 / SmokeFog.FogEnd, fogged)
+	Lighting.FogEnd = 1 / mix(density, 1 / StageConfig.FogEnd, view)
 	Lighting.FogColor = outside.FogColor:Lerp(inside.FogColor, indoor):Lerp(SmokeFog.DarkColor:Lerp(tint, lit), fogged)
 	Lighting.ExposureCompensation = mix(outside.Exposure, inside.Exposure, indoor)
 
@@ -136,20 +114,18 @@ local function apply()
 	grade.Saturation = mix(outside.GradeSaturation, inside.GradeSaturation, indoor)
 	grade.TintColor = outside.GradeTint:Lerp(inside.GradeTint, indoor)
 	local Focus = Config.Focus
-	bloom.Intensity = mix(mix(outside.BloomIntensity, inside.BloomIntensity, indoor), Focus.BloomIntensity, focus)
-	bloom.Threshold = mix(mix(outside.BloomThreshold, inside.BloomThreshold, indoor), Focus.BloomThreshold, focus)
+	local bloomIntensity = mix(outside.BloomIntensity, inside.BloomIntensity, indoor)
+	local bloomThreshold = mix(outside.BloomThreshold, inside.BloomThreshold, indoor)
+	bloomIntensity = mix(bloomIntensity, StageConfig.BloomIntensity, view)
+	bloomThreshold = mix(bloomThreshold, StageConfig.BloomThreshold, view)
+	bloom.Intensity = mix(bloomIntensity, Focus.BloomIntensity, focus)
+	bloom.Threshold = mix(bloomThreshold, Focus.BloomThreshold, focus)
 
 	local rateScale = 1 + Config.Haze.SmokeRateBoost * smoke
 	for emitter, rate in hazeRates do
 		emitter.Rate = rate * rateScale
 	end
 end
-
-for _, instance in CollectionService:GetTagged(INDOOR_ZONE_TAG) do
-	addZone(instance)
-end
-CollectionService:GetInstanceAddedSignal(INDOOR_ZONE_TAG):Connect(addZone)
-CollectionService:GetInstanceRemovedSignal(INDOOR_ZONE_TAG):Connect(removeZone)
 
 for _, instance in CollectionService:GetTagged(HAZE_TAG) do
 	addHaze(instance)
@@ -158,11 +134,8 @@ CollectionService:GetInstanceAddedSignal(HAZE_TAG):Connect(addHaze)
 CollectionService:GetInstanceRemovedSignal(HAZE_TAG):Connect(removeHaze)
 
 RunService.RenderStepped:Connect(function(deltaTime: number)
-	local indoorTarget = 0
-	if #zones > 0 then
-		local distance = distanceOutside(Workspace.CurrentCamera.CFrame.Position)
-		indoorTarget = 1 - math.clamp(distance / Config.FadeDistance, 0, 1)
-	end
+	local indoorTarget = zones:nearness(Workspace.CurrentCamera.CFrame.Position, Config.FadeDistance)
+	view = StageView.level
 	indoor = ease(indoor, indoorTarget, deltaTime, Config.SmoothingSeconds)
 
 	local level = LightingTypes.smokeLevel(controls, Workspace:GetServerTimeNow(), LightingConfig.Smoke)
@@ -178,6 +151,7 @@ RunService.RenderStepped:Connect(function(deltaTime: number)
 		or math.abs(smoke - applied.smoke) >= APPLY_EPSILON
 		or math.abs(lit - applied.lit) >= APPLY_EPSILON
 		or math.abs(focus - applied.focus) >= APPLY_EPSILON
+		or math.abs(view - applied.view) >= APPLY_EPSILON
 		or (focus == focusTarget and focus ~= applied.focus)
 		or colorDistance(tint, applied.tint) >= APPLY_EPSILON
 		or (indoor == indoorTarget and indoor ~= applied.indoor)

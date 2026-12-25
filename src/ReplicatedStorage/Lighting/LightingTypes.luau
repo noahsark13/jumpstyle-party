@@ -154,10 +154,18 @@ function LightingTypes.rigGroups(rig)
 	return names
 end
 
-LightingTypes.Swaps = {
-	strobe = "sequence",
-	sequence = "strobe",
-}
+LightingTypes.Effects = { "strobe", "sequence", "flashAll" }
+
+function LightingTypes.clearOtherEffects(controls, key)
+	if not table.find(LightingTypes.Effects, key) then
+		return
+	end
+	for _, effect in LightingTypes.Effects do
+		if effect ~= key then
+			controls[effect] = false
+		end
+	end
+end
 
 function LightingTypes.defaultLaser()
 	return {
@@ -186,6 +194,7 @@ function LightingTypes.defaultControls()
 		blackout = false,
 
 		strobe = false,
+		flashAll = false,
 		smoke = false,
 		smokeActive = false,
 		smokeAt = 0,

@@ -7,6 +7,12 @@ local P = Config.Pool
 
 local GROUP_NAMES = { solids = "Solids", stripes = "Stripes" }
 
+local HIT_NAMES = { solids = "a solid", stripes = "a stripe", eight = "the 8" }
+
+local GROUP_BALLS = { solids = "Sink the 1 to 7", stripes = "Sink the 9 to 15" }
+
+local STREAKS = { "Nice shot!", "Double!", "Triple!" }
+
 local Pool = {}
 
 local function ballsOf(station)
@@ -83,7 +89,6 @@ function Pool.run(station)
 	local turn = 1
 	local inHand = false
 	local breaking = true
-	local note = `{order[1].DisplayName} breaks`
 
 	station.describe = function(viewer: Player)
 		local shooter = order[turn]
@@ -104,7 +109,6 @@ function Pool.run(station)
 		local mine = viewer == shooter and station.waitFor ~= nil
 		return {
 			cards = cards,
-			status = note,
 			active = mine,
 			phase = if mine then "Shoot" else "Watch",
 			inHand = mine and inHand,
@@ -139,10 +143,30 @@ function Pool.run(station)
 		return clean
 	end
 
+	local function foul(player: Player, mine: string, theirs: string)
+		station:call(function(viewer)
+			return { title = "Foul!", sub = if viewer == player then mine else theirs, tone = "Bad" }
+		end)
+	end
+
+	local function handOver(player: Player, free: boolean)
+		if free then
+			station:callTurn(player, "Place the white ball anywhere", "They can place the white ball anywhere")
+		else
+			station:callTurn(player)
+		end
+	end
+
+	station:call(function(viewer)
+		if viewer == order[1] then
+			return { title = "You break!", sub = "Hit the rack as hard as you like", tone = "Turn" }
+		end
+		return { title = `{order[1].DisplayName} breaks!`, tone = "Plain" }
+	end)
+
 	while true do
 		if station:short() then
-			local winner = station.players[1]
-			return if winner then `{winner.DisplayName} wins · opponent left` else "Game over", { winner }
+			return "Your opponent left", { station.players[1] }
 		end
 		local index = turn
 		local shooter = order[index]
@@ -155,9 +179,12 @@ function Pool.run(station)
 		if not shot then
 			missed[index] = (missed[index] or 0) + 1
 			if missed[index] >= P.MissedTurns then
-				return `{other.DisplayName} wins · {shooter.DisplayName} ran out of time`, { other }
+				return `{shooter.DisplayName} ran out of time`, { other }
 			end
-			note = `{shooter.DisplayName} ran out of time · {other.DisplayName} has ball in hand`
+			station:call(function()
+				return { title = "Time's up!", tone = "Bad" }
+			end)
+			handOver(other, true)
 			turn = 3 - index
 			inHand = true
 			breaking = false
@@ -177,7 +204,6 @@ function Pool.run(station)
 			sim.balls[event.ball].pocket = event.pocket
 		end
 		station.waitFor = nil
-		note = `{shooter.DisplayName} is shooting`
 		station:push()
 		task.wait(sim.time + P.SettleSeconds)
 
@@ -207,17 +233,19 @@ function Pool.run(station)
 			end
 		end
 		local first = sim.firstHit
-		local reason = nil
+		local name = shooter.DisplayName
+		local reason, theirs = nil, nil
 		if scratch then
-			reason = "scratch"
+			reason, theirs = "You sank the white ball", `{name} sank the white ball`
 		elseif first == nil then
-			reason = "missed every ball"
+			reason, theirs = "You didn't hit a ball", `{name} didn't hit a ball`
 		elseif mine and clearedBefore and first ~= 8 then
-			reason = "had to hit the 8"
+			reason, theirs = "You have to hit the 8 first", `{name} had to hit the 8 first`
 		elseif mine and not clearedBefore and PoolSim.kind(first) ~= mine then
-			reason = `hit a {PoolSim.kind(first)} ball first`
+			local hit = HIT_NAMES[PoolSim.kind(first)]
+			reason, theirs = `You're {mine}, but you hit {hit} first`, `{name} is {mine}, but hit {hit} first`
 		elseif not mine and first == 8 and not breaking then
-			reason = "hit the 8 first"
+			reason, theirs = "You can't hit the 8 first", `{name} hit the 8 first`
 		end
 
 		if eight then
@@ -226,15 +254,15 @@ function Pool.run(station)
 				eightBall.on = true
 				eightBall.pocket = nil
 				eightBall.x, eightBall.z = PoolSim.freeSpot(sim, P.FootSpot[1], P.FootSpot[2], 8)
+				station:call(function()
+					return { title = "8 on the break!", sub = "It goes back on the table", tone = "Good" }
+				end)
 			else
 				place(station, sim)
 				if clearedBefore and not reason then
-					return `{shooter.DisplayName} wins · sank the 8`, { shooter }
+					return `{name} sank the 8`, { shooter }
 				end
-				return `{other.DisplayName} wins · {shooter.DisplayName} sank the 8 {if reason
-					then "on a foul"
-					else "early"}`,
-					{ other }
+				return `{name} sank the 8 {if reason then "on a foul" else "too early"}`, { other }
 			end
 		end
 
@@ -243,6 +271,10 @@ function Pool.run(station)
 			group[3 - index] = if firstPotted == "solids" then "stripes" else "solids"
 			mine = firstPotted
 			ownPotted = true
+			station:call(function(viewer)
+				local yours = if viewer == shooter then group[index] else group[3 - index]
+				return { title = `You're {yours}!`, sub = GROUP_BALLS[yours], tone = "Good" }
+			end)
 		end
 
 		if scratch then
@@ -253,16 +285,41 @@ function Pool.run(station)
 		place(station, sim)
 
 		local keep = not reason and (ownPotted or (breaking and anyPotted))
+		local wasBreak = breaking
 		breaking = false
 		if reason then
-			note = `Foul: {shooter.DisplayName} {reason} · {other.DisplayName} has ball in hand`
+			foul(shooter, reason, theirs)
+			handOver(other, true)
 			turn = 3 - index
 			inHand = true
 		elseif keep then
-			note = `{shooter.DisplayName} goes again`
+			local onEight = mine ~= nil and not clearedBefore and remaining(sim, mine) == 0
+			local sunk = 0
+			for _, event in sim.pocketed do
+				if event.ball ~= 0 and event.ball ~= 8 and (not mine or PoolSim.kind(event.ball) == mine) then
+					sunk += 1
+				end
+			end
+			if onEight then
+				station:call(function(viewer)
+					return {
+						title = "On the 8!",
+						sub = if viewer == shooter then "Sink the 8 to win" else `{name} needs the 8 to win`,
+						tone = "Good",
+					}
+				end)
+			elseif sunk > 0 then
+				station:call(function(viewer)
+					return {
+						title = if wasBreak then "Great break!" else STREAKS[math.min(sunk, #STREAKS)],
+						sub = if viewer == shooter then "Go again" else `{name} goes again`,
+						tone = "Good",
+					}
+				end)
+			end
 			inHand = false
 		else
-			note = `{other.DisplayName} to shoot`
+			handOver(other, false)
 			turn = 3 - index
 			inHand = false
 		end

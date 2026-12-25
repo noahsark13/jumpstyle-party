@@ -65,6 +65,12 @@ function PoolSim.unpack(list)
 	return spots
 end
 
+local function heard(sim, kind: string, ball, speed: number)
+	if sim.heard then
+		sim.heard(kind, ball.x, ball.z, speed)
+	end
+end
+
 local function pocketAt(x: number, z: number): number?
 	for index, pocket in P.Pockets do
 		local dx, dz = x - pocket[1], z - pocket[2]
@@ -114,6 +120,7 @@ function PoolSim.step(sim, dt: number)
 		local ball = balls[k]
 		if ball.on then
 			if math.abs(ball.x) > edgeX and math.abs(ball.z) < P.FieldZ - P.CornerMouth then
+				heard(sim, "Rail", ball, math.abs(ball.vx))
 				ball.x = math.sign(ball.x) * 2 * edgeX - ball.x
 				ball.vx = -ball.vx * P.RailBounce
 				ball.vz *= P.RailGrip
@@ -121,6 +128,7 @@ function PoolSim.step(sim, dt: number)
 			end
 			local open = math.abs(ball.x) <= P.SideMouth or math.abs(ball.x) >= P.FieldX - P.CornerMouth
 			if math.abs(ball.z) > edgeZ and not open then
+				heard(sim, "Rail", ball, math.abs(ball.vz))
 				ball.z = math.sign(ball.z) * 2 * edgeZ - ball.z
 				ball.vz = -ball.vz * P.RailBounce
 				ball.vx *= P.RailGrip
@@ -153,6 +161,7 @@ function PoolSim.step(sim, dt: number)
 						local nx, nz = dx / d, dz / d
 						local closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz
 						if closing > 0 then
+							heard(sim, "Ball", b, closing)
 							local impulse = closing * (1 + P.BallBounce) / 2
 							a.vx -= impulse * nx
 							a.vz -= impulse * nz

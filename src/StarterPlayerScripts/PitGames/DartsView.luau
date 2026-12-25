@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
+local GameSounds = require(script.Parent.GameSounds)
 local HandSway = require(script.Parent.HandSway)
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local Pointer = require(script.Parent.Pointer)
@@ -15,6 +16,7 @@ local Stand = require(script.Parent.Stand)
 local ThrowBody = require(script.Parent.ThrowBody)
 
 local D = Config.Darts
+local READING = require(ReplicatedStorage.Config.HowToPlay).ReadingAttribute
 
 local DartsView = {}
 DartsView.__index = DartsView
@@ -171,7 +173,8 @@ end
 function DartsView:lockMouse()
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local mine = throwing(self.view)
-	local lock = mine and not self.freed and not touch
+	local reading = Players.LocalPlayer:GetAttribute(READING) == true
+	local lock = mine and not self.freed and not touch and not reading
 	if lock then
 		if self.locked then
 			self:turn(UserInputService:GetMouseDelta(), D.AimPerPixel * self:fov() / D.CameraFov)
@@ -265,6 +268,10 @@ function DartsView:input(kind: string, position: Vector2?)
 			self.dragFrom = position
 		end
 		return
+	elseif kind == "Pause" then
+		self:release()
+		self.dragFrom = nil
+		return
 	elseif kind == "Cancel" then
 		self:release()
 		self.freed = true
@@ -289,6 +296,7 @@ end
 function DartsView:clear(modelName: string)
 	local list = self.thrown[modelName]
 	if list then
+		GameSounds.play("DartPull", list[1]:GetPivot().Position)
 		for _, dart in list do
 			dart:Destroy()
 		end
@@ -334,6 +342,7 @@ function DartsView:fly(model: Model, payload, own: boolean)
 	dart:ScaleTo(D.DartScale)
 	dart:PivotTo(CFrame.new(start))
 	dart.Parent = Workspace.CurrentCamera
+	GameSounds.play("DartThrow", start)
 	local trail = dart:FindFirstChildWhichIsA("Trail", true)
 	if trail then
 		trail.Enabled = true
@@ -362,12 +371,11 @@ function DartsView:fly(model: Model, payload, own: boolean)
 		end
 		connection:Disconnect()
 		dart:PivotTo(rest)
+		GameSounds.play(if payload.label == "Miss" then "DartMiss" else "DartHit", target)
 		if trail then
 			trail.Enabled = false
 		end
-		if own then
-			self.ctx.hud:flash(payload.label, 1.1, false)
-		else
+		if not own then
 			pop(dart, payload)
 		end
 		local wobble = Instance.new("NumberValue")
@@ -395,13 +403,6 @@ function DartsView:play(payload)
 	local model = place and place:FindFirstChild(payload.model)
 	if payload.kind == "DartsClear" then
 		self:clear(payload.model)
-		return
-	end
-	local mine = self.view ~= nil and self.view.model == payload.model
-	if payload.kind == "DartsCallout" then
-		if mine then
-			self.ctx.hud:flash(payload.text, D.CalloutSeconds, true)
-		end
 		return
 	end
 	if payload.kind ~= "Dart" or not model then

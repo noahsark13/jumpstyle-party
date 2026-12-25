@@ -35,6 +35,8 @@ local panel = gui:WaitForChild("Panel")
 local header = panel:WaitForChild("Header")
 local title = header:WaitForChild("Title")
 local leave = header:WaitForChild("Leave")
+local howTo = header:WaitForChild("HowTo")
+local howToPill = gui:WaitForChild("HowTo")
 local question = panel:WaitForChild("Question")
 local detail = panel:WaitForChild("Detail")
 local timerTrack = panel:WaitForChild("Timer")
@@ -321,6 +323,8 @@ function render()
 	local idle = mode == "idle" or mode == "open"
 	pill.Visible = idle and not menuOpen
 	panel.Visible = view ~= nil and (not idle or menuOpen)
+	howTo.Visible = view ~= nil and view.game ~= nil
+	howToPill.Visible = pill.Visible and howTo.Visible
 	if mode ~= "play" then
 		clearHand()
 	end
@@ -398,6 +402,7 @@ RunService.PreRender:Connect(function()
 	local bottom = barHud:GetAttribute("StackTop") or BOTTOM_GAP
 	local beside = if bottlePill.Visible then (bottlePill.AbsoluteSize.X + PILL_GAP) / 2 else 0
 	pill.Position = UDim2.new(0.5, -beside, 1, -bottom)
+	howToPill.Position = UDim2.new(0.5, -beside - pill.AbsoluteSize.X / 2 - PILL_GAP, 1, -bottom)
 	handTray.Position = UDim2.new(0.5, 0, 1, -bottom)
 	callButton.Position = UDim2.new(0.5, 0, 1, -bottom - handTray.Size.Y.Offset * handScale.Scale - CALL_GAP)
 	if view.endsAt then

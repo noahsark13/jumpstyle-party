@@ -109,7 +109,24 @@ function Pong.run(station)
 	local team = 1
 	local thrower = order[1]
 	local missed = {}
-	local note = `{thrower.DisplayName} throws first`
+	local called = nil
+
+	local function announce(player: Player, side: number)
+		local key = `{player.UserId}/{side}`
+		if key == called then
+			return
+		end
+		local opening = called == nil
+		called = key
+		if opening then
+			station:call(function(viewer)
+				local title = if viewer == player then "You start!" else `{player.DisplayName} starts!`
+				return { title = title, tone = if viewer == player then "Turn" else "Plain" }
+			end)
+		else
+			station:callTurn(player)
+		end
+	end
 
 	station.describe = function(viewer: Player)
 		local cards = {}
@@ -139,7 +156,6 @@ function Pong.run(station)
 		return {
 			drunk = if playing then #Boards.cupSpots(TEAM_SIDE[viewTeam]) - myCups else 0,
 			cards = cards,
-			status = note,
 			active = mine,
 			phase = if mine then "Throw" else "Watch",
 			side = TEAM_SIDE[viewTeam],
@@ -173,8 +189,7 @@ function Pong.run(station)
 	while true do
 		if #members(1) == 0 or #members(2) == 0 then
 			local stay = if #members(1) > 0 then 1 else 2
-			return if #members(stay) > 0 then `{teamName(stay)} win · the other side left` else "Game over",
-				members(stay)
+			return "The other side left", members(stay)
 		end
 		local side = TEAM_SIDE[team]
 		local target = -side
@@ -186,11 +201,19 @@ function Pong.run(station)
 				break
 			end
 			station:arm(thrower, true)
+			announce(thrower, side)
 			local kind, aim = station:await(thrower, { "Throw", "Rerack" }, G.TurnSeconds, check)
 			while kind == "Rerack" do
 				calls[team] -= 1
-				note = `{thrower.DisplayName} called a re-rack · {calls[team]} left`
 				station:push()
+				local caller = thrower.DisplayName
+				station:call(function(viewer)
+					return {
+						title = "Re-rack!",
+						sub = if viewer == thrower then `You can call {calls[team]} more` else `{caller} called it`,
+						tone = "Plain",
+					}
+				end)
 				rerack(station, target, alive[target])
 				kind, aim = station:await(thrower, { "Throw", "Rerack" }, G.TurnSeconds, check)
 			end
@@ -199,7 +222,9 @@ function Pong.run(station)
 			end
 			if not aim then
 				missed[thrower] = (missed[thrower] or 0) + 1
-				note = `{thrower.DisplayName} ran out of time`
+				station:call(function()
+					return { title = "Time's up!", tone = "Bad" }
+				end)
 				station:arm(nil, false)
 				if missed[thrower] >= G.MissedTurns then
 					station:leave(thrower)
@@ -227,13 +252,15 @@ function Pong.run(station)
 			})
 			station:arm(thrower, false)
 			local sank = flight.result == "cup" and flight.cup ~= nil
-			note = if sank and flight.bounces > 0
-				then `{thrower.DisplayName} bounced it in!`
-				elseif sank then `{thrower.DisplayName} sank one!`
-				elseif flight.rim then `{thrower.DisplayName} rimmed out`
-				else `{thrower.DisplayName} missed`
 			task.wait(flight.seconds + Boards.releaseSeconds(G.Body))
 			station:push()
+			if not sank then
+				station:call(function()
+					return if flight.rim
+						then { title = "So close!", sub = "Off the rim", tone = "Plain", quick = true }
+						else { title = "Miss!", tone = "Plain", quick = true }
+				end)
+			end
 			if sank and flight.cup then
 				hits += 1
 				local hitIndex = flight.cup
@@ -254,9 +281,28 @@ function Pong.run(station)
 					cup:Destroy()
 				end
 				station:push()
+				local cupsLeft = count(target)
+				if cupsLeft > 0 then
+					local throwing = members(team)
+					local left = if cupsLeft == 1 then "1 cup left" else `{cupsLeft} cups left`
+					local how = if flight.bounces > 0 then "Bounced it in!" else "Sunk it!"
+					station:call(function(viewer)
+						if table.find(throwing, viewer) then
+							return {
+								title = if cupsLeft == 1 then "Last cup!" else how,
+								sub = left,
+								tone = "Good",
+								quick = true,
+							}
+						elseif viewer == drinker then
+							return { title = "Drink!", sub = `You have {left}`, tone = "Bad", quick = true }
+						end
+						return { title = how, sub = `Your side has {left}`, tone = "Plain", quick = true }
+					end)
+				end
 				task.wait(G.RemoveDelay)
-				if count(target) == 0 then
-					return `{teamName(team)} win!`, members(team)
+				if cupsLeft == 0 then
+					return "Every cup is gone", members(team)
 				end
 				if count(target) == 1 then
 					rerack(station, target, alive[target])
@@ -266,8 +312,16 @@ function Pong.run(station)
 			end
 		end
 		if hits >= G.ThrowsPerTurn then
-			note = `{teamName(team)} sank both · balls back!`
-			station:play({ kind = "PongBallsBack" })
+			local winners = members(team)
+			local names = teamName(team)
+			station:call(function(viewer)
+				local ours = table.find(winners, viewer) ~= nil
+				return {
+					title = "Balls back!",
+					sub = if ours then "Two for two, throw again" else `{names} sank both and throw again`,
+					tone = if ours then "Good" else "Plain",
+				}
+			end)
 			station:push()
 			task.wait(G.BallsBackSeconds)
 			continue
@@ -278,7 +332,6 @@ function Pong.run(station)
 		local nextUp = members(team)[1]
 		if nextUp then
 			thrower = nextUp
-			note = `{nextUp.DisplayName} to throw`
 		end
 	end
 end

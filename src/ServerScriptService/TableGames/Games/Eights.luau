@@ -3,6 +3,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.TableGames).Eights
 local CardArt = require(ReplicatedStorage.TableGames.CardArt)
+local Cash = require(ServerScriptService.Cash.Cash)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local TITLE = "Crazy Eights"
@@ -434,6 +435,7 @@ return function(session)
 		if self:inGame(player) and #self.hands[player] == 0 then
 			self.exposed = nil
 			Profiles.add(player, "EightsWins", 1)
+			Cash.wonGame(player)
 			session:tell(
 				{ title = TITLE, text = `{player.DisplayName} wins!`, detail = self:counts() },
 				Config.ResultSeconds

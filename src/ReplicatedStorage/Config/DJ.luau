@@ -1,5 +1,20 @@
 return {
 	MusicVolume = 0.25,
+	FullDecks = {
+		Enabled = false,
+		GroupId = 559515591,
+		LeastRank = 1,
+	},
+	Simple = {
+		LeastSongSeconds = 30,
+		QueueSpamGuardSeconds = 0.25,
+		ToneRangeDb = 4,
+		SweepBeats = 8,
+		SweepDepth = 0.55,
+		EchoBeats = 4,
+		EchoLevel = 0.5,
+		EffectCooldownSeconds = 15,
+	},
 	Booth = {
 		LeaveDistance = 20,
 		LeaveGraceSeconds = 2,
@@ -40,6 +55,8 @@ return {
 	Window = {
 		MaxWidth = 1400,
 		MaxHeight = 900,
+		Margin = 12,
+		TabSpace = 56,
 	},
 	Crates = {
 		MaxCratesPerPlayer = 20,

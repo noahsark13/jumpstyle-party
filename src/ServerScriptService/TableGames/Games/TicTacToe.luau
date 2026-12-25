@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.TableGames).TicTacToe
+local Cash = require(ServerScriptService.Cash.Cash)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local TITLE = "Tic Tac Toe"
@@ -137,6 +138,7 @@ function TicTacToe:round()
 		self.wins[winner] += 1
 		if won then
 			Profiles.add(winner, "TicTacToeWins", 1)
+			Cash.wonGame(winner)
 		end
 	end
 	line = line or "It's a draw"

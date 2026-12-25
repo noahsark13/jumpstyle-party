@@ -11,6 +11,7 @@ local stateSyncRemote = remotes:WaitForChild("DJ_StateSync")
 
 local deckPlaying = { [1] = false, [2] = false }
 local focusDeck = 1
+local deckActions: { InputAction } = {}
 
 local function fire(args)
 	actionRemote:FireServer(args)
@@ -21,7 +22,9 @@ local function shiftHeld(): boolean
 end
 
 local function bind(actionName: string, handler: () -> ())
-	controls:WaitForChild(actionName).Pressed:Connect(function()
+	local action = controls:WaitForChild(actionName) :: InputAction
+	table.insert(deckActions, action)
+	action.Pressed:Connect(function()
 		if not UserInputService:GetFocusedTextBox() then
 			handler()
 		end
@@ -32,12 +35,6 @@ stateSyncRemote.OnClientEvent:Connect(function(state)
 	deckPlaying[1] = state.deck1.isPlaying
 	deckPlaying[2] = state.deck2.isPlaying
 end)
-
-local function syncEnabled()
-	controls.Enabled = djGui.Enabled
-end
-djGui:GetPropertyChangedSignal("Enabled"):Connect(syncEnabled)
-syncEnabled()
 
 bind("PlayPause", function()
 	local deck = if shiftHeld() then 2 else 1
@@ -61,3 +58,12 @@ for index, beats in Config.LoopBeatOptions do
 		fire({ action = "SetBeatLoop", deck = focusDeck, beats = beats })
 	end)
 end
+
+local function syncEnabled()
+	controls.Enabled = djGui.Enabled
+	for _, action in deckActions do
+		action.Enabled = not djGui:GetAttribute("Simple")
+	end
+end
+djGui:GetPropertyChangedSignal("Enabled"):Connect(syncEnabled)
+syncEnabled()

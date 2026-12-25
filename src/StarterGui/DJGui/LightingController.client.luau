@@ -9,20 +9,9 @@ local BeamConfig = LightingConfig.Beam
 local GroupHighlightConfig = LightingConfig.GroupHighlight
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
-local root = script.Parent:WaitForChild("Root")
-local titleBar = root:WaitForChild("TitleBar")
+local root = script.Parent:WaitForChild("LightsWindow")
 local panel = root:WaitForChild("LightingPanel")
 local templates = panel:WaitForChild("Templates")
-
-local tabAudio = titleBar:WaitForChild("TabAudio")
-local tabLights = titleBar:WaitForChild("TabLights")
-
-local audioViewElements = {
-	root:WaitForChild("Deck1"),
-	root:WaitForChild("Deck2"),
-	root:WaitForChild("CrossfaderPanel"),
-	root:WaitForChild("TrackBrowser"),
-}
 
 local controls = LightingTypes.defaultControls()
 
@@ -37,25 +26,6 @@ local function sendControl(key, value)
 	lastEditAt = os.clock()
 	sendRequest(key, value)
 end
-
-local function setTab(which)
-	local lightsActive = (which == "lights")
-
-	panel.Visible = lightsActive
-	for _, element in ipairs(audioViewElements) do
-		element.Visible = not lightsActive
-	end
-
-	BoothTheme.select(tabAudio, not lightsActive)
-	BoothTheme.select(tabLights, lightsActive)
-end
-
-tabAudio.MouseButton1Click:Connect(function()
-	setTab("audio")
-end)
-tabLights.MouseButton1Click:Connect(function()
-	setTab("lights")
-end)
 
 local paletteRow = panel:WaitForChild("Palette"):WaitForChild("Cards")
 local paletteCards = {}
@@ -267,11 +237,11 @@ local function bindToggle(container, buttonName, key)
 	BoothTheme.toggle(button, controls[key])
 	button.MouseButton1Click:Connect(function()
 		controls[key] = not controls[key]
-		BoothTheme.toggle(button, controls[key])
-		local swapped = LightingTypes.Swaps[key]
-		if swapped and controls[key] then
-			controls[swapped] = false
-			BoothTheme.toggle(toggleButtons[swapped], false)
+		if controls[key] then
+			LightingTypes.clearOtherEffects(controls, key)
+		end
+		for otherKey, otherButton in toggleButtons do
+			BoothTheme.toggle(otherButton, controls[otherKey])
 		end
 		sendControl(key, controls[key])
 	end)
@@ -284,6 +254,7 @@ bindToggle(airPads, "ToggleSmoke", "smoke")
 bindToggle(airPads, "ToggleBubbles", "bubbles")
 bindToggle(runPads, "ToggleStrobe", "strobe")
 bindToggle(runPads, "ToggleSequence", "sequence")
+bindToggle(runPads, "ToggleFlashAll", "flashAll")
 
 local function bindHold(button, key)
 	local hold = { held = false }
@@ -340,21 +311,6 @@ local groupCards = {}
 local standaloneGroups = {}
 local masterCard = nil
 
-local function everyGroup(field): boolean
-	local any = false
-	for name in groupCards do
-		if standaloneGroups[name] then
-			continue
-		end
-		local groupState = controls.groups[name]
-		if not (groupState and groupState[field]) then
-			return false
-		end
-		any = true
-	end
-	return any
-end
-
 local function anyGroupOn(): boolean
 	for name, groupState in controls.groups do
 		if groupState.on and not standaloneGroups[name] then
@@ -371,7 +327,6 @@ local function styleMasterCard()
 	local dark = not anyGroupOn()
 	BoothTheme.toggle(masterCard.Power, dark)
 	masterCard.Power.Text = if dark then "ALL ON" else "ALL OFF"
-	BoothTheme.toggle(masterCard.Flash, everyGroup("flash"))
 end
 
 local hoveredGroup: string? = nil
@@ -466,31 +421,17 @@ local function bindGroupField(card, button, name, field)
 	end)
 end
 
-local function setEveryFlash(on: boolean)
-	for name, card in groupCards do
-		if standaloneGroups[name] then
-			continue
-		end
-		controls.groups[name].flash = on
-		styleGroupCard(card, controls.groups[name])
-		sendControl("group", { name = name, flash = on })
-	end
-	styleMasterCard()
-end
-
 local function buildMasterCard(size)
 	local card = templates.GroupCard:Clone()
 	card.Name = "AllGroups"
 	card.LayoutOrder = 0
 	card.Visible = true
 	card.Size = size
-	card.Flash.Text = "FLASH ALL"
+	card.Flash.Visible = false
+	card.Power.Size = UDim2.new(1, -6, 1, -6)
 	card.Parent = groupRow
 	card.Power.MouseButton1Click:Connect(function()
 		sendRequest("lightsOff", true)
-	end)
-	card.Flash.MouseButton1Click:Connect(function()
-		setEveryFlash(not everyGroup("flash"))
 	end)
 	return card
 end
@@ -552,11 +493,10 @@ end
 buildGroupCards()
 
 local function clearHoverWhenHidden()
-	if not (panel.Visible and root.Visible and script.Parent.Enabled) then
+	if not (root.Visible and script.Parent.Enabled) then
 		setHoveredGroup(nil)
 	end
 end
-panel:GetPropertyChangedSignal("Visible"):Connect(clearHoverWhenHidden)
 root:GetPropertyChangedSignal("Visible"):Connect(clearHoverWhenHidden)
 script.Parent:GetPropertyChangedSignal("Enabled"):Connect(clearHoverWhenHidden)
 
@@ -681,5 +621,3 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 		applyLatest()
 	end
 end)
-
-setTab("audio")

@@ -6,11 +6,13 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local TextService = game:GetService("TextService")
 
 local AutoDJ = require(script.Parent.AutoDJ)
+local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.DJ)
 local CrateStore = require(script.Parent.CrateStore)
 local DJSystem = require(script.Parent.DJSystem)
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
+local SimpleDJ = require(script.Parent.SimpleDJ)
 
 local STATE_SYNC_INTERVAL_SECONDS = 0.1
 
@@ -23,6 +25,8 @@ local prompt = boothPart:WaitForChild("ProximityPrompt")
 
 local currentDJ: Player? = nil
 local awaySince: number? = nil
+local simple = false
+local groupRanks: { [Player]: number } = {}
 local lastCrateRequestAt = {}
 local saveScheduled = {}
 local libraryPublished = false
@@ -53,6 +57,28 @@ local function passesSpamGuard(times: { [Player]: number }, player: Player, minI
 	end
 	times[player] = now
 	return true
+end
+
+local function groupRank(player: Player): number
+	local known = groupRanks[player]
+	if known then
+		return known
+	end
+	local ok, rank = pcall(function()
+		return player:GetRankInGroupAsync(Config.FullDecks.GroupId)
+	end)
+	if not ok then
+		warn("[DJ] Group check failed: " .. tostring(rank))
+		return 0
+	end
+	if player.Parent then
+		groupRanks[player] = rank
+	end
+	return rank
+end
+
+local function hasFullDecks(player: Player): boolean
+	return Config.FullDecks.Enabled and groupRank(player) >= Config.FullDecks.LeastRank
 end
 
 local function publishLibrary()
@@ -102,6 +128,7 @@ local function pushCrates(player: Player)
 end
 
 local function onPlayerAdded(player: Player)
+	task.spawn(groupRank, player)
 	CrateStore.Load(player.UserId)
 	if not player.Parent then
 		CrateStore.Unload(player.UserId)
@@ -120,6 +147,12 @@ local function releaseBooth(player: Player)
 	prompt.Enabled = true
 	if player.Parent then
 		actionRemote:FireClient(player, { action = "BoothReleased" })
+	end
+	if simple then
+		simple = false
+		SimpleDJ.Stop()
+		log(player.Name .. " released the simple decks.")
+		return
 	end
 	DJSystem.ResetDeck(1)
 	DJSystem.ResetDeck(2)
@@ -295,6 +328,12 @@ local crateActions = {
 	end,
 }
 
+AutoDJ.OnPickPlayed = function(player)
+	if player.Parent then
+		Profiles.add(player, "Songs", 1)
+	end
+end
+
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, player)
@@ -303,6 +342,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	releaseBooth(player)
 	lastCrateRequestAt[player] = nil
+	groupRanks[player] = nil
 	CrateStore.Unload(player.UserId)
 end)
 
@@ -316,11 +356,19 @@ prompt.Triggered:Connect(function(player)
 	if currentDJ ~= nil then
 		return
 	end
+	local full = hasFullDecks(player)
+	if currentDJ ~= nil or not player.Parent then
+		return
+	end
 	currentDJ = player
+	simple = not full
 	DJSystem.SetBoothHolder(player)
-	AutoDJ.Stop()
+	if full then
+		AutoDJ.Stop()
+	end
 	prompt.Enabled = false
-	actionRemote:FireClient(player, { action = "TakeoverGranted" })
+	actionRemote:FireClient(player, { action = "TakeoverGranted", simple = simple })
+	pushCrates(player)
 	log(player.Name .. " took the booth.")
 end)
 
@@ -341,6 +389,9 @@ RunService.Heartbeat:Connect(function(dt)
 	if sinceSync >= STATE_SYNC_INTERVAL_SECONDS then
 		if currentDJ then
 			Profiles.add(currentDJ, "BoothSeconds", sinceSync)
+			if DJSystem.GetState(1).isPlaying or DJSystem.GetState(2).isPlaying then
+				Cash.work(currentDJ, "Booth", sinceSync)
+			end
 		end
 		sinceSync = 0
 		releaseIfGone()
@@ -350,6 +401,7 @@ RunService.Heartbeat:Connect(function(dt)
 			xfPos = DJSystem.GetCrossfaderPos(),
 			autoDJ = currentDJ == nil,
 			djName = if currentDJ then currentDJ.Name else nil,
+			simple = if simple then SimpleDJ.GetState() else nil,
 		})
 	end
 end)
@@ -363,6 +415,10 @@ actionRemote.OnServerEvent:Connect(function(player, args)
 		return
 	end
 	if currentDJ ~= player then
+		return
+	end
+	if simple then
+		SimpleDJ.Handle(player, args)
 		return
 	end
 	local deckAction = deckActions[args.action]

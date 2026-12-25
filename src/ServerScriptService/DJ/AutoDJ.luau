@@ -13,6 +13,8 @@ local BPM_FALLOFF = 16
 
 local AutoDJ = {}
 
+AutoDJ.OnPickPlayed = nil :: ((Player) -> ())?
+
 local DJSystem = nil
 local session = 0
 local state = {
@@ -23,6 +25,9 @@ local state = {
 	currentIndex = nil,
 	nextTrack = nil,
 	nextIndex = nil,
+	nextPicker = nil,
+	request = nil,
+	startedAt = 0,
 	played = {},
 	recent = {},
 	watcher = nil,
@@ -127,16 +132,27 @@ local function currentBpm(): number
 	return if state.currentTrack and state.currentTrack.bpm then state.currentTrack.bpm else Config.FallbackBpm
 end
 
-local function prepareNext()
-	local index, track = pickNext(state.currentTrack)
-	if not track then
-		return
-	end
+local function cueNext(index: number, picker: Player?)
+	local track = DJSystem.Library[index]
 	state.nextTrack = track
 	state.nextIndex = index
+	state.nextPicker = picker
 	DJSystem.LoadTrack(state.incomingDeck, track)
 	DJSystem.CueTo(state.incomingDeck, 0)
 	log("cued " .. (track.name or track.id) .. " on deck " .. state.incomingDeck)
+end
+
+local function prepareNext()
+	local request = state.request
+	state.request = nil
+	if request then
+		cueNext(request.index, request.picker)
+		return
+	end
+	local index = pickNext(state.currentTrack)
+	if index then
+		cueNext(index, nil)
+	end
 end
 
 local function stopWatcher()
@@ -157,6 +173,9 @@ local function beginTransition()
 	local incoming = state.incomingDeck
 	local mySession = session
 	local outgoingTrack = DJSystem.GetTrack(outgoing)
+	if state.nextPicker and AutoDJ.OnPickPlayed then
+		AutoDJ.OnPickPlayed(state.nextPicker)
+	end
 
 	DJSystem.CueTo(incoming, 0)
 	DJSystem.Sync(incoming)
@@ -165,7 +184,8 @@ local function beginTransition()
 
 	local outgoingBpm = DJSystem.GetState(outgoing).bpm or currentBpm()
 	task.delay((60 / outgoingBpm) * Config.CrossfadeBeats + TRANSITION_SETTLE_SECONDS, function()
-		if DJSystem.GetTrack(outgoing) == outgoingTrack then
+		local reclaimed = session ~= mySession and state.running and state.activeDeck == outgoing
+		if not reclaimed and DJSystem.GetTrack(outgoing) == outgoingTrack then
 			DJSystem.Pause(outgoing)
 		end
 		if session ~= mySession then
@@ -182,6 +202,8 @@ local function beginTransition()
 		markPlayed(state.currentIndex)
 		state.nextTrack = nil
 		state.nextIndex = nil
+		state.nextPicker = nil
+		state.startedAt = os.clock()
 		state.transitioning = false
 		if state.running then
 			prepareNext()
@@ -213,6 +235,55 @@ local function begin(djSystem)
 	session += 1
 	state.running = true
 	state.transitioning = false
+	state.nextPicker = nil
+	state.request = nil
+	state.startedAt = os.clock()
+end
+
+function AutoDJ.Queue(index: number, picker: Player)
+	if not state.running then
+		return
+	end
+	if state.transitioning then
+		if index ~= state.nextIndex then
+			state.request = { index = index, picker = picker }
+		end
+	elseif index ~= state.currentIndex then
+		cueNext(index, picker)
+	end
+end
+
+function AutoDJ.ClearQueue()
+	if not state.running then
+		return
+	end
+	state.request = nil
+	if not state.transitioning and state.nextPicker then
+		prepareNext()
+	end
+end
+
+function AutoDJ.MixNow(leastSeconds: number)
+	if not state.running or state.transitioning or not state.nextTrack then
+		return
+	end
+	if os.clock() - state.startedAt < leastSeconds or not DJSystem.GetState(state.incomingDeck).duration then
+		return
+	end
+	stopWatcher()
+	beginTransition()
+end
+
+function AutoDJ.GetStatus()
+	local request = state.request
+	return {
+		deck = if state.transitioning then state.incomingDeck else state.activeDeck,
+		current = if state.transitioning then state.nextIndex else state.currentIndex,
+		next = if request then request.index elseif state.transitioning then nil else state.nextIndex,
+		picked = request ~= nil or (not state.transitioning and state.nextPicker ~= nil),
+		mixing = state.transitioning,
+		playedSeconds = if state.transitioning then 0 else os.clock() - state.startedAt,
+	}
 end
 
 function AutoDJ.Start(djSystem)
@@ -224,37 +295,45 @@ function AutoDJ.Start(djSystem)
 	begin(djSystem)
 	state.activeDeck = 1
 	state.incomingDeck = 2
-	state.played = {}
-	state.recent = {}
+	local index = if state.currentTrack then pickNext(state.currentTrack) else 1
+	local track = library[index]
 	state.nextTrack = nil
 	state.nextIndex = nil
-	state.currentTrack = library[1]
-	state.currentIndex = 1
-	markPlayed(1)
+	state.currentTrack = track
+	state.currentIndex = index
+	markPlayed(index)
 
-	DJSystem.LoadTrack(1, library[1])
+	DJSystem.LoadTrack(1, track)
 	DJSystem.CueTo(1, 0)
 	DJSystem.SetCrossfader(0)
 	DJSystem.Play(1)
-	log("started " .. (library[1].name or library[1].id))
+	log("started " .. (track.name or track.id))
 
 	prepareNext()
 	startWatcher()
+end
+
+local function findUnfinishedDeck(djSystem): number?
+	local audibleFirst = if djSystem.GetCrossfaderPos() < 0.5 then { 1, 2 } else { 2, 1 }
+	for _, index in audibleFirst do
+		if djSystem.GetState(index).isPlaying then
+			return index
+		end
+	end
+	for _, index in audibleFirst do
+		local pausedAt = djSystem.GetState(index).pausedAt
+		if djSystem.GetTrack(index) and pausedAt and pausedAt > 0 then
+			return index
+		end
+	end
+	return nil
 end
 
 function AutoDJ.Resume(djSystem)
 	if #djSystem.Library == 0 then
 		return
 	end
-	local adoptDeck = nil
-	local audibleFirst = if djSystem.GetCrossfaderPos() < 0.5 then { 1, 2 } else { 2, 1 }
-	for _, index in audibleFirst do
-		local deckState = djSystem.GetState(index)
-		if deckState.isPlaying and deckState.timePosition > 0 then
-			adoptDeck = index
-			break
-		end
-	end
+	local adoptDeck = findUnfinishedDeck(djSystem)
 	if not adoptDeck then
 		AutoDJ.Start(djSystem)
 		return
@@ -269,6 +348,12 @@ function AutoDJ.Resume(djSystem)
 	state.currentIndex = index
 	markPlayed(index)
 	DJSystem.SetCrossfader(if adoptDeck == 1 then 0 else 1)
+	if DJSystem.GetState(state.incomingDeck).isPlaying then
+		DJSystem.Pause(state.incomingDeck)
+	end
+	if not DJSystem.GetState(adoptDeck).isPlaying then
+		DJSystem.Play(adoptDeck)
+	end
 	DJSystem.GlideTempo(adoptDeck, 1, (60 / currentBpm()) * Config.TempoReturnBeats)
 	log("resumed; letting " .. (track.name or track.id) .. " finish")
 

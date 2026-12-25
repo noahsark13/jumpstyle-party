@@ -11,6 +11,7 @@
       "TableGames": { "$path": "src/ReplicatedStorage/TableGames" },
       "PitGames": { "$path": "src/ReplicatedStorage/PitGames" },
       "Settings": { "$path": "src/ReplicatedStorage/Settings" },
+      "Cash": { "$path": "src/ReplicatedStorage/Cash" },
       "JuiceBar": {
         "$className": "Folder",
         "Drinks": { "$path": "src/ReplicatedStorage/JuiceBar/Drinks.luau" },
@@ -35,6 +36,7 @@
       "PitGames": { "$path": "src/ServerScriptService/PitGames" },
       "Settings": { "$path": "src/ServerScriptService/Settings" },
       "Profiles": { "$path": "src/ServerScriptService/Profiles" },
+      "Cash": { "$path": "src/ServerScriptService/Cash" },
       "Intro": { "$path": "src/ServerScriptService/Intro" },
       "Doors": { "$path": "src/ServerScriptService/Doors" }
     },
@@ -49,19 +51,26 @@
         "Doors": { "$path": "src/StarterPlayerScripts/Doors" },
         "TableGames": { "$path": "src/StarterPlayerScripts/TableGames" },
         "PitGames": { "$path": "src/StarterPlayerScripts/PitGames" },
+        "HowToPlay": { "$path": "src/StarterPlayerScripts/HowToPlay" },
         "Seating": { "$path": "src/StarterPlayerScripts/Seating" },
         "Settings": { "$path": "src/StarterPlayerScripts/Settings" },
         "Profiles": { "$path": "src/StarterPlayerScripts/Profiles" },
+        "Cash": { "$path": "src/StarterPlayerScripts/Cash" },
         "Intro": { "$path": "src/StarterPlayerScripts/Intro" }
       }
     },
     "StarterGui": {
       "DJGui": {
         "$className": "ScreenGui",
+        "$properties": { "Enabled": false, "ZIndexBehavior": "Sibling" },
         "BoothTheme": { "$path": "src/StarterGui/DJGui/BoothTheme.luau" },
         "DJHotkeys": { "$path": "src/StarterGui/DJGui/DJHotkeys.client.luau" },
         "GuiController": { "$path": "src/StarterGui/DJGui/GuiController.client.luau" },
         "LightingController": { "$path": "src/StarterGui/DJGui/LightingController.client.luau" },
+        "CrateBrowser": { "$path": "src/StarterGui/DJGui/CrateBrowser.luau" },
+        "Slider": { "$path": "src/StarterGui/DJGui/Slider.luau" },
+        "WindowFrame": { "$path": "src/StarterGui/DJGui/WindowFrame.luau" },
+        "SimpleDeck": { "$path": "src/StarterGui/DJGui/SimpleDeck.client.luau" },
         "DJWindow": { "$path": "src/StarterGui/DJGui/DJWindow.client.luau" }
       },
       "DJBanner": {

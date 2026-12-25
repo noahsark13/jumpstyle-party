@@ -55,7 +55,45 @@ function Darts.run(station)
 	local round = 1
 	local rounds = if clock then D.ClockRounds else D.MaxRounds
 	local thrown = {}
-	local note = `{order[1].DisplayName} throws first`
+	local opened = false
+
+	local function announce(player: Player)
+		local goal = if clock
+			then `Hit {if step[player] > 20 then "the bull" else step[player]}`
+			else `{left[player]} left`
+		if opened then
+			station:callTurn(player, goal, goal)
+			return
+		end
+		opened = true
+		station:call(function(viewer)
+			local mine = viewer == player
+			return {
+				title = if mine then "You start!" else `{player.DisplayName} starts!`,
+				sub = goal,
+				tone = if mine then "Turn" else "Plain",
+			}
+		end)
+	end
+
+	local function callDart(thrower: Player, hit, sub: string, tone: string, title: string?)
+		local kind = if hit.points == 50
+			then "Bullseye!"
+			elseif hit.multiple == 3 then `Triple {hit.number}!`
+			elseif hit.multiple == 2 then `Double {hit.number}!`
+			elseif hit.multiple == 0 then "Miss!"
+			else tostring(hit.points)
+		station:call(function(viewer)
+			return {
+				title = title or kind,
+				sub = sub,
+				tone = tone,
+				hold = D.CallSeconds,
+				quick = true,
+				delay = if viewer == thrower then nil else Boards.releaseSeconds(D.Body),
+			}
+		end)
+	end
 
 	local function slate()
 		local names = { if clock then "Clock" else mode }
@@ -99,7 +137,6 @@ function Darts.run(station)
 			title = D.ModeNames[mode],
 			sub = `Round {round}`,
 			cards = cards,
-			status = note,
 			detail = if finish and mine then `Finish: {finish}` else nil,
 			active = mine,
 			phase = if mine then "Throw" else "Watch",
@@ -160,6 +197,7 @@ function Darts.run(station)
 		table.clear(thrown)
 		slate()
 		station:arm(thrower, true)
+		announce(thrower)
 		local bust, won = false, false
 		for dart = 1, D.DartsPerTurn do
 			local _, aim = station:await(thrower, { "Throw" }, D.TurnSeconds, check)
@@ -168,12 +206,16 @@ function Darts.run(station)
 			end
 			if not aim then
 				missed[thrower] = (missed[thrower] or 0) + 1
-				note = `{thrower.DisplayName} ran out of time`
+				station:call(function()
+					return { title = "Time's up!", tone = "Bad" }
+				end)
 				break
 			end
 			missed[thrower] = 0
 			local hit = throwOnce(thrower, dart, aim)
 			station:arm(thrower, dart < D.DartsPerTurn)
+			task.wait(D.FlightSeconds)
+			local special = hit.multiple > 1
 			if clock then
 				local target = step[thrower]
 				local need = if target > 20 then 25 else target
@@ -181,10 +223,11 @@ function Darts.run(station)
 					step[thrower] = if target > 20 then 22 else math.min(target + hit.multiple, 21)
 					if step[thrower] > 21 then
 						won = true
+					else
+						callDart(thrower, hit, `Now hit {clockTarget(step[thrower])}`, "Good", "Got it!")
 					end
-					note = `{thrower.DisplayName}: {hit.label} · on to {clockTarget(math.min(step[thrower], 21))}`
 				else
-					note = `{thrower.DisplayName}: {hit.label}`
+					callDart(thrower, hit, `Still on {clockTarget(target)}`, "Plain")
 				end
 			else
 				left[thrower] -= hit.points
@@ -192,16 +235,16 @@ function Darts.run(station)
 				if left[thrower] < 0 then
 					bust = true
 					left[thrower] = before
-					note = `{thrower.DisplayName} bust · back to {before}`
+					callDart(thrower, hit, `Too many! Back to {before}`, "Bad", "Bust!")
 				elseif left[thrower] == 0 then
 					won = true
 				else
-					note = `{thrower.DisplayName}: {hit.label} · {left[thrower]} left`
+					callDart(thrower, hit, `{left[thrower]} left`, if special then "Good" else "Plain")
 				end
 			end
 			slate()
 			station:push()
-			task.wait(D.FlightSeconds + 0.25)
+			task.wait(D.SettleSeconds)
 			if bust or won then
 				break
 			end
@@ -209,14 +252,17 @@ function Darts.run(station)
 		station:arm(thrower, false)
 		if won then
 			slate()
-			local how = if clock then "round the clock" else `checked out on {thrown[#thrown].label}`
-			return `{thrower.DisplayName} wins · {how}`, { thrower }
+			return if clock then "All the way round the clock" else `Finished on {thrown[#thrown].label}`, { thrower }
 		end
 		if not clock and not bust and turnTotal >= D.BigTurn then
-			station:play({
-				kind = "DartsCallout",
-				text = if turnTotal == 180 then "ONE HUNDRED AND EIGHTY!" else tostring(turnTotal),
-			})
+			task.wait(D.LastCallSeconds)
+			station:call(function()
+				return {
+					title = `{turnTotal}!`,
+					sub = if turnTotal == 180 then "The perfect turn" else "Big turn",
+					tone = "Good",
+				}
+			end)
 		end
 		if (missed[thrower] or 0) >= D.MissedTurns then
 			station:leave(thrower)
@@ -234,13 +280,10 @@ function Darts.run(station)
 						best, bestScore = player, score
 					end
 				end
-				return if best then `{best.DisplayName} wins · best after {rounds} rounds` else "Game over", { best }
+				return `Best after {rounds} rounds`, { best }
 			end
 		end
 		turn = nextTurn
-		if not bust then
-			note = `{order[turn].DisplayName} to throw`
-		end
 	end
 end
 

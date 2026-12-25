@@ -7,8 +7,10 @@ local Workspace = game:GetService("Workspace")
 
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
+local GameSounds = require(script.Parent.GameSounds)
 local Pointer = require(script.Parent.Pointer)
 local PongSim = require(ReplicatedStorage.PitGames.PongSim)
+local SoundConfig = require(ReplicatedStorage.Config.GameSounds).Pong
 local Stand = require(script.Parent.Stand)
 local ThrowBody = require(script.Parent.ThrowBody)
 local Tipsy = require(script.Parent.Tipsy)
@@ -20,6 +22,13 @@ local ItemPoses = require(barScripts:WaitForChild("ItemPoses"))
 local G = Config.Pong
 
 local LETTERS = { [1] = "V", [-1] = "B" }
+
+local CONTACTS = {
+	Table = { sound = "PongTable", full = SoundConfig.TableSpeed },
+	Rim = { sound = "CupRim", full = SoundConfig.RimSpeed },
+	Side = { sound = "CupRim", full = SoundConfig.CupSpeed },
+	Floor = { sound = "PongFloor" },
+}
 
 local PongView = {}
 PongView.__index = PongView
@@ -312,6 +321,8 @@ function PongView:input(kind: string, position: Vector2?, wheel: number?)
 		else
 			self:throw()
 		end
+	elseif kind == "Pause" then
+		self.touching = false
 	elseif kind == "Release" and self.touching then
 		self.touching = false
 		self:throw()
@@ -332,10 +343,12 @@ function PongView:sip(model: Model, payload)
 	local from = model:GetPivot() * CFrame.new(spot.X, G.TableHeight + 0.002, spot.Y)
 	cup:PivotTo(from)
 	cup.Parent = Workspace.CurrentCamera
+	task.delay(SoundConfig.SipDelay * G.SipSeconds, function()
+		if head.Parent then
+			GameSounds.play("CupSip", head.Position)
+		end
+	end)
 	local own = drinker == Players.LocalPlayer
-	if own then
-		self.ctx.hud:flash("Drink!", 1.2, false)
-	end
 	local began = os.clock()
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
@@ -386,6 +399,11 @@ function PongView:rerack(model: Model, payload)
 		end
 		if t >= 1 then
 			connection:Disconnect()
+			for _, slide in sliding do
+				task.delay(math.random() * SoundConfig.SetSpread, function()
+					GameSounds.play("CupSet", pivot * Vector3.new(slide.to.X, G.TableHeight, slide.to.Y))
+				end)
+			end
 		end
 	end)
 end
@@ -407,16 +425,28 @@ function PongView:fly(model: Model, payload, hand: Vector3?)
 	end
 	local ball = pieces:WaitForChild("PongBall"):Clone()
 	ball.Parent = Workspace.CurrentCamera
+	GameSounds.play("PongThrow", pivot * payload.start)
 	local began = os.clock()
 	local sinkFrom = nil
+	local touched = 0
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
 		local t = os.clock() - began
+		while touched < #flight.contacts and flight.contacts[touched + 1].at <= t do
+			touched += 1
+			local contact = flight.contacts[touched]
+			local info = CONTACTS[contact.kind]
+			GameSounds.play(info.sound, pivot * contact.position, info.full and contact.speed / info.full)
+		end
 		local here
 		if t < flight.seconds then
 			here = PongSim.at(flight, t)
 		elseif flight.result == "cup" and flight.cup then
-			sinkFrom = sinkFrom or flight.path[#flight.path]
+			if not sinkFrom then
+				sinkFrom = flight.path[#flight.path]
+				GameSounds.play("CupSink", pivot * sinkFrom)
+				task.delay(SoundConfig.SplashDelay, GameSounds.play, "CupSplash", pivot * sinkFrom)
+			end
 			local spot = spots[flight.cup]
 			local bottom = Vector3.new(spot.X, G.TableHeight + G.BallRadius + 0.05, spot.Y)
 			here = sinkFrom:Lerp(bottom, math.min((t - flight.seconds) / G.SinkSeconds, 1))
@@ -440,13 +470,9 @@ function PongView:play(payload)
 		return
 	end
 	if payload.kind == "PongSip" then
+		local spot = payload.spot
+		GameSounds.play("CupLift", model:GetPivot() * Vector3.new(spot.X, G.TableHeight, spot.Y))
 		self:sip(model, payload)
-		return
-	end
-	if payload.kind == "PongBallsBack" then
-		if self.view and self.view.model == payload.model then
-			self.ctx.hud:flash("Balls back!", G.BallsBackSeconds, true)
-		end
 		return
 	end
 	if payload.kind == "PongRerack" then

@@ -101,6 +101,7 @@ function TableSession:playView(player: Player)
 	end
 	return {
 		mode = "play",
+		game = self.game,
 		id = view.id,
 		title = view.title,
 		text = view.text,
@@ -128,6 +129,7 @@ function TableSession:viewFor(player: Player)
 	elseif self.state == "Lobby" and joined then
 		return {
 			mode = "lobby",
+			game = self.game,
 			title = info.Name,
 			text = if #self.seated < info.MinPlayers
 				then `Needs {info.MinPlayers} players, {#self.seated} at the table`
@@ -139,6 +141,7 @@ function TableSession:viewFor(player: Player)
 	elseif self.state == "Lobby" and self.replies[player] == nil then
 		return {
 			mode = "invite",
+			game = self.game,
 			title = info.Name,
 			text = `{self:names({ self.players[1] })} wants to play {info.Name}`,
 			detail = info.About,

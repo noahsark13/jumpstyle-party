@@ -77,6 +77,16 @@ return {
 			SmokeRateBoost = 2.5,
 		},
 	},
+	StageView = {
+		FadeDistance = 26,
+		SmoothingSeconds = 0.6,
+		FogEnd = 1600,
+		BloomIntensity = 1.1,
+		BloomThreshold = 1,
+		BeamBoost = 1,
+		LightBoost = 1,
+		PanelBoost = 1.2,
+	},
 	Fixture = {
 		MoverBrightness = 14,
 		MoverStrobeBrightness = 20,
@@ -158,9 +168,20 @@ return {
 	},
 	Floor = {
 		OffLevel = 0.12,
+		MainLevel = 0.85,
 		GlowBrightness = 3,
 		ColorStep = 0.18,
 		DrawInterval = 1 / 40,
+		Lift = {
+			UpStuds = 0.6,
+			DownStuds = 0.7,
+			WaveBeats = 4,
+			WaveTiles = 9,
+			PatternBeats = 32,
+			BlendBeats = 2,
+			EaseSeconds = 0.5,
+			RestBelow = 0.01,
+		},
 	},
 	Screen = {
 		ScrollBeats = 16,

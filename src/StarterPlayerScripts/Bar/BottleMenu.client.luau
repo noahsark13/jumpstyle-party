@@ -6,10 +6,13 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
+local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 local Service = require(ReplicatedStorage.Config:WaitForChild("BottleService"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
 local CHOSEN = Color3.fromRGB(88, 70, 190)
+local AFFORD = Color3.fromRGB(132, 230, 166)
+local TOO_MUCH = Color3.fromRGB(150, 150, 164)
 local BOTTOM_GAP = 18
 local PILL_GAP = 8
 local FULL_SIZE_HEIGHT = 440
@@ -37,6 +40,7 @@ local stations = Workspace:WaitForChild("Club"):WaitForChild("Bar"):WaitForChild
 local tableBottles = ReplicatedStorage:WaitForChild("Barware"):WaitForChild("TableBottles")
 
 local stepper = footer:WaitForChild("Glasses")
+local sendButton = footer:WaitForChild("Send")
 local countLabel = stepper:WaitForChild("Count")
 
 local buttons = {}
@@ -69,12 +73,20 @@ local function showBottles(view: ViewportFrame, item)
 	view.CurrentCamera = camera
 end
 
+local function affords(item): boolean
+	return (player:GetAttribute("Cash") or 0) >= item.price
+end
+
 local function draw()
 	for item, button in buttons do
+		button.Price.TextColor3 = if affords(item) then AFFORD else TOO_MUCH
 		button.BackgroundColor3 = if item == chosen then CHOSEN else IDLE
 	end
 	footer.Title.Text = if chosen.name then chosen.name else Config.Ingredients[chosen.id].name
 	footer.About.Text = chosen.about
+	local canBuy = affords(chosen)
+	sendButton.Text = `{if canBuy then "Buy for" else "Need"} {Money.format(chosen.price)}`
+	sendButton.BackgroundTransparency = if canBuy then 0 else 0.6
 	countLabel.Text = `{glassCount} {if glassCount == 1 then "glass" else "glasses"}`
 end
 
@@ -103,6 +115,7 @@ for index, item in Service.Menu do
 	button.Name = item.id
 	button.LayoutOrder = index
 	button.Title.Text = nameOf(item)
+	button.Price.Text = Money.format(item.price)
 	button.Activated:Connect(function()
 		chosen = item
 		draw()
@@ -112,6 +125,7 @@ for index, item in Service.Menu do
 	task.spawn(showBottles, button.View, item)
 end
 draw()
+player:GetAttributeChangedSignal("Cash"):Connect(draw)
 
 pill.Activated:Connect(function()
 	setOpen(true)
@@ -119,7 +133,10 @@ end)
 closeButton.Activated:Connect(function()
 	setOpen(false)
 end)
-footer:WaitForChild("Send").Activated:Connect(function()
+sendButton.Activated:Connect(function()
+	if not affords(chosen) then
+		return
+	end
 	actionRemote:FireServer("OrderBottle", { id = chosen.id, glasses = glassCount })
 	setOpen(false)
 end)

@@ -115,7 +115,7 @@ return {
 		seconds = 0.22,
 		fadeSeconds = 0.5,
 	},
-	Eject = { leastScale = 0.5, seconds = 1.1, startAfter = 0.35, length = 0.75, holdSeconds = 0.6 },
+	Eject = { leastScale = 0.42, seconds = 1.1, startAfter = 0.35, length = 0.75, holdSeconds = 0.6 },
 	Pose = {
 		scale = 0.85,
 		rest = CFrame.new(0, 0.35, -1.35) * CFrame.Angles(math.rad(-14), 0, 0),

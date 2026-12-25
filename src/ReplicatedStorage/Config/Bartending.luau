@@ -465,6 +465,7 @@ return {
 		BottleSent = "On your table. Enjoy!",
 		BottleCarried = "In your inventory. Enjoy!",
 		CarryFull = "You can't carry any more bottles",
+		CantAfford = "You don't have enough Cash",
 		SetAtTable = "Set it on a table",
 		TableCleared = "Your bottles were cleared",
 	},

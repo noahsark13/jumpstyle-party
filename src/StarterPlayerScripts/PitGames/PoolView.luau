@@ -5,7 +5,9 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Config.PitGames)
+local GameSounds = require(script.Parent.GameSounds)
 local Pointer = require(script.Parent.Pointer)
+local SoundConfig = require(ReplicatedStorage.Config.GameSounds).Pool
 local PoolSim = require(ReplicatedStorage.PitGames.PoolSim)
 
 local P = Config.Pool
@@ -331,6 +333,9 @@ function PoolView:input(kind: string, position: Vector2?)
 				cz = spot and spot.Y,
 			})
 		end
+	elseif kind == "Pause" then
+		self.pressing = false
+		self.ctx.hud:setPower(nil)
 	elseif kind == "Cancel" then
 		if self.pressing then
 			self.pressing = false
@@ -357,6 +362,14 @@ function PoolView:play(payload)
 	self.animating[model] = token
 	local parts = ballParts(model)
 	local pivot = model:GetPivot()
+	local function at(x: number, z: number): Vector3
+		return pivot * Vector3.new(x, P.BallHeight, z)
+	end
+	local struck = Vector2.new(payload.vx, payload.vz).Magnitude
+	GameSounds.play("PoolStrike", at(sim.balls[0].x, sim.balls[0].z), struck / SoundConfig.StrikeSpeed)
+	sim.heard = function(kind: string, x: number, z: number, speed: number)
+		GameSounds.play(`Pool{kind}`, at(x, z), speed / SoundConfig[`{kind}Speed`])
+	end
 	local done = 0
 	local acc = 0
 	local connection
@@ -382,6 +395,7 @@ function PoolView:play(payload)
 			local event = sim.pocketed[done]
 			local part = parts[event.ball]
 			local pocket = P.Pockets[event.pocket]
+			GameSounds.play("PoolPocket", at(pocket[1], pocket[2]))
 			if part then
 				local goal = pivot * CFrame.new(pocket[1], P.PocketHeight, pocket[2]) * sim.balls[event.ball].rot
 				TweenService

@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
+local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.PitGames)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
@@ -51,7 +52,6 @@ function Station.new(anchor: BasePart, model: Model, key: string, rules)
 		state = "Idle",
 		waitFor = nil,
 		describe = nil,
-		status = nil,
 		endsAt = nil,
 		length = nil,
 		nextPlay = 0,
@@ -108,7 +108,6 @@ function Station:resultView(player: Player)
 		title = last.title or self.info.Name,
 		cards = last.cards,
 		count = "Final",
-		status = self.status,
 		endsAt = self.endsAt,
 		length = self.length,
 	}
@@ -123,7 +122,6 @@ function Station:baseView(player: Player)
 	local view = if self.describe then self.describe(player) else {}
 	view.game = self.key
 	view.title = view.title or self.info.Name
-	view.status = view.status or self.status
 	view.model = self.model.Name
 	if view.endsAt == nil and self.waitFor then
 		view.endsAt = self.waitFor.endsAt
@@ -203,7 +201,6 @@ function Station:lobby()
 		table.insert(self.players, self.players[1])
 	end
 	self.state = "Play"
-	self.status = nil
 	self:push()
 	local contested = differentPlayers(self.players) > 1
 	local ok, result, winners = pcall(self.runner, self)
@@ -212,25 +209,25 @@ function Station:lobby()
 	elseif contested then
 		for _, winner in winners or {} do
 			Profiles.add(winner, `{self.key}Wins`, 1)
+			Cash.wonGame(winner)
 		end
 	end
-	self:finish(if ok then result else "Game stopped")
+	self:finish(if ok then result else "Something went wrong", winners)
 end
 
-function Station:finish(text: string?)
+function Station:finish(reason: string?, winners: { Player }?)
 	self.waitFor = nil
-	if text and #self.players > 0 then
+	if reason and #self.players > 0 then
 		self.state = "Result"
-		self.status = text
 		self.endsAt = Workspace:GetServerTimeNow() + Config.ResultSeconds
 		self.length = Config.ResultSeconds
 		self:push()
+		self:crown(reason, winners or {})
 		task.wait(Config.ResultSeconds)
 	end
 	local left = self.players
 	self.players = {}
 	self.state = "Idle"
-	self.status = nil
 	self.describe = nil
 	self.endsAt = nil
 	for _, player in left do
@@ -323,9 +320,46 @@ function Station:arm(player: Player?, loaded: boolean)
 	self.model:SetAttribute("Thrower", if player then player.UserId else nil)
 end
 
-function Station:say(text: string?)
-	self.status = text
-	self:push()
+function Station:call(build: (Player) -> any)
+	local told = {}
+	for _, player in self.players do
+		if not told[player] then
+			told[player] = true
+			local call = build(player)
+			if call then
+				playRemote:FireClient(player, { kind = "Call", game = self.key, model = self.model.Name, call = call })
+			end
+		end
+	end
+end
+
+function Station:callTurn(player: Player, mine: string?, theirs: string?)
+	self:call(function(viewer)
+		if viewer == player then
+			return { title = "Your turn!", sub = mine, tone = "Turn" }
+		end
+		return { title = `{player.DisplayName}'s turn`, sub = theirs, tone = "Plain" }
+	end)
+end
+
+function Station:crown(reason: string, winners: { Player })
+	local names, seen = {}, {}
+	for _, winner in winners do
+		if not seen[winner] then
+			seen[winner] = true
+			table.insert(names, winner.DisplayName)
+		end
+	end
+	self:call(function(viewer)
+		if #names == 0 then
+			return { title = "Game over", sub = reason, tone = "Plain", hold = Config.ResultSeconds }
+		elseif seen[viewer] then
+			return { title = "You win!", sub = reason, tone = "Win", hold = Config.ResultSeconds }
+		end
+		local verb = if #names > 1 then "win" else "wins"
+		local title = `{table.concat(names, " & ")} {verb}!`
+		return { title = title, sub = reason, tone = "Plain", hold = Config.ResultSeconds }
+	end)
 end
 
 return Station

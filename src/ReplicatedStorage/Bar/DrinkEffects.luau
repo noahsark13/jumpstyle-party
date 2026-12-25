@@ -108,7 +108,7 @@ function DrinkEffects.of(
 end
 
 function DrinkEffects.atBar(staffArea: BasePart, position: Vector3): boolean
-	return BarAreas.distance(staffArea, position) <= Drinking.Orders.range
+	return BarAreas.isAtCounter(staffArea, position, Drinking.Orders)
 end
 
 return DrinkEffects

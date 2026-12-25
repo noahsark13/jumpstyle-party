@@ -5,6 +5,7 @@ local Config = require(ReplicatedStorage.Config.PitGames)
 local G = Config.Pong
 
 export type Cup = { index: number, spot: Vector2 }
+export type Contact = { kind: string, at: number, position: Vector3, speed: number }
 export type Result = {
 	result: string,
 	cup: number?,
@@ -13,6 +14,7 @@ export type Result = {
 	path: { Vector3 },
 	seconds: number,
 	firstContact: Vector3?,
+	contacts: { Contact },
 }
 
 local PongSim = {}
@@ -54,8 +56,19 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 	local gravity = Vector3.new(0, -G.Gravity, 0)
 	local position, speed = start, velocity
 	local path = { start }
-	local result: Result =
-		{ result = "miss", cup = nil, rim = false, bounces = 0, path = path, seconds = 0, firstContact = nil }
+	local result: Result = {
+		result = "miss",
+		cup = nil,
+		rim = false,
+		bounces = 0,
+		path = path,
+		seconds = 0,
+		firstContact = nil,
+		contacts = {},
+	}
+	local function touch(kind: string, n: number, at: Vector3, force: number)
+		table.insert(result.contacts, { kind = kind, at = n * step, position = at, speed = force })
+	end
 	local rolling = false
 	local caught: Cup? = nil
 	local steps = math.floor(G.SimSeconds / step)
@@ -89,6 +102,7 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 				then
 					local airtime = 2 * G.RattleHop / G.Gravity
 					caught = cup
+					touch("Rim", n, lip, speed.Magnitude)
 					speed = Vector3.new(-flat.X / airtime, G.RattleHop, -flat.Y / airtime)
 					position = Vector3.new(position.X, math.max(position.Y, rimY), position.Z)
 					result.rim = true
@@ -97,6 +111,7 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 					local normal = if gap.Magnitude > 1e-5 then gap.Unit else Vector3.yAxis
 					local into = speed:Dot(normal)
 					if into < 0 then
+						touch("Rim", n, lip, -into)
 						speed -= normal * into * (1 + G.RimBounce)
 					end
 					position = lip + normal * radius
@@ -106,6 +121,7 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 					local normal = Vector3.new(outward.X, 0, outward.Y)
 					local into = speed:Dot(normal)
 					if into < 0 then
+						touch("Side", n, position, -into)
 						speed -= normal * into * (1 + G.WallBounce)
 					end
 					position = Vector3.new(
@@ -127,6 +143,7 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 			if speed.Y < 0 then
 				if -speed.Y > G.RestSpeed then
 					result.bounces += 1
+					touch("Table", n, position, -speed.Y)
 					speed = Vector3.new(speed.X * G.TableGrip, -speed.Y * G.TableBounce, speed.Z * G.TableGrip)
 				else
 					rolling = true
@@ -144,6 +161,7 @@ function PongSim.run(start: Vector3, velocity: Vector3, cups: { Cup }): Result
 			end
 		end
 		if position.Y < top - G.DropBelow then
+			touch("Floor", n, position, -speed.Y)
 			ended = true
 		end
 		if n % sampleEvery == 0 or ended then

@@ -578,6 +578,13 @@ function DJSystem.ToggleEcho(index: number)
 	return fx.echo
 end
 
+function DJSystem.SetEcho(index: number, level: number)
+	local deck, fx = decks[index], fxState[index]
+	fx.echo = level > 0
+	updateFxSend(deck, fx)
+	deck.echoOut.Volume = level
+end
+
 function DJSystem.ToggleDistortion(index: number)
 	local deck, fx = decks[index], fxState[index]
 	fx.distortion = not fx.distortion
@@ -668,6 +675,7 @@ function DJSystem.GetState(index: number)
 		hasGrid = track ~= nil and track.grid ~= nil,
 		filter = deck.filterValue,
 		timePosition = deck.player.TimePosition,
+		pausedAt = deck.pausePosition,
 		duration = if length > 0 then length else nil,
 		looping = deck.looping,
 		loopBeats = deck.loopBeats,

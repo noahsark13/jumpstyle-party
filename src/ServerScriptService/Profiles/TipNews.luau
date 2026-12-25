@@ -1,0 +1,50 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Config.Profiles).Tips
+
+local tippedRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Profile_Tipped") :: RemoteEvent
+
+type Person = { userId: number, name: string }
+type Request = { from: Person, to: Person }
+
+local TipNews = {}
+
+local requests: { [string]: Request } = {}
+local settled: { [string]: number } = {}
+
+local function person(player: Player): Person
+	return { userId = player.UserId, name = player.DisplayName }
+end
+
+local function announce(id: string)
+	local request, amount = requests[id], settled[id]
+	if not request or not amount then
+		return
+	end
+	requests[id] = nil
+	settled[id] = nil
+	tippedRemote:FireAllClients({ from = request.from, to = request.to, amount = amount })
+end
+
+function TipNews.requested(id: string, from: Player, to: Player)
+	requests[id] = { from = person(from), to = person(to) }
+	announce(id)
+end
+
+function TipNews.settled(id: string, amount: number)
+	settled[id] = amount
+	announce(id)
+	task.delay(Config.MatchSeconds, function()
+		settled[id] = nil
+	end)
+end
+
+function TipNews.forget(player: Player)
+	for id, request in requests do
+		if request.from.userId == player.UserId then
+			requests[id] = nil
+		end
+	end
+end
+
+return TipNews

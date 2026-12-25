@@ -3,11 +3,14 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BoothEqualizer = require(script.Parent:WaitForChild("BoothEqualizer"))
+local FloorLift = require(script.Parent:WaitForChild("FloorLift"))
 local LightingConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Lighting"))
 local LightingTypes = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("LightingTypes"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
+local StageView = require(script.Parent:WaitForChild("StageView"))
 local BeamConfig = LightingConfig.Beam
 local SteadyConfig = LightingConfig.Steady
+local StageConfig = LightingConfig.StageView
 local HazeConfig = LightingConfig.Haze
 local SmokeConfig = LightingConfig.Smoke
 local FadeConfig = LightingConfig.Fade
@@ -427,6 +430,7 @@ local function gatherFixtures()
 					findFlashParts(fixture, model)
 				elseif fixtureType == LightingTypes.FixtureType.Floor then
 					fixture.diagonals = findFloorDiagonals(model)
+					fixture.lift = if standalone then nil else FloorLift.bind(model)
 					fixture.offLevel = model:GetAttribute("OffLevel") or LightingConfig.Floor.OffLevel
 					fixture.neutralTint = model:GetAttribute("NeutralTint")
 					fixture.pulseCurve = model:GetAttribute("PulseCurve") or 1
@@ -731,6 +735,7 @@ local function renderMovingHead(fixture, params)
 		fixture.light.Color = params.col
 		fixture.light.Brightness = params.inten
 			* fixture.lightScale
+			* params.lightBoost
 			* (if params.strobeActive then FixtureConfig.MoverStrobeBrightness else FixtureConfig.MoverBrightness)
 	end
 end
@@ -747,6 +752,7 @@ Handlers[LightingTypes.FixtureType.Wash] = function(fixture, params)
 	if fixture.light then
 		fixture.light.Color = params.col
 		fixture.light.Brightness = params.inten
+			* params.lightBoost
 			* (if params.strobeActive then FixtureConfig.WashStrobeBrightness else FixtureConfig.WashBrightness)
 	end
 end
@@ -770,6 +776,7 @@ Handlers[LightingTypes.FixtureType.Blinder] = function(fixture, params)
 			level = (BlinderConfig.IdleLevel + (BlinderConfig.PulseLevel - BlinderConfig.IdleLevel) * lit * wave)
 				* params.fade
 		end
+		level = math.min(level * (1 + StageConfig.PanelBoost * params.stageView), 1)
 	end
 
 	local color = paletteColor(params.colorPhase, fixture.column * BlinderConfig.ColorStep)
@@ -848,17 +855,24 @@ Handlers[LightingTypes.FixtureType.Floor] = function(fixture, params)
 		fixture.light.Brightness = if params.outputOff then 0 else inten * FloorConfig.GlowBrightness
 	end
 	fixture.sinceDraw += params.dt
-	if not inView(fixture) or (fixture.sinceDraw < FloorConfig.DrawInterval and not params.strobing) then
+	if not inView(fixture) then
+		return
+	end
+	if fixture.lift then
+		FloorLift.update(fixture.lift, params.beats, if params.outputOff then 0 else params.fade, params.dt)
+	end
+	if fixture.sinceDraw < FloorConfig.DrawInterval and not params.strobing then
 		return
 	end
 	fixture.sinceDraw = 0
 
 	local beatIndex = if params.steady then 0 else math.floor(params.beats)
+	local brightest = fixture.lightScale * (if fixture.standalone then 1 else FloorConfig.MainLevel)
 	for index, diagonal in fixture.diagonals do
 		local level = 0
 		if not params.outputOff then
 			local on = (index + beatIndex) % 2 == 0
-			level = inten * fixture.lightScale * (if on then 1 else fixture.offLevel)
+			level = inten * brightest * (if on then 1 else fixture.offLevel)
 		end
 		local color = floorColor(fixture, paletteColor(params.colorPhase, index * FloorConfig.ColorStep))
 		local shown = FLOOR_DARK:Lerp(color, math.clamp(level, 0, 1))
@@ -1152,7 +1166,8 @@ RunService.RenderStepped:Connect(function(dt)
 			)
 			local fade = smoothstep(fixture.fade)
 
-			local flashing = sequenced or (groupState ~= nil and groupState.flash)
+			local flashedByAll = controls.flashAll and not fixture.standalone
+			local flashing = sequenced or (groupState ~= nil and (groupState.flash or flashedByAll))
 			local flashLevel = nil
 			if flashing and not hardOff then
 				if steady then
@@ -1219,7 +1234,10 @@ RunService.RenderStepped:Connect(function(dt)
 			params.colorPhase = phase
 			params.beats = beats
 			params.beamSpread = beamSpreadCurrent
-			params.haze = beamHaze
+			local stageView = if fixture.standalone then 0 else StageView.level
+			params.stageView = stageView
+			params.lightBoost = 1 + StageConfig.LightBoost * stageView
+			params.haze = beamHaze * (1 + StageConfig.BeamBoost * stageView)
 			params.laser = laser
 			params.laserSpread = laserSpreadCurrent
 			params.laserPatternBlend = patternBlendEased

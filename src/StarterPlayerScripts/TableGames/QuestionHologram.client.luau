@@ -6,6 +6,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames")).Questions
 local TableLayout = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("TableLayout"))
+local pitGames = script.Parent.Parent:WaitForChild("PitGames")
+local GameSounds = require(pitGames:WaitForChild("GameSounds"))
 
 local GAME = "Questions"
 local STEP_NAME = "QuestionHolograms"
@@ -43,6 +45,7 @@ local function draw(view)
 end
 
 local function flip(view, choosing: boolean)
+	GameSounds.play("CardDraw", view.part.Position)
 	view.choosing = choosing
 	view.turned = 0
 	view.drawn = false

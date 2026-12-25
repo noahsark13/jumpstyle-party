@@ -1,12 +1,16 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local UserService = game:GetService("UserService")
 
+local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Profiles)
+local Dances = require(ReplicatedStorage.Config.Dances)
 local PlayerText = require(script.Parent.PlayerText)
 local Profiles = require(script.Parent.Profiles)
 local Reports = require(script.Parent.Reports)
+local TipNews = require(script.Parent.TipNews)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local requestRemote = remotes:WaitForChild("Profile_Request") :: RemoteFunction
@@ -216,19 +220,23 @@ function actions.Tip(player: Player, owner: Player, _data: Profiles.Data, value:
 		return "You already have a tip open"
 	end
 	tipping[player] = true
-	local ok, problem = pcall(function()
+	local ok, result = pcall(function()
 		return MarketplaceService:PromptRobuxTransferAsync(player, owner.UserId, value)
 	end)
 	tipping[player] = nil
 	if not ok then
-		warn(`[Profiles] Tip prompt failed: {problem}`)
+		warn(`[Profiles] Tip prompt failed: {result}`)
 		return "Couldn't open the tip window"
 	end
+	TipNews.requested(result, player, owner)
 	return nil
 end
 
 local function countTips(receiptType: Enum.ReceiptType, stat: string)
 	MarketplaceService:BindReceiptHandler(receiptType, function(receipt)
+		if receiptType == Enum.ReceiptType.RobuxTransferSender then
+			TipNews.settled(receipt.TransferRequestId, receipt.CurrencySpent)
+		end
 		local player = Players:GetPlayerByUserId(receipt.PlayerId)
 		local deadline = os.clock() + Config.Tips.LoadWaitSeconds
 		while player and player.Parent and os.clock() < deadline do
@@ -265,7 +273,23 @@ requestRemote.OnServerInvoke = function(player: Player, action: unknown, userId:
 	return { ok = message == nil, message = message, profile = viewFor(player, owner, session.data) }
 end
 
-local function dancing(position: Vector3): boolean
+local danceIds: { [string]: boolean } = {}
+for _, slot in Dances.Slots do
+	danceIds[tostring(slot.Id)] = true
+end
+
+local function hasDance(character: Model): boolean
+	local animator = character:FindFirstChildWhichIsA("Animator", true)
+	for _, track in if animator then animator:GetPlayingAnimationTracks() else {} do
+		local id = track.Animation and string.match(track.Animation.AnimationId, "%d+")
+		if id and danceIds[id] then
+			return true
+		end
+	end
+	return false
+end
+
+local function onDanceFloor(position: Vector3): boolean
 	for _, floor in Config.DanceFloors do
 		local offset = position - floor.Center
 		local half = floor.Size / 2
@@ -281,6 +305,7 @@ Players.PlayerRemoving:Connect(function(player)
 	commentedAt[player] = nil
 	tipping[player] = nil
 	watching[player] = nil
+	TipNews.forget(player)
 	for viewer, owner in watching do
 		if owner == player then
 			watching[viewer] = nil
@@ -306,8 +331,11 @@ while true do
 	for _, player in Players:GetPlayers() do
 		Profiles.add(player, "Seconds", elapsed)
 		local character = player.Character
-		if character and character.PrimaryPart and dancing(character.PrimaryPart.Position) then
+		if character and character.PrimaryPart and onDanceFloor(character.PrimaryPart.Position) then
 			Profiles.add(player, "DanceSeconds", elapsed)
+			if hasDance(character) then
+				Cash.work(player, "Dance", elapsed)
+			end
 		end
 	end
 end

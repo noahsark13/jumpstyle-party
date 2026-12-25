@@ -63,7 +63,7 @@ return {
 	},
 	EffectsEnabled = false,
 	Special = { everySeconds = 600 },
-	Orders = { range = 16, keepSeconds = 300, maxShown = 5 },
+	Orders = { counterReach = 8.5, endReach = 1, selfServeReach = 1, keepSeconds = 300, maxShown = 5 },
 	Effects = {
 		IceCold = {
 			name = "Ice cold",

@@ -7,6 +7,9 @@ local DJSystem = require(ServerScriptService.DJ.DJSystem)
 local LightingConfig = require(ReplicatedStorage.Config.Lighting)
 local LightingTypes = require(ReplicatedStorage.Lighting.LightingTypes)
 
+local LightShow = require(script.Parent.LightShow)
+local LightShowConfig = require(ReplicatedStorage.Config.LightShow)
+
 local lightingEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Lighting")
 
 local controls = LightingTypes.defaultControls()
@@ -157,6 +160,7 @@ local Validators = {
 	unison = boolean,
 	blackout = boolean,
 	strobe = boolean,
+	flashAll = boolean,
 	smoke = boolean,
 	bubbles = boolean,
 }
@@ -184,9 +188,8 @@ local function applyScalar(key, value)
 	end
 
 	controls[key] = sanitized
-	local swapped = LightingTypes.Swaps[key]
-	if swapped and sanitized then
-		controls[swapped] = false
+	if sanitized == true then
+		LightingTypes.clearOtherEffects(controls, key)
 	end
 	refreshSmoke()
 	return true
@@ -272,8 +275,9 @@ local function applyLightsOff(value)
 			group.on = false
 			group.flash = false
 		end
-		controls.sequence = false
-		controls.strobe = false
+		for _, effect in LightingTypes.Effects do
+			controls[effect] = false
+		end
 	else
 		local anyRestored = false
 		for name, group in controls.groups do
@@ -425,6 +429,30 @@ local function resetControls()
 	refreshSmoke()
 end
 
+local function showGroups(): { string }
+	local names = {}
+	for name in controls.groups do
+		if not standaloneGroups[name] then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+local function runLightShow(deckIndex: number): boolean
+	local track = DJSystem.GetTrack(deckIndex)
+	local position = DJSystem.GetState(deckIndex).timePosition
+	local changes = LightShow.Next(track.id, position, track.bpm, showGroups())
+	for _, change in changes do
+		if change.key == "confetti" then
+			lightingEvent:FireAllClients({ kind = "confetti" })
+		else
+			applyControl(change.key, change.value)
+		end
+	end
+	return #changes > 0
+end
+
 local lastHolder: Player? = nil
 
 local KEEPALIVE_INTERVAL = 2
@@ -447,11 +475,13 @@ RunService.Heartbeat:Connect(function(dt)
 
 	local holder = DJSystem.GetBoothHolder()
 	if holder ~= lastHolder then
-		if lastHolder then
-			resetControls()
-			changed = true
-		end
+		resetControls()
+		LightShow.Reset()
+		changed = true
 		lastHolder = holder
+	end
+	if LightShowConfig.Enabled and not holder and deckIndex and runLightShow(deckIndex) then
+		changed = true
 	end
 
 	local desiredPeriod = (60 / currentBPM) * BEATS_PER_COLOR_STEP

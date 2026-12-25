@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local Banner = require(script.Parent.Banner)
 local H = require(ReplicatedStorage.Config.PitGames).Hud
 
 local HEAT_EDGE = 0.002
@@ -20,7 +21,6 @@ function Hud.new(gui: ScreenGui, send: (string, any?) -> ())
 	local power = gui:WaitForChild("Power")
 	local reticle = gui:WaitForChild("Reticle")
 	local ring = reticle:WaitForChild("Ring")
-	local callout = gui:WaitForChild("Callout")
 	local timer = centre:WaitForChild("Timer")
 	local self = setmetatable({
 		gui = gui,
@@ -55,9 +55,7 @@ function Hud.new(gui: ScreenGui, send: (string, any?) -> ())
 		reticle = reticle,
 		ring = ring,
 		ringStroke = ring:WaitForChild("UIStroke"),
-		callout = callout,
-		calloutScale = callout:WaitForChild("UIScale"),
-		calloutToken = nil,
+		banner = Banner.new(gui),
 		view = nil,
 	}, Hud)
 	for button, kind in
@@ -71,7 +69,6 @@ function Hud.new(gui: ScreenGui, send: (string, any?) -> ())
 		self:fit()
 	end)
 	self.reticle.Visible = false
-	self.callout.Visible = false
 	self:show(nil)
 	return self
 end
@@ -190,6 +187,7 @@ function Hud:show(view)
 	if not view then
 		self.hint.Visible = false
 		self.power.Visible = false
+		self.banner:clear()
 		return
 	end
 	local playing = view.phase ~= "Lobby" and view.phase ~= "Result"
@@ -283,21 +281,10 @@ function Hud:setReticle(position: Vector2?, radius: number?, steady: boolean?)
 	end
 end
 
-function Hud:flash(text: string, seconds: number, big: boolean)
-	local token = {}
-	self.calloutToken = token
-	self.callout.Text = text
-	self.callout.TextSize = if big then 46 else 30
-	self.callout.Visible = true
-	self.calloutScale.Scale = 0.6
-	TweenService
-		:Create(self.calloutScale, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
-		:Play()
-	task.delay(seconds, function()
-		if self.calloutToken == token then
-			self.callout.Visible = false
-		end
-	end)
+function Hud:announce(call)
+	self.banner.clearance = self:bottom() - GuiService:GetGuiInset().Y
+	self.banner.height = H.Banner.Heights[self.view.game]
+	self.banner:say(call)
 end
 
 return Hud

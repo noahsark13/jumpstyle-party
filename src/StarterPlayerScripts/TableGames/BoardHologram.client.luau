@@ -6,6 +6,8 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames")).TicTacToe
 local TableLayout = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("TableLayout"))
+local pitGames = script.Parent.Parent:WaitForChild("PitGames")
+local GameSounds = require(pitGames:WaitForChild("GameSounds"))
 
 local GAME = "TicTacToe"
 local STEP_NAME = "BoardHolograms"
@@ -54,6 +56,9 @@ local function draw(view)
 	end
 	local won = marker:GetAttribute("BoardWon")
 	local turn = marker:GetAttribute("BoardTurn")
+	if #view.board == #board and board ~= view.board and string.find(board, "[XO]") then
+		GameSounds.play("BoardMark", view.part.Position)
+	end
 	view.board = board
 	view.panel.Line.Text = marker:GetAttribute("BoardLine")
 	view.panel.Line.TextColor3 = if turn then Config.Colors[turn] else WHITE

@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local BarAreas = require(ReplicatedStorage.Bar.BarAreas)
 local BottleAim = require(ReplicatedStorage.Bar.BottleAim)
 local BottleService = require(ReplicatedStorage.Config.BottleService)
+local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Bartending)
 local DrinkEffects = require(ReplicatedStorage.Bar.DrinkEffects)
 local Drinking = require(ReplicatedStorage.Config.Drinking)
@@ -37,6 +38,7 @@ type Glass = {
 	drunk: number,
 	ordered: boolean,
 	owner: number,
+	maker: number?,
 	touched: number,
 	syncedAt: number,
 	tool: Tool?,
@@ -466,6 +468,7 @@ local function reset(glass: Glass, owner: number, state: string)
 	glass.drunk = 0
 	glass.ordered = false
 	glass.owner = owner
+	glass.maker = nil
 	glass.model:SetAttribute("Fullest", nil)
 	glass.model:SetAttribute("Shaken", nil)
 	glass.model:SetAttribute("Bartender", nil)
@@ -989,6 +992,7 @@ local function serve(player: Player, root: BasePart, target: unknown)
 	stopWork(player)
 	describe(glass)
 	glass.touched = os.clock()
+	glass.maker = player.UserId
 	glass.model:SetAttribute("Bartender", player.DisplayName)
 	glass.model:SetAttribute("State", SERVED)
 	Profiles.add(player, "DrinksMade", 1)
@@ -1022,6 +1026,10 @@ local function swallow(player: Player, glass: Glass, ounces: number)
 		table.clear(glass.layers)
 		local drink = model:GetAttribute("Drink")
 		Profiles.finishDrink(player, if drink ~= Config.CustomName then drink else nil)
+		if glass.maker then
+			Cash.drinkFinished(glass.maker, player, glass.drunk)
+			glass.maker = nil
+		end
 	end
 	Drunkenness.drink(player, taken)
 	if result then
@@ -1183,6 +1191,10 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 		return
 	end
 	lastBottle[player] = now
+	if not Cash.canAfford(player, choice.price) then
+		notify(player, "CantAfford")
+		return
+	end
 	local tableId = TableShare.orderTableOf(player)
 	local spot = tableId and TableSpots.get(tableId)
 	if not spot then
@@ -1190,6 +1202,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 			notify(player, "CarryFull")
 			return
 		end
+		Cash.spend(player, choice.price)
 		for index, ingredient in choice.bottles do
 			local bottle = makeBottle(player, nil, ingredient, root.Position)
 			if index == 1 then
@@ -1224,6 +1237,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 		bottle.model:PivotTo(home)
 		table.insert(others, bottle.model)
 	end
+	Cash.spend(player, choice.price)
 	for _, bottle in new do
 		tableBottles[bottle.model] = bottle
 		bottle.model.Parent = items

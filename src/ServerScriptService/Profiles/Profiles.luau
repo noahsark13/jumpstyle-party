@@ -23,6 +23,8 @@ export type Data = {
 	comments: { Comment },
 	lastComment: number,
 	receipts: { string },
+	cash: number,
+	cashDay: number,
 }
 export type Session = {
 	data: Data,
@@ -52,6 +54,8 @@ local function blank(): Data
 		comments = {},
 		lastComment = 0,
 		receipts = {},
+		cash = 0,
+		cashDay = 0,
 	}
 end
 
@@ -162,6 +166,34 @@ function Profiles.add(player: Player, stat: string, amount: number)
 		local stats = session.data.stats
 		stats[stat] = (stats[stat] or 0) + amount
 	end
+end
+
+local function loadedData(player: Player): Data?
+	local session = sessions[player]
+	return if session and session.loaded then session.data else nil
+end
+
+function Profiles.cashOf(player: Player): number?
+	local data = loadedData(player)
+	return data and data.cash
+end
+
+function Profiles.changeCash(player: Player, amount: number): number?
+	local data = loadedData(player)
+	if not data or data.cash + amount < 0 then
+		return nil
+	end
+	data.cash += amount
+	return data.cash
+end
+
+function Profiles.claimDay(player: Player, day: number): boolean
+	local data = loadedData(player)
+	if not data or data.cashDay >= day then
+		return false
+	end
+	data.cashDay = day
+	return true
 end
 
 function Profiles.addReceipt(player: Player, stat: string, amount: number, receiptId: string): boolean

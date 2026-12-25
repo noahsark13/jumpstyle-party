@@ -5,7 +5,10 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames")).Bottle
+local SoundConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameSounds")).Bottle
 local TableLayout = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("TableLayout"))
+local pitGames = script.Parent.Parent:WaitForChild("PitGames")
+local GameSounds = require(pitGames:WaitForChild("GameSounds"))
 
 local GAME = "Bottle"
 local STEP_NAME = "BottleHolograms"
@@ -35,12 +38,24 @@ local function startSpin(view)
 	view.from = view.angle
 	view.travel = ahead + marker:GetAttribute("SpinTurns") * FULL_TURN
 	view.spinAt = marker:GetAttribute("SpinAt")
+	view.ticks = 0
+	view.stopped = Workspace:GetServerTimeNow() - view.spinAt >= Config.SpinSeconds
 end
 
 local function open(marker: BasePart)
 	local part = template:Clone()
 	local gui = part.Label
-	local view = { marker = marker, part = part, gui = gui, angle = 0, from = 0, travel = 0, spinAt = nil }
+	local view = {
+		marker = marker,
+		part = part,
+		gui = gui,
+		angle = 0,
+		from = 0,
+		travel = 0,
+		spinAt = nil,
+		ticks = 0,
+		stopped = true,
+	}
 	part.Parent = Workspace
 	gui.Adornee = part
 	gui.Parent = playerGui
@@ -86,13 +101,31 @@ local function add(marker: Instance)
 	end
 end
 
+local function sound(view, before: number, done: number, dt: number)
+	if view.stopped then
+		return
+	end
+	local ticks = math.floor((view.angle - view.from) / FULL_TURN * SoundConfig.TicksPerTurn)
+	if done == 1 then
+		view.stopped = true
+		GameSounds.play("BottleStop", view.part.Position)
+	elseif ticks > view.ticks then
+		view.ticks = ticks
+		local turnsPerSecond = (view.angle - before) / FULL_TURN / dt
+		local strength = math.max(turnsPerSecond / SoundConfig.FullSpeedTurns, SoundConfig.SlowestTick)
+		GameSounds.play("BottleTick", view.part.Position, strength)
+	end
+end
+
 local function advance(view, dt: number): boolean
 	if not view.spinAt then
 		view.angle += Config.IdleTurnsPerSecond * FULL_TURN * dt
 		return false
 	end
 	local done = math.clamp((Workspace:GetServerTimeNow() - view.spinAt) / Config.SpinSeconds, 0, 1)
+	local before = view.angle
 	view.angle = view.from + view.travel * (1 - (1 - done) ^ Config.SlowDown)
+	sound(view, before, done, dt)
 	return done == 1
 end
 

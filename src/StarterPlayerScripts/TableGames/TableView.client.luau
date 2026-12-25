@@ -7,6 +7,8 @@ local Workspace = game:GetService("Workspace")
 local CardArt = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("CardArt"))
 local TableGames = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames"))
 local TableLayout = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("TableLayout"))
+local pitGames = script.Parent.Parent:WaitForChild("PitGames")
+local GameSounds = require(pitGames:WaitForChild("GameSounds"))
 
 local Config = TableGames.Hologram
 local HAND_OFFSET = CFrame.new(TableGames.Fan.Offset)
@@ -67,6 +69,9 @@ local function fly(view, from: string, to: string, face: string?)
 	local card = newCard(face)
 	if not face then
 		card.Front.FaceDown.Count.Text = ""
+	end
+	if to == "hand" then
+		GameSounds.play("CardDraw", view.marker.Position + Vector3.yAxis * Config.Height)
 	end
 	table.insert(view.flights, {
 		card = card,
@@ -165,6 +170,7 @@ local function advance(view, flight, middle: CFrame, dt: number): boolean
 	end
 	if flight.to == "pile" then
 		turnUp(view, flight.card)
+		GameSounds.play("CardPlay", flight.card.Position)
 	else
 		flight.card:Destroy()
 	end
