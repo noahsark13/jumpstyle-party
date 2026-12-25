@@ -21,6 +21,7 @@ local fromName = names:WaitForChild("From")
 local toName = names:WaitForChild("To")
 local captionLabel = info:WaitForChild("Caption")
 local amountLabel = card:WaitForChild("Amount")
+local currencyLabel = card:WaitForChild("Currency")
 
 local waiting = {}
 local running = false
@@ -45,6 +46,11 @@ local function captionFor(amount: number)
 	return Config.Captions[#Config.Captions]
 end
 
+local function giftCaption(tip): string
+	local isMine = tip.to.userId == player.UserId and tip.from.userId ~= player.UserId
+	return string.format(if isMine then Config.GiftForYouText else Config.GiftSentText, tip.gift)
+end
+
 local function home(): UDim2
 	scale.Scale = if GuiService.ViewportDisplaySize == Enum.DisplaySize.Small then Config.SmallScreenScale else 1
 	local free = GuiService.TopbarInset
@@ -65,10 +71,18 @@ local function show(tip)
 	toPicture.Image = string.format(HEADSHOT, tip.to.userId)
 	fromName.Text = nameOf(tip.from)
 	toName.Text = nameOf(tip.to)
-	local caption = captionFor(tip.amount)
-	captionLabel.Text = caption.text
-	captionLabel.TextColor3 = caption.color
-	amountLabel.Text = short(tip.amount)
+	local isGift = tip.gift ~= nil
+	amountLabel.Visible = not isGift
+	currencyLabel.Visible = not isGift
+	if isGift then
+		captionLabel.Text = giftCaption(tip)
+		captionLabel.TextColor3 = Config.GiftColor
+	else
+		local caption = captionFor(tip.amount)
+		captionLabel.Text = caption.text
+		captionLabel.TextColor3 = caption.color
+		amountLabel.Text = short(tip.amount)
+	end
 
 	local hidden = UDim2.new(0.5, 0, 0, -Config.HideAbove)
 	card.Position = hidden

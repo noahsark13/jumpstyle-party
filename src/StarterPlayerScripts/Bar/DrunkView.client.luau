@@ -7,6 +7,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Drinking"))
+local Glow = require(ReplicatedStorage.Config:WaitForChild("ChampagneGlow"))
+local GlowState = require(script.Parent:WaitForChild("GlowState"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local View = Config.View
 local Drunk = Config.Drunk
@@ -49,6 +51,7 @@ local function drawView(dt: number)
 	if effect and effect.sway then
 		target *= effect.sway
 	end
+	target *= 1 - Glow.SwaySoftening * (GlowState.of(player))
 	strength = ease(strength, target, View.smoothing, dt)
 	out = ease(out, if player:GetAttribute("PassedOut") then 1 else 0, View.outFade, dt)
 	local camera = Workspace.CurrentCamera
@@ -118,9 +121,15 @@ local function drawMeter(dt: number)
 	meter.Level.Stage.TextColor3 = color
 	meter.Level.Bar.Fill.BackgroundColor3 = color
 	meter.Level.Bar.Fill.Size = UDim2.fromScale(math.clamp(shownLevel / Drunk.full, 0, 1), 1)
+	local _, tier, glowLeft = GlowState.of(player)
+	if tier then
+		effect = { name = Glow.Name, color = tier.colors[1], blurb = tier.blurb }
+	end
 	meter.Effect.Visible = effect ~= nil
 	if effect then
-		local left = math.max(0, (player:GetAttribute("DrinkEffectUntil") or 0) - Workspace:GetServerTimeNow())
+		local left = if tier
+			then glowLeft
+			else math.max(0, (player:GetAttribute("DrinkEffectUntil") or 0) - Workspace:GetServerTimeNow())
 		meter.Effect.Title.Text = effect.name
 		meter.Effect.Title.TextColor3 = effect.color
 		meter.Effect.Time.Text = string.format("%d:%02d", left // 60, left % 60)

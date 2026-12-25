@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local ArmReach = require(script.Parent.Parent:WaitForChild("Bar"):WaitForChild("ArmReach"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
 local FlashLight = require(script.Parent.FlashLight)
+local PhotoLooks = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("PhotoLooks"))
 local PhotoPaper = require(script.Parent.PhotoPaper)
 local PhotoPoses = require(script.Parent.PhotoPoses)
 
@@ -32,10 +33,16 @@ local function photoTool(character: Model): Tool?
 end
 
 local function makeProp(tool: Tool, item: string, id: string?): Model
-	local camera = if tool:GetAttribute("Shots") then "DisposableCamera" else "Camera"
+	local camera = if tool:GetAttribute("Look") then "DisposableCamera" else "Camera"
 	local prop = props:WaitForChild(if item == "Camera" then camera else "Print"):Clone()
 	if item == "Camera" then
 		prop:ScaleTo(Pose.scale)
+		local look = PhotoLooks.Looks[tool:GetAttribute("Look")]
+		if look then
+			for name, colour in look.Sleeve do
+				prop[name].Color = colour
+			end
+		end
 	elseif id then
 		PhotoPaper.printOnly(PhotoPaper.make(id, prop.PrimaryPart.Face), false)
 	end

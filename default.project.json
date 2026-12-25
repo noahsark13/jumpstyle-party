@@ -12,6 +12,7 @@
       "PitGames": { "$path": "src/ReplicatedStorage/PitGames" },
       "Settings": { "$path": "src/ReplicatedStorage/Settings" },
       "Cash": { "$path": "src/ReplicatedStorage/Cash" },
+      "Wear": { "$path": "src/ReplicatedStorage/Wear" },
       "JuiceBar": {
         "$className": "Folder",
         "Drinks": { "$path": "src/ReplicatedStorage/JuiceBar/Drinks.luau" },
@@ -32,6 +33,7 @@
       "Seating": { "$path": "src/ServerScriptService/Seating" },
       "Shop": { "$path": "src/ServerScriptService/Shop" },
       "Photos": { "$path": "src/ServerScriptService/Photos" },
+      "Party": { "$path": "src/ServerScriptService/Party" },
       "TableGames": { "$path": "src/ServerScriptService/TableGames" },
       "PitGames": { "$path": "src/ServerScriptService/PitGames" },
       "Settings": { "$path": "src/ServerScriptService/Settings" },
@@ -48,6 +50,7 @@
         "Character": { "$path": "src/StarterPlayerScripts/Character" },
         "Dancing": { "$path": "src/StarterPlayerScripts/Dancing" },
         "Photos": { "$path": "src/StarterPlayerScripts/Photos" },
+        "Party": { "$path": "src/StarterPlayerScripts/Party" },
         "Doors": { "$path": "src/StarterPlayerScripts/Doors" },
         "TableGames": { "$path": "src/StarterPlayerScripts/TableGames" },
         "PitGames": { "$path": "src/StarterPlayerScripts/PitGames" },
@@ -56,6 +59,7 @@
         "Settings": { "$path": "src/StarterPlayerScripts/Settings" },
         "Profiles": { "$path": "src/StarterPlayerScripts/Profiles" },
         "Cash": { "$path": "src/StarterPlayerScripts/Cash" },
+        "Shop": { "$path": "src/StarterPlayerScripts/Shop" },
         "Intro": { "$path": "src/StarterPlayerScripts/Intro" }
       }
     },

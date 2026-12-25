@@ -52,8 +52,6 @@ local panelScale = panel:WaitForChild("UIScale")
 local handScale = handTray:WaitForChild("UIScale")
 local barHud = player:WaitForChild("PlayerGui"):WaitForChild("BarHud")
 
-local bottlePill = player.PlayerGui:WaitForChild("BottleMenu"):WaitForChild("Pill")
-
 local buttons = {}
 local view = nil
 local menuOpen = false
@@ -400,9 +398,8 @@ RunService.PreRender:Connect(function()
 		return
 	end
 	local bottom = barHud:GetAttribute("StackTop") or BOTTOM_GAP
-	local beside = if bottlePill.Visible then (bottlePill.AbsoluteSize.X + PILL_GAP) / 2 else 0
-	pill.Position = UDim2.new(0.5, -beside, 1, -bottom)
-	howToPill.Position = UDim2.new(0.5, -beside - pill.AbsoluteSize.X / 2 - PILL_GAP, 1, -bottom)
+	pill.Position = UDim2.new(0.5, 0, 1, -bottom)
+	howToPill.Position = UDim2.new(0.5, -pill.AbsoluteSize.X / 2 - PILL_GAP, 1, -bottom)
 	handTray.Position = UDim2.new(0.5, 0, 1, -bottom)
 	callButton.Position = UDim2.new(0.5, 0, 1, -bottom - handTray.Size.Y.Offset * handScale.Scale - CALL_GAP)
 	if view.endsAt then

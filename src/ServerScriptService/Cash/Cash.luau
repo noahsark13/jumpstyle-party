@@ -44,6 +44,10 @@ function Cash.spend(player: Player, amount: number): boolean
 	return change(player, -amount)
 end
 
+function Cash.bought(player: Player, amount: number): boolean
+	return change(player, amount, Config.PackText)
+end
+
 function Cash.canAfford(player: Player, amount: number): boolean
 	local balance = Profiles.cashOf(player)
 	return balance ~= nil and balance >= amount

@@ -7,12 +7,12 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("BottleService")).Champagne
 local Poses = Config.Poses
 local BottleAim = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("BottleAim"))
+local BuyerTag = require(script.Parent:WaitForChild("BuyerTag"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local barAction = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Bar_Action") :: RemoteEvent
 
 local barware = ReplicatedStorage:WaitForChild("Barware")
 local bottleTemplates = barware:WaitForChild("TableBottles")
-local parts = barware:WaitForChild("Parts")
 
 type Cork = { model: Model, velocity: Vector3, spin: CFrame, born: number, landedAt: number? }
 type Bottle = {
@@ -204,11 +204,8 @@ local function addSparkler(bottle: Bottle, endsAt: number)
 	light.Range = 7
 	light.Parent = tip
 	stick.Parent = model
-	local tag = parts:WaitForChild("BoughtBy"):Clone() :: BillboardGui
-	tag.Adornee = glass
-	tag.StudsOffsetWorldSpace = Vector3.yAxis * (height * 0.5 + 0.9)
-	local label = tag:FindFirstChild("Label", true) :: TextLabel
-	label.Text = `Bought by {model:GetAttribute("Buyer")}`
+	local buyer = model:GetAttribute("Buyer") :: string
+	local tag = BuyerTag.make(glass, Vector3.yAxis * (height * 0.5 + 0.9), buyer)
 	tag.Parent = model
 	table.insert(bottle.extras, stick)
 	table.insert(bottle.extras, tag)
@@ -283,6 +280,13 @@ function Champagne.add(model: Model)
 	end
 end
 
+local function clearExtras(bottle: Bottle)
+	for _, extra in bottle.extras do
+		extra:Destroy()
+	end
+	table.clear(bottle.extras)
+end
+
 local function clearSpray(bottle: Bottle)
 	for _, emitter in bottle.layers do
 		emitter:Destroy()
@@ -311,6 +315,7 @@ function Champagne.remove(model: Instance)
 		bottle.slosh:Destroy()
 	end
 	clearSpray(bottle)
+	clearExtras(bottle)
 	for _, connection in bottle.connections do
 		connection:Disconnect()
 	end
@@ -478,10 +483,7 @@ function Champagne.step(dt: number)
 			bottle.slosh = nil
 		end
 		if #bottle.extras > 0 and now > bottle.extrasUntil then
-			for _, extra in bottle.extras do
-				extra:Destroy()
-			end
-			table.clear(bottle.extras)
+			clearExtras(bottle)
 		end
 	end
 	for index = #corks, 1, -1 do

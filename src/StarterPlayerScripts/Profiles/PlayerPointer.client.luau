@@ -77,6 +77,7 @@ local function free(): boolean
 		and menu:GetAttribute("Viewing") == nil
 		and not player:GetAttribute("GameView")
 		and not player:GetAttribute("PassedOut")
+		and not player:GetAttribute("HandsBusy")
 		and not barHud:GetAttribute("ClaimsPointer")
 end
 

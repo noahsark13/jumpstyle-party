@@ -885,13 +885,14 @@ local function step(dt: number)
 	local held, resting = scan()
 	stepPress(held)
 	local intent, spot, clearSpot = nil, nil, false
-	if not open then
+	local handsBusy = player:GetAttribute("HandsBusy") == true
+	if not open and not handsBusy then
 		intent, spot, clearSpot = findIntent(root, held, resting)
 	end
 	local filling = fillingGlass(held)
 	if not busy then
 		current = intent
-		secondary = if open or filling then nil else findSecondary(root, held, intent, spot, clearSpot)
+		secondary = if open or filling or handsBusy then nil else findSecondary(root, held, intent, spot, clearSpot)
 	end
 	local action = if intent then intent.action else nil
 	local claimed = action ~= nil and action ~= "Sip" and action ~= "Set"
@@ -930,7 +931,7 @@ local function step(dt: number)
 end
 
 local function pressUse()
-	if menu:GetAttribute("Open") then
+	if menu:GetAttribute("Open") or player:GetAttribute("HandsBusy") then
 		return
 	end
 	local onPlayer = player:GetAttribute("PointingAt") and not hud:GetAttribute("ClaimsPointer")
@@ -976,20 +977,22 @@ end)
 controls:WaitForChild("Use").Pressed:Connect(pressUse)
 controls.Use.Released:Connect(stopHolding)
 controls:WaitForChild("Action").Pressed:Connect(function()
-	if secondary and not UserInputService:GetFocusedTextBox() then
+	if secondary and not player:GetAttribute("HandsBusy") and not UserInputService:GetFocusedTextBox() then
 		beginPress(secondary)
 	end
 end)
 controls.Action.Released:Connect(stopHolding)
 controls:WaitForChild("PutAway").Pressed:Connect(function()
-	if menu:GetAttribute("Open") then
+	if player:GetAttribute("CameraUp") then
+		return
+	elseif menu:GetAttribute("Open") then
 		menu:SetAttribute("Open", false)
 	elseif actions.PutAway.Visible and actions.Visible and not UserInputService:GetFocusedTextBox() then
 		send("PutAway")
 	end
 end)
 controls:WaitForChild("Recipes").Pressed:Connect(function()
-	if UserInputService:GetFocusedTextBox() then
+	if player:GetAttribute("CameraUp") or UserInputService:GetFocusedTextBox() then
 		return
 	elseif menu:GetAttribute("Open") then
 		menu:SetAttribute("Open", false)

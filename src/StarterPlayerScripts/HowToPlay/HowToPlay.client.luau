@@ -111,7 +111,7 @@ do
 end
 
 controls:WaitForChild("Toggle").Pressed:Connect(function()
-	if not UserInputService:GetFocusedTextBox() then
+	if not UserInputService:GetFocusedTextBox() and not Players.LocalPlayer:GetAttribute("CameraUp") then
 		toggle()
 	end
 end)

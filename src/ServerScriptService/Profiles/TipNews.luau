@@ -39,6 +39,10 @@ function TipNews.settled(id: string, amount: number)
 	end)
 end
 
+function TipNews.gifted(from: Player, to: Player, gift: string)
+	tippedRemote:FireAllClients({ from = person(from), to = person(to), gift = gift })
+end
+
 function TipNews.forget(player: Player)
 	for id, request in requests do
 		if request.from.userId == player.UserId then

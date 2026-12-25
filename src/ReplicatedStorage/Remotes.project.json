@@ -24,9 +24,14 @@
     "Profile_Tipped": { "$className": "RemoteEvent" },
     "Cash_Changed": { "$className": "RemoteEvent" },
     "Cash_Active": { "$className": "RemoteEvent" },
+    "Cash_Buy": { "$className": "RemoteEvent" },
     "Photo_Action": { "$className": "RemoteEvent" },
     "Photo_Event": { "$className": "RemoteEvent" },
     "Photo_Request": { "$className": "RemoteFunction" },
+    "Party_Action": { "$className": "RemoteEvent" },
+    "Party_Write": { "$className": "RemoteFunction" },
+    "Wear_Request": { "$className": "RemoteFunction" },
+    "Wear_Changed": { "$className": "RemoteEvent" },
     "Report_Request": { "$className": "RemoteFunction" },
     "Intro_Enter": { "$className": "RemoteEvent" }
   }

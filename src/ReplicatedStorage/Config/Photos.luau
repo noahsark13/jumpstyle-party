@@ -1,19 +1,18 @@
 return {
 	Permanent = {
 		PassId = 0,
-		Name = "Instant camera",
+		Name = "Instant Camera",
 		Tip = "Yours to keep. Click to raise it",
 		PickupTag = "PhotoCameraPass",
 		PickupText = "Buy to keep",
 	},
 	Disposable = {
 		Shots = 5,
-		WaitSeconds = 600,
+		Price = 250,
+		MostCarried = 3,
 		EmptySeconds = 2.4,
-		Name = "Disposable camera",
+		Name = "Disposable Camera",
 		Tip = "Click to raise it",
-		PickupTag = "PhotoCameraPickup",
-		PickupText = "Take one, 5 photos",
 	},
 	Zoom = { eye = 4, selfie = 1.8, step = 1.2, follow = 12 },
 	PhotoName = "Photo",
@@ -95,16 +94,6 @@ return {
 	DevelopSeconds = 9,
 	Share = { MostPerPlayer = 5 },
 	MaxRequestsPerSecond = 20,
-	Film = {
-		bloom = { Intensity = 0.8, Size = 40, Threshold = 1.1 },
-		blur = { Size = 5 },
-		colour = {
-			Brightness = 0.09,
-			Contrast = 0.32,
-			Saturation = -0.12,
-			TintColor = Color3.fromRGB(255, 236, 208),
-		},
-	},
 	Lower = { leastDistance = 10, nearlyOut = 0.9, mostSeconds = 1.5 },
 	Flash = {
 		colour = Color3.fromRGB(255, 246, 232),
@@ -163,7 +152,10 @@ return {
 	NoticeSeconds = 2.5,
 	SureSeconds = 3,
 	Text = {
-		have = "You already have a camera",
+		gift = "Your first camera is on us. It's in your bag, 5 photos on it",
+		hasFilm = "Your camera already has that film",
+		camerasFull = "That's all the cameras you can carry",
+		cantAfford = "You don't have enough Cash",
 		took = "Camera is in your bag, 5 photos on it",
 		empty = "That was the last photo on this camera",
 		owned = "Your camera is in your bag",

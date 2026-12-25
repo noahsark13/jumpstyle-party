@@ -150,7 +150,7 @@ local function fitScreen()
 end
 
 toggle.Pressed:Connect(function()
-	if not UserInputService:GetFocusedTextBox() then
+	if not UserInputService:GetFocusedTextBox() and not Players.LocalPlayer:GetAttribute("CameraUp") then
 		setOpen(not panel.Visible)
 		fitScreen()
 	end

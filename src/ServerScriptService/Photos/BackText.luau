@@ -4,7 +4,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Config = require(ReplicatedStorage.Config.Photos)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
 
-local Back = Config.Back
 local SPELLED_LENGTH = 2
 
 export type Box = { any }
@@ -17,6 +16,10 @@ end
 
 local function rounded(value: number): number
 	return math.round(value * 1000) / 1000
+end
+
+local function bare(text: string): string
+	return (string.gsub(text, "%s", ""))
 end
 
 local function joined(boxes: { Box }): string
@@ -38,7 +41,8 @@ local function joined(boxes: { Box }): string
 	return string.gsub(text, "^%s+", "")
 end
 
-function BackText.read(player: Player, raw: any): ({ Box }?, string?)
+function BackText.read(player: Player, raw: any, limits: any?, strict: boolean?): ({ Box }?, string?)
+	local Back = limits or Config.Back
 	if type(raw) ~= "table" or #raw > Back.Most then
 		return nil, nil
 	end
@@ -59,6 +63,8 @@ function BackText.read(player: Player, raw: any): ({ Box }?, string?)
 		local text, problem = PlayerText.clean(player, box[1], Back.Length)
 		if not text then
 			return nil, problem
+		elseif strict and bare(text) ~= bare(box[1]) then
+			return nil, Config.Text.blocked
 		elseif text ~= "" then
 			table.insert(boxes, {
 				text,

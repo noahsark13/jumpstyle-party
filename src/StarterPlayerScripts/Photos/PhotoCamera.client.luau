@@ -10,6 +10,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Ph
 local FilmLook = require(script.Parent.FilmLook)
 local FlashLight = require(script.Parent.FlashLight)
 local HudHider = require(script.Parent.Parent:WaitForChild("Intro"):WaitForChild("HudHider"))
+local LookPicker = require(script.Parent.LookPicker)
+local PhotoLooks = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("PhotoLooks"))
 local PhotoPaper = require(script.Parent.PhotoPaper)
 local PhotoPoses = require(script.Parent.PhotoPoses)
 
@@ -40,6 +42,7 @@ local zoom = 1
 local shownZoom = 1
 local pinchedFrom = nil
 local held: Tool? = nil
+local shooting = false
 
 local function humanoidOf(): Humanoid?
 	local character = player.Character
@@ -74,12 +77,35 @@ local function stepSelfie()
 	end
 end
 
+local function isPermanent(): boolean
+	return held ~= nil and held:GetAttribute("Look") == nil
+end
+
+local function lookId(): string
+	return held and held:GetAttribute("Look") or LookPicker.current()
+end
+
+local function showLook()
+	if not shooting then
+		FilmLook.show(if mode then lookId() else nil)
+	end
+end
+
+local function changeLook(by: number)
+	if mode and isPermanent() and not shooting then
+		LookPicker.step(by)
+	end
+end
+
 local function drawMode()
 	local words = { if mode == "Selfie" then "SELFIE" else "PHOTO" }
 	if zoom > 1 then
 		table.insert(words, string.format("%.1fx", zoom))
 	end
 	local shots = held and held:GetAttribute("Shots")
+	if held and not isPermanent() then
+		table.insert(words, string.upper(PhotoLooks.Looks[lookId()].Name))
+	end
 	if shots then
 		table.insert(words, `{shots} LEFT`)
 	end
@@ -148,6 +174,22 @@ local function backToThirdPerson()
 	end
 end
 
+local function drawHints()
+	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	local looks = if not isPermanent()
+		then ""
+		elseif pad then "    L1 and R1 to change film"
+		else "    Q and E to change film"
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	buttons.Visible = touch
+	finder.Hints.Visible = not touch
+	if pad then
+		finder.Hints.Text = "R2 to shoot    D-pad up and down to zoom    Y to flip    B to lower" .. looks
+	else
+		finder.Hints.Text = "Click to shoot    Scroll to zoom    V to flip    Right click to lower" .. looks
+	end
+end
+
 local function setMode(wanted: string?)
 	local before = mode
 	if before == wanted then
@@ -187,7 +229,10 @@ local function setMode(wanted: string?)
 	end
 	finder.Visible = wanted ~= nil
 	controls.Enabled = wanted ~= nil
+	LookPicker.setVisible(isPermanent())
 	drawMode()
+	drawHints()
+	showLook()
 	if not wanted then
 		RunService:UnbindFromRenderStep(BIND_NAME)
 		Workspace.CurrentCamera.FieldOfView = baseView
@@ -211,7 +256,7 @@ local function shoot()
 	local selfie = mode == "Selfie"
 	local shot = { capture = nil }
 	latest = shot
-	local clearLook = FilmLook.start()
+	shooting = true
 	FlashLight.fire(at, if selfie then Config.Flash.selfieBrightness else Config.Flash.brightness)
 	for _ = 1, FLASH_FRAMES do
 		RunService.RenderStepped:Wait()
@@ -228,7 +273,8 @@ local function shoot()
 	end
 	actionRemote:FireServer("Shoot")
 	task.wait(Config.Flash.seconds)
-	clearLook()
+	shooting = false
+	showLook()
 	flash.BackgroundTransparency = 0
 	TweenService:Create(flash, TweenInfo.new(Config.Flash.fadeSeconds), { BackgroundTransparency = 1 }):Play()
 end
@@ -246,6 +292,12 @@ end
 controls:WaitForChild("Shoot").Pressed:Connect(shoot)
 controls:WaitForChild("Flip").Pressed:Connect(flip)
 controls:WaitForChild("Lower").Pressed:Connect(lower)
+controls:WaitForChild("LookBack").Pressed:Connect(function()
+	changeLook(-1)
+end)
+controls:WaitForChild("LookNext").Pressed:Connect(function()
+	changeLook(1)
+end)
 
 local function watchTool(tool: Instance)
 	if not tool:IsA("Tool") or tool:GetAttribute("PhotoItem") ~= "Camera" then
@@ -320,19 +372,10 @@ eventRemote.OnClientEvent:Connect(function(packet)
 	end
 end)
 
-local function drawHints()
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	buttons.Visible = touch
-	finder.Hints.Visible = not touch
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		finder.Hints.Text = "R2 to shoot    D-pad up and down to zoom    Y to flip    B to lower"
-	else
-		finder.Hints.Text = "Click to shoot    Scroll to zoom    V to flip    Q to lower"
-	end
-end
-
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSquare)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(drawHints)
+LookPicker.start(showLook)
+LookPicker.setVisible(false)
 drawHints()
 fitSquare()
 finder.Visible = false

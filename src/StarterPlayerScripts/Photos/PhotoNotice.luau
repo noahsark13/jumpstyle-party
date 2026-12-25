@@ -4,7 +4,8 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
 
-local notice = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("PhotoGui"):WaitForChild("Notice")
+local gui = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("PhotoGui")
+local notice = gui:WaitForChild("Notice")
 local PhotoNotice = {}
 
 local untilTime = 0
@@ -16,8 +17,10 @@ function PhotoNotice.say(text: string)
 end
 
 notice.Visible = false
-RunService.Heartbeat:Connect(function()
-	if notice.Visible and os.clock() > untilTime then
+RunService.Heartbeat:Connect(function(dt)
+	if not gui.Enabled then
+		untilTime += dt
+	elseif notice.Visible and os.clock() > untilTime then
 		notice.Visible = false
 	end
 end)

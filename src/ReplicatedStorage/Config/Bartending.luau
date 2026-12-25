@@ -441,6 +441,12 @@ return {
 	FullVolumeDistance = 7,
 	Notices = {
 		TooFar = "Get closer",
+		SparklerBought = "Yours forever. Dance with it, or click to wave it",
+		GlowBought = "Yours forever. Dance with them, or click to wave",
+		SignBought = "Yours forever. Write something on it",
+		SignWritten = "Click to hold it up. Rewrite it any time",
+		PartyFull = "Your bag is full. Take something out first",
+		PartyOwned = "You already own that",
 		TooMany = "Serve or wash some glasses first",
 		HandsFull = "Put down what you're holding first",
 		TooManyDrinks = "You can't carry any more drinks",

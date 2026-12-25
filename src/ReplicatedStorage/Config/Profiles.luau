@@ -27,6 +27,9 @@ return {
 			OutSeconds = 0.3,
 			MostWaiting = 6,
 			SmallScreenScale = 0.85,
+			GiftColor = Color3.fromRGB(255, 128, 214),
+			GiftSentText = "gave a %s",
+			GiftForYouText = "gave you a %s. It's in Shop, under Wear",
 			Captions = {
 				{ from = 500, text = "legendary tip", color = Color3.fromRGB(255, 196, 84) },
 				{ from = 250, text = "huge tip", color = Color3.fromRGB(255, 128, 214) },

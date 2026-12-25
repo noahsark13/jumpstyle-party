@@ -13,6 +13,9 @@ local SCHEMA_VERSION = 1
 local Saving = Config.Saving
 
 export type Comment = { id: number, by: number, at: number, text: string }
+export type SavedCamera = { look: string, shots: number }
+export type Wear = { pieces: { any }, waiting: { [string]: any }? }
+export type Party = { away: { [string]: boolean }, signs: { [string]: any }, wanted: { [string]: string } }
 export type Data = {
 	schemaVersion: number,
 	since: number,
@@ -25,6 +28,11 @@ export type Data = {
 	receipts: { string },
 	cash: number,
 	cashDay: number,
+	cameras: { SavedCamera },
+	cameraGift: boolean,
+	partyItems: { [string]: number },
+	party: Party,
+	wear: Wear,
 }
 export type Session = {
 	data: Data,
@@ -56,6 +64,11 @@ local function blank(): Data
 		receipts = {},
 		cash = 0,
 		cashDay = 0,
+		cameras = {},
+		cameraGift = false,
+		partyItems = {},
+		party = { away = {}, signs = {}, wanted = {} },
+		wear = { pieces = {}, waiting = {} },
 	}
 end
 
@@ -194,6 +207,58 @@ function Profiles.claimDay(player: Player, day: number): boolean
 	end
 	data.cashDay = day
 	return true
+end
+
+function Profiles.isLoaded(player: Player): boolean
+	return loadedData(player) ~= nil
+end
+
+function Profiles.camerasOf(player: Player): { SavedCamera }?
+	local data = loadedData(player)
+	return data and data.cameras
+end
+
+function Profiles.setCameras(player: Player, cameras: { SavedCamera })
+	local data = loadedData(player)
+	if data then
+		data.cameras = cameras
+	end
+end
+
+function Profiles.partyItemsOf(player: Player): { [string]: number }?
+	local data = loadedData(player)
+	return data and data.partyItems
+end
+
+function Profiles.partyOf(player: Player): Party?
+	local data = loadedData(player)
+	return data and data.party
+end
+
+function Profiles.wearOf(player: Player): Wear?
+	local data = loadedData(player)
+	return data and data.wear
+end
+
+function Profiles.save(player: Player)
+	local session = sessions[player]
+	if session then
+		write(player, session, false)
+	end
+end
+
+function Profiles.claimCameraGift(player: Player): boolean
+	local data = loadedData(player)
+	if not data or data.cameraGift then
+		return false
+	end
+	data.cameraGift = true
+	return true
+end
+
+function Profiles.hasReceipt(player: Player, receiptId: string): boolean
+	local data = loadedData(player)
+	return data ~= nil and table.find(data.receipts, receiptId) ~= nil
 end
 
 function Profiles.addReceipt(player: Player, stat: string, amount: number, receiptId: string): boolean

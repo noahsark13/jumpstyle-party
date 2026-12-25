@@ -4,6 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local BeatHit = require(script.Parent.BeatHit)
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Dances"))
+local DanceSpotter = require(script.Parent.DanceSpotter)
 local Dancer = require(script.Parent.Dancer)
 
 local IDLE = Color3.fromRGB(13, 13, 16)
@@ -18,11 +19,6 @@ local button = gui:WaitForChild("Sync")
 local action = gui:WaitForChild("DanceControls"):WaitForChild("Sync")
 local barHud = playerGui:WaitForChild("BarHud")
 
-local slotById: { [string]: number } = {}
-for index, slot in Config.Slots do
-	slotById[tostring(slot.Id)] = index
-end
-
 local offered: Player? = nil
 local leader: Player? = nil
 local leaderSeen = 0
@@ -35,20 +31,7 @@ local function humanoidOf(who: Player): Humanoid?
 end
 
 local function danceOf(who: Player): (number?, AnimationTrack?)
-	local humanoid = humanoidOf(who)
-	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-	if not animator then
-		return nil, nil
-	end
-	for _, track in animator:GetPlayingAnimationTracks() do
-		local animation = track.Animation
-		local id = animation and string.match(animation.AnimationId, "%d+")
-		local index = id and slotById[id]
-		if index and track.IsPlaying then
-			return index, track
-		end
-	end
-	return nil, nil
+	return DanceSpotter.of(who.Character)
 end
 
 local function distanceTo(who: Player): number

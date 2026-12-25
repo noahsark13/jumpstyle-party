@@ -70,7 +70,11 @@ closeButton.Activated:Connect(function()
 	setOpen(false)
 end)
 toggle.Pressed:Connect(function()
-	if not UserInputService:GetFocusedTextBox() and not player:GetAttribute("GameView") then
+	if
+		not UserInputService:GetFocusedTextBox()
+		and not player:GetAttribute("GameView")
+		and not player:GetAttribute("CameraUp")
+	then
 		setOpen(not panel.Visible)
 	end
 end)

@@ -14,6 +14,13 @@ return {
 		Drink = { amount = 15, text = "They finished your drink", gap = 120, leastOunces = 1 },
 		Win = { amount = 50, text = "Winner", gap = 180 },
 	},
+	Packs = {
+		Order = { "CashSmall", "CashMedium", "CashLarge" },
+		CashSmall = { Name = "Pocket Money", Amount = 500 },
+		CashMedium = { Name = "Night Out", Amount = 1100 },
+		CashLarge = { Name = "Big Spender", Amount = 3000 },
+	},
+	PackText = "Cash pack",
 	Counter = {
 		RollSeconds = 0.6,
 		GainSeconds = 2.6,

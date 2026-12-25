@@ -390,7 +390,7 @@ end)
 
 closeButton.Activated:Connect(close)
 toggle.Pressed:Connect(function()
-	if UserInputService:GetFocusedTextBox() then
+	if UserInputService:GetFocusedTextBox() or player:GetAttribute("CameraUp") then
 		return
 	elseif viewing() then
 		if not GuiService.SelectedObject then

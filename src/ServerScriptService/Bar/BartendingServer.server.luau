@@ -7,8 +7,10 @@ local Workspace = game:GetService("Workspace")
 
 local BarAreas = require(ReplicatedStorage.Bar.BarAreas)
 local BottleAim = require(ReplicatedStorage.Bar.BottleAim)
+local BottlePrice = require(ReplicatedStorage.Bar.BottlePrice)
 local BottleService = require(ReplicatedStorage.Config.BottleService)
 local Cash = require(ServerScriptService.Cash.Cash)
+local ChampagneGlow = require(script.Parent.ChampagneGlow)
 local Config = require(ReplicatedStorage.Config.Bartending)
 local DrinkEffects = require(ReplicatedStorage.Bar.DrinkEffects)
 local Drinking = require(ReplicatedStorage.Config.Drinking)
@@ -19,6 +21,8 @@ local GlassShapes = require(ReplicatedStorage.Bar.GlassShapes)
 local Orders = require(script.Parent.Orders)
 local Placement = require(ReplicatedStorage.Bar.Placement)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
+local Purchases = require(ServerScriptService.Shop.Purchases)
+local ShopConfig = require(ReplicatedStorage.Config.Shop)
 local TableShare = require(ReplicatedStorage.Bar.TableShare)
 local TableSpots = require(script.Parent.TableSpots)
 
@@ -84,6 +88,7 @@ local glasses: { [Instance]: Glass } = {}
 local tableBottles: { [Instance]: TableBottle } = {}
 local tableUsed: { [number]: number } = {}
 local lastBottle: { [Player]: number } = {}
+local glassesWanted: { [Player]: number } = {}
 local held: { [Player]: Model } = {}
 local work: { [Player]: Work } = {}
 local lastAction: { [Player]: number } = {}
@@ -1032,6 +1037,7 @@ local function swallow(player: Player, glass: Glass, ounces: number)
 		end
 	end
 	Drunkenness.drink(player, taken)
+	ChampagneGlow.drink(player, taken)
 	if result then
 		local share = math.min(1, glass.drunk / result.ounces)
 		if share >= Drinking.Timing.least then
@@ -1171,53 +1177,39 @@ local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string
 	end
 end
 
-local function orderBottle(player: Player, root: BasePart, request: unknown)
-	local now = os.clock()
-	if type(request) ~= "table" then
-		return
-	end
-	local id, asked = (request :: any).id, (request :: any).glasses
+local function glassesAsked(asked: unknown): number
 	local pick = BottleService.GlassPick
-	local count = if type(asked) == "number" and asked == asked
+	return if type(asked) == "number" and asked == asked
 		then math.clamp(math.floor(asked), pick.least, pick.most)
 		else pick.start
-	local choice
+end
+
+local function menuItem(id: unknown)
 	for _, item in BottleService.Menu do
 		if item.id == id then
-			choice = item
+			return item
 		end
 	end
-	if not choice or now - (lastBottle[player] or 0) < BottleService.OrderGap then
-		return
-	end
-	lastBottle[player] = now
-	if not Cash.canAfford(player, choice.price) then
-		notify(player, "CantAfford")
-		return
-	end
-	local tableId = TableShare.orderTableOf(player)
-	local spot = tableId and TableSpots.get(tableId)
-	if not spot then
-		if countBottles(player) + #choice.bottles > BottleService.CarryMost then
-			notify(player, "CarryFull")
-			return
+	return nil
+end
+
+local function carryOrder(player: Player, root: BasePart, choice, count: number)
+	for index, ingredient in choice.bottles do
+		local bottle = makeBottle(player, nil, ingredient, root.Position)
+		if index == 1 then
+			bottle.glassKind = choice.glass
+			bottle.owed = count
 		end
-		Cash.spend(player, choice.price)
-		for index, ingredient in choice.bottles do
-			local bottle = makeBottle(player, nil, ingredient, root.Position)
-			if index == 1 then
-				bottle.glassKind = choice.glass
-				bottle.owed = count
-			end
-			tableBottles[bottle.model] = bottle
-			carryBottle(player, bottle, false)
-		end
-		Profiles.add(player, "Bottles", #choice.bottles)
-		notify(player, "BottleCarried")
-		return
-	elseif #bottlesAt(spot.id) + #choice.bottles > BottleService.MaxBottlesPerTable then
-		notify(player, "TableFull")
-		return
+		tableBottles[bottle.model] = bottle
+		carryBottle(player, bottle, false)
+	end
+	Profiles.add(player, "Bottles", #choice.bottles)
+	notify(player, "BottleCarried")
+end
+
+local function layOut(player: Player, spot, choice): { TableBottle }?
+	if #bottlesAt(spot.id) + #choice.bottles > BottleService.MaxBottlesPerTable then
+		return nil
 	end
 	local others = obstacles()
 	local new = {}
@@ -1229,23 +1221,95 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 			for _, unplaced in new do
 				unplaced.model:Destroy()
 			end
-			notify(player, "TableFull")
-			return
+			return nil
 		end
 		local home = bottle.model:GetAttribute("Home").Rotation + at
 		bottle.model:SetAttribute("Home", home)
 		bottle.model:PivotTo(home)
 		table.insert(others, bottle.model)
 	end
-	Cash.spend(player, choice.price)
+	return new
+end
+
+local function sendOrder(player: Player, spot, choice, count: number, new: { TableBottle })
 	for _, bottle in new do
 		tableBottles[bottle.model] = bottle
 		bottle.model.Parent = items
 	end
-	tableUsed[spot.id] = now
+	tableUsed[spot.id] = os.clock()
 	bringGlasses(player, spot, choice.glass, count)
 	Profiles.add(player, "Bottles", #choice.bottles)
 	notify(player, "BottleSent")
+end
+
+local function spotFor(player: Player)
+	local tableId = TableShare.orderTableOf(player)
+	return tableId and TableSpots.get(tableId)
+end
+
+local function canCarryMore(player: Player, choice): boolean
+	return countBottles(player) + #choice.bottles <= BottleService.CarryMost
+end
+
+local function orderBottle(player: Player, root: BasePart, request: unknown)
+	local now = os.clock()
+	if type(request) ~= "table" then
+		return
+	end
+	local choice = menuItem((request :: any).id)
+	local count = glassesAsked((request :: any).glasses)
+	if not choice or now - (lastBottle[player] or 0) < BottleService.OrderGap then
+		return
+	end
+	lastBottle[player] = now
+	local spot = spotFor(player)
+	if not spot and not canCarryMore(player, choice) then
+		notify(player, "CarryFull")
+		return
+	elseif (request :: any).robux == true then
+		if ShopConfig.Products[choice.id] then
+			glassesWanted[player] = count
+			Purchases.prompt(player, choice.id)
+		end
+		return
+	end
+	local price = BottlePrice.of(player, choice.price)
+	if not Cash.canAfford(player, price) then
+		notify(player, "CantAfford")
+		return
+	end
+	if not spot then
+		Cash.spend(player, price)
+		carryOrder(player, root, choice, count)
+		return
+	end
+	local new = layOut(player, spot, choice)
+	if not new then
+		notify(player, "TableFull")
+		return
+	end
+	Cash.spend(player, price)
+	sendOrder(player, spot, choice, count, new)
+end
+
+for _, choice in BottleService.Menu do
+	if ShopConfig.Products[choice.id] then
+		Purchases.onBought(choice.id, function(player)
+			local root = rootOf(player)
+			if not root or Drunkenness.isOut(player) then
+				return false
+			end
+			local count = glassesWanted[player] or BottleService.GlassPick.start
+			local spot = spotFor(player)
+			local new = if spot then layOut(player, spot, choice) else nil
+			if new then
+				sendOrder(player, spot, choice, count, new)
+			else
+				carryOrder(player, root, choice, count)
+			end
+			return true
+		end)
+	end
 end
 
 local function clearTable(player: Player)
@@ -1520,6 +1584,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastSip[player] = nil
 	lastAim[player] = nil
 	lastBottle[player] = nil
+	glassesWanted[player] = nil
 	for _, glass in glasses do
 		local model = glass.model
 		local mine = model:GetAttribute("Drinker") == player.UserId

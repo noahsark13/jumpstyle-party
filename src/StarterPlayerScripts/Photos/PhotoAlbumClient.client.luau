@@ -42,9 +42,6 @@ eventRemote.OnClientEvent:Connect(function(packet)
 		PhotoPaper.setImage(packet.id, packet.image, Config.Fetch.FirstDelay)
 	elseif packet.kind == "Notice" then
 		PhotoNotice.say(Config.Text[packet.key])
-	elseif packet.kind == "Wait" then
-		local minutes = math.ceil(packet.seconds / 60)
-		PhotoNotice.say(`You can take another free camera in {minutes} {if minutes == 1 then "minute" else "minutes"}`)
 	elseif packet.kind == "Shot" and packet.userId == player.UserId then
 		PhotoNotice.say(Config.Text.shot)
 	elseif packet.kind == "Got" then

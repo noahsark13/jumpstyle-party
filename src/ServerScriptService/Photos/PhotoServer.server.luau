@@ -4,14 +4,19 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
 local Albums = require(script.Parent.Albums)
 local BackText = require(script.Parent.BackText)
+local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Photos)
+local PhotoLooks = require(ReplicatedStorage.Config.PhotoLooks)
 local PhotoPublisher = require(script.Parent.PhotoPublisher)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
+local Profiles = require(ServerScriptService.Profiles.Profiles)
+local Purchases = require(ServerScriptService.Shop.Purchases)
 local ReportConfig = require(ReplicatedStorage.Config.Reports)
 local Reports = require(ServerScriptService.Profiles.Reports)
 local Snapshot = require(script.Parent.Snapshot)
@@ -20,10 +25,17 @@ local Wall = require(script.Parent.Wall)
 local Disposable = Config.Disposable
 local Permanent = Config.Permanent
 
+local CAMERA_PRODUCT = "Camera"
+local LOAD_STEP = 0.5
+
+type Camera = { kind: string, look: string?, shots: number?, tool: Tool? }
+
 type Bag = {
-	camera: string?,
-	shots: number?,
-	cameraTool: Tool?,
+	cameras: { Camera },
+	loaded: boolean,
+	wantedLook: string?,
+	gifted: boolean,
+	listening: boolean,
 	heldTool: Tool?,
 	pinnedAt: number,
 	shotAt: number,
@@ -40,7 +52,6 @@ local requestRemote = remotes:WaitForChild("Photo_Request")
 local board = Workspace:WaitForChild("Club"):WaitForChild("PhotoWall"):WaitForChild("Board")
 
 local bags: { [Player]: Bag } = {}
-local nextFree: { [number]: number } = {}
 
 local function notify(player: Player, key: string)
 	eventRemote:FireClient(player, { kind = "Notice", key = key })
@@ -74,60 +85,158 @@ local function pack(player: Player)
 	if not bag then
 		return
 	end
-	if bag.camera and not isCarried(player, bag.cameraTool) then
-		local kind = Config[bag.camera]
-		bag.cameraTool = makeTool(player, kind.Name, kind.Tip, "Camera")
-		if bag.cameraTool then
-			bag.cameraTool:SetAttribute("Shots", bag.shots)
+	for _, camera in bag.cameras do
+		if not isCarried(player, camera.tool) then
+			local kind = Config[camera.kind]
+			local name = if camera.look then `{PhotoLooks.Looks[camera.look].Name} Camera` else kind.Name
+			local tool = makeTool(player, name, kind.Tip, "Camera")
+			camera.tool = tool
+			if tool then
+				tool:SetAttribute("Shots", camera.shots)
+				tool:SetAttribute("Look", camera.look)
+			end
 		end
 	end
+end
+
+local function heldCamera(player: Player, bag: Bag): Camera?
+	for _, camera in bag.cameras do
+		if camera.tool and camera.tool.Parent == player.Character then
+			return camera
+		end
+	end
+	return nil
 end
 
 local function sendAlbum(player: Player)
 	eventRemote:FireClient(player, { kind = "Album", ids = Albums.ids(player) })
 end
 
-local function handOver(player: Player, bag: Bag, kind: string)
-	if bag.cameraTool then
-		bag.cameraTool:Destroy()
-		bag.cameraTool = nil
+local function hasPermanent(bag: Bag): boolean
+	for _, camera in bag.cameras do
+		if camera.kind == "Permanent" then
+			return true
+		end
 	end
-	bag.camera = kind
-	bag.shots = if kind == "Disposable" then Disposable.Shots else nil
-	pack(player)
+	return false
 end
 
 local function own(player: Player)
 	local bag = bags[player]
-	if bag and bag.camera ~= "Permanent" then
-		handOver(player, bag, "Permanent")
+	if bag and not hasPermanent(bag) then
+		table.insert(bag.cameras, { kind = "Permanent" })
+		pack(player)
 	end
 end
 
-local function takeDisposable(player: Player)
+local function whyNot(bag: Bag): string?
+	if hasPermanent(bag) then
+		return "hasFilm"
+	elseif #bag.cameras >= Disposable.MostCarried then
+		return "camerasFull"
+	end
+	return nil
+end
+
+local function saveCameras(player: Player, bag: Bag)
+	if not bag.loaded then
+		return
+	end
+	local saved = {}
+	for _, camera in bag.cameras do
+		if camera.look and camera.shots and camera.shots > 0 then
+			table.insert(saved, { look = camera.look, shots = camera.shots })
+		end
+	end
+	Profiles.setCameras(player, saved)
+end
+
+local function handOver(player: Player, bag: Bag, look: string)
+	table.insert(bag.cameras, { kind = "Disposable", look = look, shots = Disposable.Shots })
+	pack(player)
+	saveCameras(player, bag)
+end
+
+local function welcome(player: Player, bag: Bag)
+	if bag.gifted and bag.listening then
+		bag.gifted = false
+		notify(player, "gift")
+	end
+end
+
+local function isForSale(look: any): boolean
+	return type(look) == "string" and table.find(PhotoLooks.Disposable, look) ~= nil
+end
+
+local function buyDisposable(player: Player, bag: Bag, look: any)
+	if not isForSale(look) then
+		return
+	end
+	local problem = whyNot(bag)
+	if problem then
+		notify(player, problem)
+	elseif not Cash.canAfford(player, Disposable.Price) or not Cash.spend(player, Disposable.Price) then
+		notify(player, "cantAfford")
+	else
+		handOver(player, bag, look)
+		notify(player, "took")
+	end
+end
+
+local function askForDisposable(player: Player, bag: Bag, look: any)
+	if not isForSale(look) or not bag.loaded then
+		return
+	end
+	local problem = whyNot(bag)
+	if problem then
+		notify(player, problem)
+	else
+		bag.wantedLook = look
+		Purchases.prompt(player, CAMERA_PRODUCT)
+	end
+end
+
+local function deliverDisposable(player: Player): boolean
 	local bag = bags[player]
-	if not bag then
-		return
-	elseif bag.camera then
-		notify(player, "have")
-		return
+	if not bag or not bag.loaded then
+		return false
 	end
-	local left = (nextFree[player.UserId] or 0) - os.clock()
-	if left > 0 then
-		eventRemote:FireClient(player, { kind = "Wait", seconds = left })
-		return
-	end
-	nextFree[player.UserId] = os.clock() + Disposable.WaitSeconds
-	handOver(player, bag, "Disposable")
+	handOver(player, bag, bag.wantedLook or PhotoLooks.Starter)
 	notify(player, "took")
+	return true
+end
+
+local function loadCameras(player: Player, bag: Bag)
+	while bags[player] == bag and not Profiles.isLoaded(player) do
+		task.wait(LOAD_STEP)
+	end
+	local saved = Profiles.camerasOf(player)
+	if bags[player] ~= bag or not saved then
+		return
+	end
+	for _, camera in saved do
+		if isForSale(camera.look) and type(camera.shots) == "number" then
+			local shots = math.clamp(math.floor(camera.shots), 1, Disposable.Shots)
+			table.insert(bag.cameras, { kind = "Disposable", look = camera.look, shots = shots })
+		end
+	end
+	bag.loaded = true
+	pack(player)
+	if Profiles.claimCameraGift(player) then
+		handOver(player, bag, PhotoLooks.Starter)
+		bag.gifted = true
+		welcome(player, bag)
+	end
 end
 
 local function buyPermanent(player: Player)
 	local bag = bags[player]
 	if not bag then
 		return
-	elseif bag.camera == "Permanent" then
+	elseif hasPermanent(bag) then
 		notify(player, "owned")
+	elseif Permanent.PassId == 0 and RunService:IsStudio() then
+		own(player)
 	elseif Permanent.PassId == 0 then
 		notify(player, "notOnSale")
 	else
@@ -135,26 +244,28 @@ local function buyPermanent(player: Player)
 	end
 end
 
-local function useShot(player: Player, bag: Bag)
-	if not bag.shots then
+local function useShot(player: Player, bag: Bag, camera: Camera)
+	if not camera.shots then
 		return
 	end
-	bag.shots -= 1
-	local tool = bag.cameraTool
-	tool:SetAttribute("Shots", bag.shots)
-	if bag.shots > 0 then
+	camera.shots -= 1
+	saveCameras(player, bag)
+	if camera.tool then
+		camera.tool:SetAttribute("Shots", camera.shots)
+	end
+	if camera.shots > 0 then
 		return
 	end
 	task.delay(Disposable.EmptySeconds, function()
-		if bags[player] == bag and bag.camera == "Disposable" and bag.shots == 0 then
-			bag.camera = nil
-			bag.shots = nil
-			if bag.cameraTool then
-				bag.cameraTool:Destroy()
-				bag.cameraTool = nil
-			end
-			notify(player, "empty")
+		local index = table.find(bag.cameras, camera)
+		if bags[player] ~= bag or not index then
+			return
 		end
+		table.remove(bag.cameras, index)
+		if camera.tool then
+			camera.tool:Destroy()
+		end
+		notify(player, "empty")
 	end)
 end
 
@@ -187,10 +298,10 @@ end
 local function shoot(player: Player, bag: Bag)
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
-	local tool = bag.cameraTool
-	if not head or not tool or tool.Parent ~= character then
+	local camera = heldCamera(player, bag)
+	if not head or not camera then
 		return
-	elseif bag.shots == 0 then
+	elseif camera.shots == 0 then
 		return
 	end
 	local now = os.clock()
@@ -203,7 +314,7 @@ local function shoot(player: Player, bag: Bag)
 	bag.shotAt = now
 	local id = HttpService:GenerateGUID(false)
 	Albums.add(player, Snapshot.take(id, player))
-	useShot(player, bag)
+	useShot(player, bag, camera)
 	eventRemote:FireAllClients({ kind = "Shot", userId = player.UserId, id = id })
 	sendAlbum(player)
 end
@@ -345,7 +456,7 @@ local function aim(player: Player, bag: Bag, mode: any)
 	if not character then
 		return
 	end
-	local ready = bag.cameraTool and bag.cameraTool.Parent == character
+	local ready = heldCamera(player, bag)
 	character:SetAttribute("PhotoAim", if ready and (mode == "Eye" or mode == "Selfie") then mode else nil)
 end
 
@@ -366,6 +477,8 @@ requestRemote.OnServerInvoke = function(player: Player, action: any, id: any, ra
 	elseif action == "Get" then
 		return { ok = true, photo = recordFor(id) }
 	elseif action == "Album" then
+		bag.listening = true
+		welcome(player, bag)
 		return { ok = true, ids = Albums.ids(player) }
 	elseif action == "Pin" then
 		local ok, message = pin(player, bag, id, raw)
@@ -393,6 +506,12 @@ actionRemote.OnServerEvent:Connect(function(player: Player, action: any, a: any)
 	end
 	if action == "Shoot" then
 		shoot(player, bag)
+	elseif action == "Buy" then
+		buyDisposable(player, bag, a)
+	elseif action == "BuyRobux" then
+		askForDisposable(player, bag, a)
+	elseif action == "BuyPass" then
+		buyPermanent(player)
 	elseif action == "Bin" then
 		bin(player, bag, a)
 	elseif action == "Hold" then
@@ -421,9 +540,11 @@ local function join(player: Player)
 		return
 	end
 	bags[player] = {
-		camera = nil,
-		shots = nil,
-		cameraTool = nil,
+		cameras = {},
+		loaded = false,
+		wantedLook = nil,
+		gifted = false,
+		listening = false,
 		heldTool = nil,
 		pinnedAt = -math.huge,
 		shotAt = -math.huge,
@@ -436,6 +557,7 @@ local function join(player: Player)
 		bags[player].heldTool = nil
 		pack(player)
 	end)
+	task.spawn(loadCameras, player, bags[player])
 	player:SetAttribute("PhotoModerator", isModerator(player))
 	player:SetAttribute("PhotoSharing", maySharePhotos(player))
 	if ownsPass(player) then
@@ -446,6 +568,7 @@ end
 Albums.Loaded:Connect(sendAlbum)
 Albums.start()
 Wall.start()
+Purchases.onBought(CAMERA_PRODUCT, deliverDisposable)
 Players.PlayerAdded:Connect(join)
 for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
@@ -484,5 +607,4 @@ local function watchPickups(kind, onTriggered: (Player) -> ())
 	end
 end
 
-watchPickups(Disposable, takeDisposable)
 watchPickups(Permanent, buyPermanent)
