@@ -12,6 +12,7 @@ local ArrivalBody = require(script.Parent:WaitForChild("ArrivalBody"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Intro"))
 local FrontDoors = require(script.Parent:WaitForChild("FrontDoors"))
 local GuestHider = require(script.Parent:WaitForChild("GuestHider"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local HudHider = require(script.Parent:WaitForChild("HudHider"))
 local IntroSounds = require(script.Parent:WaitForChild("IntroSounds"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
@@ -383,12 +384,22 @@ local function finish(street: Model?)
 end
 
 RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Last.Value, function()
+	GuestHider.update()
+	if Headset.on() then
+		return
+	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.FieldOfView
 	camera.CFrame = view
 	camera.Focus = view
 	fadeBody(bodyHidden)
-	GuestHider.update()
+end)
+
+Headset.whenOn(function()
+	if gui.Parent then
+		skipped = true
+		camera.CameraType = Enum.CameraType.Custom
+	end
 end)
 
 task.spawn(loadClub)
@@ -408,6 +419,9 @@ waitUntil(Config.SettingsWaitSeconds, function()
 	return settled
 end)
 gui:SetAttribute("Progress", 1)
+waitUntil(Config.WarningWaitSeconds, function()
+	return gui:GetAttribute("Warned") == true
+end)
 waitUntil(Config.FillWaitSeconds, function()
 	return gui:GetAttribute("Filled") == true
 end)
@@ -415,7 +429,10 @@ task.wait(pace.TitleHoldSeconds)
 
 if street then
 	FrontDoors.bind(street)
-	local ok, err = pcall(play, street)
+	local ok, err = true, nil
+	if not skipped then
+		ok, err = pcall(play, street)
+	end
 	if not ok then
 		warn(`[Intro] Stopped early: {err}`)
 		skipped = true

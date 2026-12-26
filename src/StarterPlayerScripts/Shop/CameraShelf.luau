@@ -1,3 +1,4 @@
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -15,17 +16,20 @@ local actionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Pho
 
 local CameraShelf = {}
 
+export type Owned = { id: number, look: string?, shots: number?, out: boolean }
+
+function CameraShelf.owned(): { Owned }
+	local text = player:GetAttribute("Cameras")
+	return if text then HttpService:JSONDecode(text) else {}
+end
+
 local function carried(): (boolean, number)
 	local permanent, count = false, 0
-	for _, holder in { player.Character, player:FindFirstChildOfClass("Backpack") } do
-		for _, tool in holder:GetChildren() do
-			if tool:GetAttribute("PhotoItem") == "Camera" then
-				if tool:GetAttribute("Look") then
-					count += 1
-				else
-					permanent = true
-				end
-			end
+	for _, camera in CameraShelf.owned() do
+		if camera.look then
+			count += 1
+		else
+			permanent = true
 		end
 	end
 	return permanent, count
@@ -41,28 +45,50 @@ local function show(view: ViewportFrame, name: string, sleeve: { [string]: Color
 	return ItemView.frame(view, TALL, Vector3.zero, FROM)
 end
 
-local function disposable(id: string)
+function CameraShelf.describe(id: string?)
+	if not id then
+		return {
+			short = Photos.Permanent.Name,
+			name = Photos.Permanent.Name,
+			about = "Every film, never runs out",
+			accent = ShopConfig.Accents.Permanent,
+			show = function(view: ViewportFrame): ItemView.Shot
+				return show(view, "Camera")
+			end,
+		}
+	end
 	local look = PhotoLooks.Looks[id]
 	return {
-		id = id,
 		short = look.Name,
 		name = `{look.Name} Camera`,
-		about = `{look.About}. {Photos.Disposable.Shots} photos on it`,
+		about = look.About,
 		accent = look.Swatch,
+		show = function(view: ViewportFrame): ItemView.Shot
+			return show(view, "DisposableCamera", look.Sleeve)
+		end,
+	}
+end
+
+local function disposable(id: string)
+	local info = CameraShelf.describe(id)
+	return {
+		id = id,
+		short = info.short,
+		name = info.name,
+		about = `{info.about}. {Photos.Disposable.Shots} photos`,
+		accent = info.accent,
 		price = function(): number
 			return Photos.Disposable.Price
 		end,
 		fullPrice = Photos.Disposable.Price,
 		product = "Camera",
-		show = function(view: ViewportFrame): ItemView.Shot
-			return show(view, "DisposableCamera", look.Sleeve)
-		end,
+		show = info.show,
 		blocked = function(): string?
 			local permanent, count = carried()
 			if permanent then
 				return "You have this film"
 			elseif count >= Photos.Disposable.MostCarried then
-				return "Your bag is full"
+				return `{Photos.Disposable.MostCarried} is the most you can own`
 			end
 			return nil
 		end,
@@ -76,18 +102,20 @@ local function disposable(id: string)
 end
 
 local function permanentItem()
+	local info = CameraShelf.describe()
 	return {
 		id = "Permanent",
-		short = Photos.Permanent.Name,
-		name = Photos.Permanent.Name,
-		about = `Yours to keep. Never runs out, with all {#PhotoLooks.Disposable + #PhotoLooks.PassOnly} films on it`,
-		accent = ShopConfig.Accents.Permanent,
+		short = info.short,
+		name = info.name,
+		about = info.about,
+		accent = info.accent,
 		pass = "Camera",
-		show = function(view: ViewportFrame): ItemView.Shot
-			return show(view, "Camera")
+		show = info.show,
+		owned = function(): string?
+			return if carried() then "Owned" else nil
 		end,
 		blocked = function(): string?
-			return if carried() then "In your bag" else nil
+			return if carried() then "Owned" else nil
 		end,
 		buyRobux = function()
 			actionRemote:FireServer("BuyPass")

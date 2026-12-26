@@ -21,6 +21,10 @@ function PhotoPoses.selfie(root: BasePart, offset: Vector3, tilt: number): CFram
 	return CFrame.lookAt(at, pivot.Position)
 end
 
+function PhotoPoses.carry(root: BasePart): CFrame
+	return scaled(Config.carry, PhotoPoses.scaleOf(root))
+end
+
 function PhotoPoses.item(root: BasePart, head: BasePart, item: string, aim: string?): CFrame
 	local scale = PhotoPoses.scaleOf(root)
 	if item == "Photo" then

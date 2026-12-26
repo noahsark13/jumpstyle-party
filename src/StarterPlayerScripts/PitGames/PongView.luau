@@ -367,7 +367,8 @@ function PongView:sip(model: Model, payload)
 			return
 		end
 		local mouth = ItemPoses.drink(root, head, G.SipTilt * tip, G.CupHeight, G.CupRadius)
-		local place = from:Lerp(mouth, lift)
+		local grabbed = math.clamp((t - G.SipGrab) / (0.35 - G.SipGrab), 0, 1)
+		local place = from:Lerp(mouth, grabbed * grabbed * (3 - 2 * grabbed))
 		cup:PivotTo(place)
 		ArmReach.to(character, "Right", place:PointToWorldSpace(Vector3.yAxis * G.CupHeight * G.CupGrip), G.CupRadius)
 	end)

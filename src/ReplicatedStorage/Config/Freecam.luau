@@ -1,0 +1,15 @@
+return {
+	Speed = 28,
+	Slowest = 4,
+	Fastest = 160,
+	ScrollStep = 1.2,
+	FastTimes = 3,
+	SlowTimes = 0.3,
+	TurnPerPixel = 0.0032,
+	HighestPitch = 1.5,
+	MoveSmoothing = 9,
+	TurnSmoothing = 18,
+	Priority = 5000,
+	Hint = "WASD to fly   Q / E down and up   Shift faster   Ctrl slower   Scroll for speed   ; freecam to stop",
+	HintSeconds = 6,
+}

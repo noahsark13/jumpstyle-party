@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Profiles")).Tips.Popup
 
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
@@ -54,7 +55,7 @@ end
 local function home(): UDim2
 	scale.Scale = if GuiService.ViewportDisplaySize == Enum.DisplaySize.Small then Config.SmallScreenScale else 1
 	local free = GuiService.TopbarInset
-	local middle = gui.AbsoluteSize.X / 2
+	local middle = Headset.room(gui).X / 2
 	local half = card.AbsoluteSize.X / 2 + Config.Top
 	local fits = middle - half >= free.Min.X and middle + half <= free.Max.X
 	return UDim2.new(0.5, 0, 0, Config.Top + if fits then 0 else free.Max.Y)

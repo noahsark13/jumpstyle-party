@@ -475,8 +475,10 @@ RunService.Heartbeat:Connect(function(dt)
 
 	local holder = DJSystem.GetBoothHolder()
 	if holder ~= lastHolder then
+		local shownPalette = controls.paletteIndex
 		resetControls()
-		LightShow.Reset()
+		controls.paletteIndex = shownPalette
+		LightShow.Reset(LightingTypes.Palettes[shownPalette].name)
 		changed = true
 		lastHolder = holder
 	end

@@ -11,7 +11,7 @@ local function sit(seat: Seat, player: Player)
 	local root = character and character.PrimaryPart
 	if not humanoid or not root or humanoid.Health <= 0 or humanoid.SeatPart or seat.Occupant then
 		return
-	elseif player:GetAttribute("PassedOut") then
+	elseif player:GetAttribute("Down") or player:GetAttribute("Carrying") then
 		return
 	elseif (root.Position - seat.Position).Magnitude > Config.Distance + Config.ReachSlack then
 		return

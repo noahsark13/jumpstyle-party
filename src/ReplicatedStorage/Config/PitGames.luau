@@ -297,6 +297,7 @@ return {
 		DropBelow = 2.5,
 		SinkSeconds = 0.15,
 		SipSeconds = 1.6,
+		SipGrab = 0.12,
 		SipTilt = 70,
 		CupHeight = 0.42,
 		CupRadius = 0.2,

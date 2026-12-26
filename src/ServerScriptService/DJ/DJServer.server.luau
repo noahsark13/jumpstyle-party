@@ -9,25 +9,39 @@ local AutoDJ = require(script.Parent.AutoDJ)
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.DJ)
 local CrateStore = require(script.Parent.CrateStore)
+local DJQueue = require(script.Parent.DJQueue)
 local DJSystem = require(script.Parent.DJSystem)
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
+local LiveDeck = require(ReplicatedStorage.DJ.LiveDeck)
+local Mover = require(ServerScriptService.Admin.Mover)
+local Passes = require(ReplicatedStorage.Config.Passes)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 local SimpleDJ = require(script.Parent.SimpleDJ)
+local SongRequests = require(script.Parent.SongRequests)
+local SongSuggestions = require(script.Parent.SongSuggestions)
 
+local FLAT = Vector3.new(1, 0, 1)
 local STATE_SYNC_INTERVAL_SECONDS = 0.1
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local actionRemote = remotes:WaitForChild("DJ_Action")
 local stateSyncRemote = remotes:WaitForChild("DJ_StateSync")
 local cratesRemote = remotes:WaitForChild("DJ_Crates")
+local queueRemote = remotes:WaitForChild("DJ_Queue")
+local requestsRemote = remotes:WaitForChild("DJ_Requests")
+local suggestRemote = remotes:WaitForChild("DJ_Suggest")
 local boothPart = workspace:WaitForChild("DJBooth"):WaitForChild("BoothPart")
-local prompt = boothPart:WaitForChild("ProximityPrompt")
+local stageCenter, stageSize = workspace.Club.Stage:WaitForChild("StageWalls"):GetBoundingBox()
 
 local currentDJ: Player? = nil
 local awaySince: number? = nil
 local simple = false
+local liveDeck = 1
+local cameFrom: { [Player]: CFrame } = {}
 local groupRanks: { [Player]: number } = {}
 local lastCrateRequestAt = {}
+local lastQueueRequestAt = {}
+local lastSongRequestAt = {}
 local saveScheduled = {}
 local libraryPublished = false
 
@@ -81,6 +95,10 @@ local function hasFullDecks(player: Player): boolean
 	return Config.FullDecks.Enabled and groupRank(player) >= Config.FullDecks.LeastRank
 end
 
+local function mayDJ(player: Player): boolean
+	return player:GetAttribute("DJ") == true or (Passes.DJ.PassId == 0 and not RunService:IsStudio())
+end
+
 local function publishLibrary()
 	local library = {}
 	for index, track in DJSystem.Library do
@@ -115,6 +133,10 @@ audioFolder.Name = "DJAudio"
 audioFolder.Parent = workspace
 DJSystem.Init(audioFolder)
 publishLibrary()
+DJQueue.start(queueRemote)
+SongRequests.start(requestsRemote)
+SongSuggestions.start(suggestRemote)
+AutoDJ.WaitingRequest = SongRequests.first
 AutoDJ.Start(DJSystem)
 
 local presetCrates = DJSystem.ResolveCrates()
@@ -137,6 +159,37 @@ local function onPlayerAdded(player: Player)
 	task.defer(pushCrates, player)
 end
 
+local function playingIndex(state): number?
+	liveDeck = LiveDeck.pick(state, liveDeck)
+	local deck = if liveDeck == 1 then state.deck1 else state.deck2
+	if deck.isPlaying then
+		for index, track in DJSystem.Library do
+			if track.name == deck.trackName then
+				return index
+			end
+		end
+	end
+	return nil
+end
+
+local function isOnStage(player: Player): boolean
+	local root = Mover.rootOf(player)
+	if not root then
+		return false
+	end
+	local offset = stageCenter:PointToObjectSpace(root.Position):Abs()
+	local reach = stageSize / 2
+	return offset.X <= reach.X and offset.Y <= reach.Y and offset.Z <= reach.Z
+end
+
+local function sendBack(player: Player)
+	local spot = cameFrom[player]
+	cameFrom[player] = nil
+	if spot and isOnStage(player) then
+		Mover.toPlace(player, { at = spot.Position, look = spot.Position + spot.LookVector }, 1)
+	end
+end
+
 local function releaseBooth(player: Player)
 	if currentDJ ~= player then
 		return
@@ -144,9 +197,11 @@ local function releaseBooth(player: Player)
 	currentDJ = nil
 	awaySince = nil
 	DJSystem.SetBoothHolder(nil)
-	prompt.Enabled = true
+	DJQueue.finish()
+	SongSuggestions.clear()
 	if player.Parent then
 		actionRemote:FireClient(player, { action = "BoothReleased" })
+		task.spawn(sendBack, player)
 	end
 	if simple then
 		simple = false
@@ -161,6 +216,83 @@ local function releaseBooth(player: Player)
 	AutoDJ.Resume(DJSystem)
 end
 
+local function giveBooth(player: Player)
+	local full = hasFullDecks(player)
+	if not DJQueue.isFreeFor(player) or not player.Parent then
+		return
+	end
+	currentDJ = player
+	awaySince = nil
+	simple = not full
+	DJQueue.take(player)
+	DJSystem.SetBoothHolder(player)
+	if SongRequests.close() then
+		AutoDJ.ClearQueue()
+	end
+	if full then
+		AutoDJ.Stop()
+	end
+	actionRemote:FireClient(player, { action = "TakeoverGranted", simple = simple })
+	pushCrates(player)
+	log(player.Name .. " took the booth.")
+end
+
+local function isClear(spot: Vector3, player: Player): boolean
+	for _, other in Players:GetPlayers() do
+		local root = if other == player then nil else Mover.rootOf(other)
+		if root and ((root.Position - spot) * FLAT).Magnitude < Config.Queue.SpotClearance then
+			return false
+		end
+	end
+	return true
+end
+
+local function standSpot(player: Player): Vector3
+	for _, offset in Config.Queue.StandSpots do
+		local spot = boothPart.CFrame:PointToWorldSpace(offset)
+		if isClear(spot, player) then
+			return spot
+		end
+	end
+	return boothPart.CFrame:PointToWorldSpace(Config.Queue.StandSpots[1])
+end
+
+local function bringToBooth(player: Player)
+	pcall(function()
+		player:RequestStreamAroundAsync(boothPart.Position, Config.Queue.StreamSeconds)
+	end)
+	if DJQueue.called() ~= player then
+		return
+	end
+	local root = Mover.rootOf(player)
+	if not root then
+		return
+	elseif not isOnStage(player) then
+		cameFrom[player] = root.CFrame
+	end
+	local spot = standSpot(player)
+	local problem = Mover.toPlace(player, { at = spot, look = spot + boothPart.CFrame.LookVector }, 1)
+	if not problem and DJQueue.called() == player then
+		giveBooth(player)
+	end
+end
+
+local bringing = false
+local function bringCalled()
+	local player = DJQueue.called()
+	if not player or bringing or player:GetAttribute("Down") or not Mover.rootOf(player) then
+		return
+	end
+	bringing = true
+	task.spawn(function()
+		local ok, problem = pcall(bringToBooth, player)
+		bringing = false
+		if not ok then
+			warn("[DJ] Bringing the next DJ failed: " .. tostring(problem))
+		end
+	end)
+end
+
 local function releaseIfGone()
 	local dj = currentDJ
 	if not dj then
@@ -172,7 +304,7 @@ local function releaseIfGone()
 		releaseBooth(dj)
 		return
 	end
-	if (character:GetPivot().Position - boothPart.Position).Magnitude <= Config.Booth.LeaveDistance then
+	if isOnStage(dj) then
 		awaySince = nil
 		return
 	end
@@ -328,8 +460,8 @@ local crateActions = {
 	end,
 }
 
-AutoDJ.OnPickPlayed = function(player)
-	if player.Parent then
+AutoDJ.OnPickPlayed = function(player, index)
+	if not SongRequests.started(index) and player.Parent then
 		Profiles.add(player, "Songs", 1)
 	end
 end
@@ -340,9 +472,14 @@ for _, player in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	DJQueue.leave(player)
 	releaseBooth(player)
+	SongSuggestions.leave(player)
 	lastCrateRequestAt[player] = nil
+	lastQueueRequestAt[player] = nil
+	lastSongRequestAt[player] = nil
 	groupRanks[player] = nil
+	cameFrom[player] = nil
 	CrateStore.Unload(player.UserId)
 end)
 
@@ -352,29 +489,32 @@ game:BindToClose(function()
 	end
 end)
 
-prompt.Triggered:Connect(function(player)
-	if currentDJ ~= nil then
+queueRemote.OnServerEvent:Connect(function(player: Player, action: any)
+	if not passesSpamGuard(lastQueueRequestAt, player, Config.Queue.RequestGapSeconds) then
 		return
 	end
-	local full = hasFullDecks(player)
-	if currentDJ ~= nil or not player.Parent then
-		return
+	if action == "Join" and mayDJ(player) then
+		DJQueue.join(player, player:GetAttribute("Vip") == true)
+	elseif action == "Leave" then
+		DJQueue.leave(player)
+	elseif action == "Stop" then
+		releaseBooth(player)
 	end
-	currentDJ = player
-	simple = not full
-	DJSystem.SetBoothHolder(player)
-	if full then
-		AutoDJ.Stop()
-	end
-	prompt.Enabled = false
-	actionRemote:FireClient(player, { action = "TakeoverGranted", simple = simple })
-	pushCrates(player)
-	log(player.Name .. " took the booth.")
 end)
 
-prompt.PromptButtonHoldBegan:Connect(function(player)
-	if currentDJ == player then
-		releaseBooth(player)
+requestsRemote.OnServerEvent:Connect(function(player: Player, index: any)
+	if
+		isTrackIndex(index)
+		and passesSpamGuard(lastSongRequestAt, player, Config.Requests.RequestGapSeconds)
+		and SongRequests.add(player, index)
+	then
+		AutoDJ.CueRequest()
+	end
+end)
+
+suggestRemote.OnServerEvent:Connect(function(player: Player, index: any)
+	if currentDJ and currentDJ ~= player and isTrackIndex(index) then
+		SongSuggestions.add(player, index)
 	end
 end)
 
@@ -395,14 +535,21 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		sinceSync = 0
 		releaseIfGone()
-		stateSyncRemote:FireAllClients({
+		if DJQueue.isSetOver() and currentDJ then
+			releaseBooth(currentDJ)
+		end
+		bringCalled()
+		SongRequests.update(currentDJ == nil, AutoDJ.GetStatus().current)
+		local state = {
 			deck1 = DJSystem.GetState(1),
 			deck2 = DJSystem.GetState(2),
 			xfPos = DJSystem.GetCrossfaderPos(),
 			autoDJ = currentDJ == nil,
 			djName = if currentDJ then currentDJ.Name else nil,
 			simple = if simple then SimpleDJ.GetState() else nil,
-		})
+		}
+		SongSuggestions.played(playingIndex(state))
+		stateSyncRemote:FireAllClients(state)
 	end
 end)
 

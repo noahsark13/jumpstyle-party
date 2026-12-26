@@ -1,11 +1,15 @@
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ")).Suggestions
 local BoothTheme = require(script.Parent:WaitForChild("BoothTheme"))
 local Colors = BoothTheme.Colors
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local DJ_StateSync = remotes:WaitForChild("DJ_StateSync")
+local DJ_Suggest = remotes:WaitForChild("DJ_Suggest")
 local DJ_Crates = remotes:WaitForChild("DJ_Crates")
+
+local SUGGESTED = "\0Suggested"
 
 export type BindRow = (row: Frame, trackIndex: number, markPlayed: () -> ()) -> ()
 
@@ -27,6 +31,7 @@ function CrateBrowser.new(browser: Frame, bindRow: BindRow)
 	local NAME_PLAYED = Colors.Muted
 
 	local crates = {}
+	local suggested = {}
 	local selectedCrate = "All"
 	local selectedCrateLabel = "All Tracks"
 	local browserView = "grid"
@@ -78,6 +83,8 @@ function CrateBrowser.new(browser: Frame, bindRow: BindRow)
 				all[i] = i
 			end
 			return all
+		elseif selectedCrate == SUGGESTED then
+			return table.clone(suggested)
 		end
 		for _, c in ipairs(crates) do
 			if c.name == selectedCrate then
@@ -103,7 +110,7 @@ function CrateBrowser.new(browser: Frame, bindRow: BindRow)
 		end
 		local isCustom = selectedCrateIsCustom()
 		local order = currentCrateIndices()
-		local useSavedOrder = isCustom and manualSort
+		local useSavedOrder = (isCustom or selectedCrate == SUGGESTED) and manualSort
 		if not useSavedOrder then
 			table.sort(order, function(ia, ib)
 				local a, b = trackLibrary[ia], trackLibrary[ib]
@@ -260,6 +267,15 @@ function CrateBrowser.new(browser: Frame, bindRow: BindRow)
 		end
 		local entries =
 			{ { key = "All", label = "All Tracks", count = #trackLibrary, icon = DEFAULT_CRATE_ICON, custom = false } }
+		if #suggested > 0 then
+			table.insert(entries, 1, {
+				key = SUGGESTED,
+				label = Config.CrateName,
+				count = #suggested,
+				icon = DEFAULT_CRATE_ICON,
+				custom = false,
+			})
+		end
 		for _, c in ipairs(crates) do
 			entries[#entries + 1] = {
 				key = c.name,
@@ -464,6 +480,23 @@ function CrateBrowser.new(browser: Frame, bindRow: BindRow)
 
 	DJ_StateSync:GetAttributeChangedSignal("Library"):Connect(applyLibrary)
 	applyLibrary()
+
+	local function readSuggested()
+		local encoded = DJ_Suggest:GetAttribute("State")
+		if type(encoded) ~= "string" then
+			return
+		end
+		suggested = {}
+		for _, suggestion in HttpService:JSONDecode(encoded).list do
+			table.insert(suggested, suggestion.index)
+		end
+		rebuildCrateGrid()
+		if browserView == "tracks" and selectedCrate == SUGGESTED then
+			refreshBrowser()
+		end
+	end
+	DJ_Suggest:GetAttributeChangedSignal("State"):Connect(readSuggested)
+	readSuggested()
 
 	DJ_Crates.OnClientEvent:Connect(function(list)
 		if type(list) ~= "table" then

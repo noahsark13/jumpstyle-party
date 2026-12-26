@@ -5,6 +5,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Settings"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 
 local ON = Color3.fromRGB(88, 70, 190)
@@ -125,12 +126,15 @@ for index, item in Config.Items do
 	row.Name = item.key
 	row.LayoutOrder = index
 	row.Title.Text = item.name
-	if item.hint then
-		row.Hint.Text = item.hint
-	end
 	row.Parent = rows
 	local button = if item.kind == "slider" then bindSlider(row, item.key) else bindSwitch(row, item.key)
 	firstButton = firstButton or button
+	if item.vr ~= nil then
+		row.Visible = item.vr == Headset.on()
+		Headset.whenOn(function()
+			row.Visible = item.vr
+		end)
+	end
 end
 
 local function setOpen(open: boolean)
@@ -145,7 +149,7 @@ end
 
 local function fitScreen()
 	local needed = panel.AbsoluteSize / scale.Scale + Vector2.one * SCREEN_MARGIN
-	local fit = gui.AbsoluteSize / needed
+	local fit = Headset.room(gui) / needed
 	scale.Scale = math.min(1, fit.X, fit.Y)
 end
 

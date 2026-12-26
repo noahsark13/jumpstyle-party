@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Dances"))
 local Dancer = require(script.Parent.Dancer)
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
 local CHOSEN = Color3.fromRGB(88, 70, 190)
@@ -85,7 +86,7 @@ player:GetAttributeChangedSignal("GameView"):Connect(function()
 end)
 
 local function fitScreen()
-	slots.Size = UDim2.new(1, 0, 0, math.min(LIST_HEIGHT, gui.AbsoluteSize.Y - ROOM_AROUND_LIST))
+	slots.Size = UDim2.new(1, 0, 0, math.min(LIST_HEIGHT, Headset.room(gui).Y - ROOM_AROUND_LIST))
 end
 
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)

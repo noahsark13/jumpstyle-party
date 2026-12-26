@@ -74,6 +74,7 @@ task.spawn(function()
 				local away = not root
 					or not humanoid
 					or humanoid.Health <= 0
+					or player:GetAttribute("Down")
 					or (root.Position - station.anchor.Position).Magnitude > Config.LeaveDistance
 				if away then
 					station:leave(player)

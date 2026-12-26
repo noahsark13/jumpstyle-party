@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
+local Carry = require(ServerScriptService.Bar.Carry)
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.PitGames)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
@@ -158,9 +159,10 @@ function Station:play(payload)
 end
 
 function Station:join(player: Player)
-	if self:has(player) then
+	if self:has(player) or player:GetAttribute("Down") then
 		return
 	end
+	Carry.drop(player)
 	if self.state == "Idle" then
 		self.state = "Lobby"
 		self.players = { player }

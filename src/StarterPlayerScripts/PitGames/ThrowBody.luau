@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
 local Pointer = require(script.Parent.Pointer)
+local SteadyBody = require(script.Parent.Parent:WaitForChild("Character"):WaitForChild("SteadyBody"))
 
 local D = Config.Darts
 local G = Config.Pong
@@ -150,6 +151,9 @@ local function update(model: Model, dt: number)
 	local throwing = since < B.WindupSeconds + B.SnapSeconds + B.FollowSeconds
 	local still = root.AssemblyLinearVelocity.Magnitude < B.StillSpeed
 	local raised = throwing or (still and model:GetAttribute("Loaded") == true)
+	if raised then
+		SteadyBody.hold(character)
+	end
 	body.weight += ((if raised then 1 else 0) - body.weight) * (1 - math.exp(-dt * B.Follow))
 	local loaded = since < Boards.releaseSeconds(B) or (raised and not throwing)
 	local seen = thrower ~= Players.LocalPlayer or Workspace.CurrentCamera.CameraType ~= Enum.CameraType.Scriptable

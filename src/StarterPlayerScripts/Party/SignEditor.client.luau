@@ -125,7 +125,7 @@ local function isBusy(): boolean
 	return photoViewer.Visible
 		or player:GetAttribute("CameraUp")
 		or player:GetAttribute("GameView")
-		or player:GetAttribute("PassedOut")
+		or player:GetAttribute("Down")
 end
 
 local function open(tool: Tool)

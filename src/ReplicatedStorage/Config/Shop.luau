@@ -1,11 +1,13 @@
 local rgb = Color3.fromRGB
 
 return {
-	Tabs = { "Bottles", "Champagne", "Party", "Wear", "Cameras", "Cash" },
+	Tabs = { "Bottles", "Champagne", "Drinks", "Party", "Wear", "Cameras", "Passes", "Cash" },
 	PromptTag = "ShopPrompt",
 	SoonText = "Not on sale yet",
 	Products = {
 		Camera = { Id = 0, Planned = 25 },
+		SodaCan = { Id = 0, Planned = 25 },
+		DrinkCan = { Id = 0, Planned = 49 },
 		GlowSticks = { Id = 0, Planned = 29 },
 		Sparkler = { Id = 0, Planned = 49 },
 		HeartSparkler = { Id = 0, Planned = 75 },
@@ -29,11 +31,10 @@ return {
 		Vesprain = { Id = 0, Planned = 89 },
 		CorvellePrestige = { Id = 0, Planned = 199 },
 	},
-	PlannedPasses = { Bartender = 349, Camera = 249 },
+	PlannedPasses = { Bartender = 349, Camera = 249, Vip = 499, DJ = 249, DoubleCash = 149, TipJar = 199 },
 	Receipts = { WaitSeconds = 45, StepSeconds = 0.5 },
 	Bartender = {
 		PriceShare = 0.5,
-		About = "Pour free drinks behind the bar, earn Cash when people finish them, and get half off every bottle",
 	},
 	Accents = {
 		Bottles = { rgb(236, 150, 62) },

@@ -7,8 +7,10 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Drinking"))
+local DrunkMeter = require(script.Parent:WaitForChild("DrunkMeter"))
 local Glow = require(ReplicatedStorage.Config:WaitForChild("ChampagneGlow"))
 local GlowState = require(script.Parent:WaitForChild("GlowState"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 local View = Config.View
 local Drunk = Config.Drunk
@@ -27,7 +29,7 @@ local baseFov = Workspace.CurrentCamera.FieldOfView
 local strength = 0
 local out = 0
 local shownLevel = 0
-local lying = nil
+local outAt = 0
 local swaying = false
 
 local function effectOf()
@@ -53,13 +55,14 @@ local function drawView(dt: number)
 	end
 	target *= 1 - Glow.SwaySoftening * (GlowState.of(player))
 	strength = ease(strength, target, View.smoothing, dt)
-	out = ease(out, if player:GetAttribute("PassedOut") then 1 else 0, View.outFade, dt)
+	local isOut = player:GetAttribute("PassedOut") and os.clock() - outAt >= View.outDelay
+	out = ease(out, if isOut then 1 else 0, View.outFade, dt)
 	local camera = Workspace.CurrentCamera
 	local active = strength > 0 or out > 0
 	blur.Enabled = active
 	grade.Enabled = active
 	local now = os.clock()
-	local scripted = camera.CameraType == Enum.CameraType.Scriptable
+	local scripted = camera.CameraType == Enum.CameraType.Scriptable or Headset.on()
 	if not active or scripted then
 		if swaying and not scripted then
 			camera.FieldOfView = baseFov
@@ -89,16 +92,6 @@ local function drawView(dt: number)
 	grade.TintColor = WHITE:Lerp(View.warmth, strength)
 end
 
-local function stageOf(level: number)
-	local current = Drunk.stages[1]
-	for _, stage in Drunk.stages do
-		if level >= stage.at then
-			current = stage
-		end
-	end
-	return current
-end
-
 local function placeMeter()
 	local position = meterHome
 	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
@@ -110,67 +103,17 @@ local function placeMeter()
 	meter.Position = position
 end
 
+local function isStill(): boolean
+	return GuiService.ReducedMotionEnabled or not PlayerSettings.get("CameraMovement")
+end
+
 local function drawMeter(dt: number)
-	local level = player:GetAttribute("Drunk") or 0
-	local passedOut = player:GetAttribute("PassedOut") == true
-	local effect = effectOf()
-	shownLevel = ease(shownLevel, level, View.meterFollow, dt)
-	local stage = stageOf(shownLevel)
-	local color = if passedOut then Drunk.outColor else stage.color
-	meter.Level.Stage.Text = if passedOut then Drunk.outName else stage.name
-	meter.Level.Stage.TextColor3 = color
-	meter.Level.Bar.Fill.BackgroundColor3 = color
-	meter.Level.Bar.Fill.Size = UDim2.fromScale(math.clamp(shownLevel / Drunk.full, 0, 1), 1)
-	local _, tier, glowLeft = GlowState.of(player)
-	if tier then
-		effect = { name = Glow.Name, color = tier.colors[1], blurb = tier.blurb }
-	end
-	meter.Effect.Visible = effect ~= nil
-	if effect then
-		local left = if tier
-			then glowLeft
-			else math.max(0, (player:GetAttribute("DrinkEffectUntil") or 0) - Workspace:GetServerTimeNow())
-		meter.Effect.Title.Text = effect.name
-		meter.Effect.Title.TextColor3 = effect.color
-		meter.Effect.Time.Text = string.format("%d:%02d", left // 60, left % 60)
-		meter.Effect.Blurb.Text = effect.blurb
-	end
-end
-
-local function standUp()
-	if lying then
-		for _, part in lying do
-			part:Destroy()
-		end
-		lying = nil
-	end
-end
-
-local function lieDown(root: BasePart)
-	local attachment = Instance.new("Attachment")
-	attachment.Parent = root
-	local align = Instance.new("AlignOrientation")
-	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	align.Attachment0 = attachment
-	align.CFrame = root.CFrame.Rotation * CFrame.Angles(math.pi / 2, 0, 0)
-	align.MaxTorque = math.huge
-	align.Responsiveness = View.fallResponsiveness
-	align.Parent = root
-	lying = { align, attachment }
+	shownLevel = ease(shownLevel, player:GetAttribute("Drunk") or 0, View.meterFollow, dt)
+	DrunkMeter.draw(shownLevel, player:GetAttribute("PassedOut") == true, isStill(), dt)
 end
 
 player:GetAttributeChangedSignal("PassedOut"):Connect(function()
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = humanoid and humanoid.RootPart
-	standUp()
-	if not root or humanoid.Sit then
-		return
-	elseif player:GetAttribute("PassedOut") then
-		lieDown(root)
-	else
-		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-	end
+	outAt = os.clock()
 end)
 
 placeMeter()

@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local PhotoPaper = require(script.Parent.PhotoPaper)
 local PhotoUploader = require(script.Parent.PhotoUploader)
 local PhotoViewer = require(script.Parent.PhotoViewer)
@@ -120,7 +121,7 @@ local function draw()
 end
 
 local function fit()
-	local size = gui.AbsoluteSize
+	local size = Headset.room(gui)
 	local wanted = book.Size
 	book.UIScale.Scale = math.min(1, (size.X - MARGIN) / wanted.X.Offset, (size.Y - MARGIN) / wanted.Y.Offset)
 end

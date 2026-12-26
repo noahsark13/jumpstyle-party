@@ -13,7 +13,7 @@ local SCHEMA_VERSION = 1
 local Saving = Config.Saving
 
 export type Comment = { id: number, by: number, at: number, text: string }
-export type SavedCamera = { look: string, shots: number }
+export type SavedCamera = { look: string, shots: number, away: boolean? }
 export type Wear = { pieces: { any }, waiting: { [string]: any }? }
 export type Party = { away: { [string]: boolean }, signs: { [string]: any }, wanted: { [string]: string } }
 export type Data = {

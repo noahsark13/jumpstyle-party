@@ -4,11 +4,19 @@ local RunService = game:GetService("RunService")
 
 local Configs = ReplicatedStorage:WaitForChild("Config")
 local Bar = require(Configs:WaitForChild("Bar"))
+local Passes = require(Configs:WaitForChild("Passes"))
 local Photos = require(Configs:WaitForChild("Photos"))
 local Shop = require(Configs:WaitForChild("Shop"))
 
 local SYMBOL = "\u{E002}"
-local PASSES = { Bartender = Bar.Gate.BartenderPassId, Camera = Photos.Permanent.PassId }
+local PASSES = {
+	Bartender = Bar.Gate.BartenderPassId,
+	Camera = Photos.Permanent.PassId,
+	Vip = Passes.Vip.PassId,
+	DJ = Passes.DJ.PassId,
+	DoubleCash = Passes.DoubleCash.PassId,
+	TipJar = Passes.TipJar.PassId,
+}
 
 local RobuxPrices = {}
 

@@ -96,7 +96,7 @@ return {
 		},
 		Faded = {
 			Name = "Faded",
-			About = "Washed out, like an old print",
+			About = "Washed out",
 			Swatch = { rgb(232, 226, 212) },
 			Sleeve = sleeve(rgb(226, 222, 212), rgb(150, 176, 184), rgb(208, 128, 108), Dark),
 			Effects = effects({ 0.3, 30, 1.4 }, 5, { 0.2, -0.3, -0.55 }, rgb(250, 246, 232)),

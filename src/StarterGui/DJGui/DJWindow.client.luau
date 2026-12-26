@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ")).Window
 local WindowFrame = require(script.Parent:WaitForChild("WindowFrame"))
 
@@ -57,9 +58,9 @@ local function placeDefault(): boolean
 	local main = music()
 	main:refit()
 	lights:refit()
-	local screen = gui.AbsoluteSize
+	local screen = Headset.room(gui)
 	local mainSize, lightsSize = main:shownSize(), lights:shownSize()
-	local bottom = screen.Y - Config.TabSpace
+	local bottom = math.max(mainSize.Y + Config.Margin, screen.Y - Config.ButtonSpace)
 	local together = mainSize.X + Config.Margin + lightsSize.X
 	local fits = together + Config.Margin * 2 <= screen.X
 	local left = if fits then (screen.X - together) / 2 else (screen.X - mainSize.X) / 2

@@ -216,6 +216,8 @@ end
 function actions.Tip(player: Player, owner: Player, _data: Profiles.Data, value: unknown): string?
 	if owner == player or type(value) ~= "number" or not table.find(Config.Tips.Amounts, value) then
 		return "You can't do that"
+	elseif owner:GetAttribute(Config.Tips.JarAttribute) == nil then
+		return Config.Tips.NoJarText
 	elseif tipping[player] then
 		return "You already have a tip open"
 	end

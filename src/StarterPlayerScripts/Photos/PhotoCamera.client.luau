@@ -9,8 +9,10 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
 local FilmLook = require(script.Parent.FilmLook)
 local FlashLight = require(script.Parent.FlashLight)
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local HudHider = require(script.Parent.Parent:WaitForChild("Intro"):WaitForChild("HudHider"))
 local LookPicker = require(script.Parent.LookPicker)
+local PhotoAlbum = require(script.Parent.PhotoAlbum)
 local PhotoLooks = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("PhotoLooks"))
 local PhotoPaper = require(script.Parent.PhotoPaper)
 local PhotoPoses = require(script.Parent.PhotoPoses)
@@ -18,12 +20,15 @@ local PhotoPoses = require(script.Parent.PhotoPoses)
 local BIND_NAME = "PhotoCamera"
 local ARM_SECONDS = 0.2
 local FLASH_FRAMES = 3
+local KEYBOARD_KEYS = { Flip = "V", Album = "K", FilmBack = "Q", FilmNext = "E" }
+local PAD_KEYS = { Flip = "Y", Album = "X", FilmBack = "L1", FilmNext = "R1" }
 
 local player = Players.LocalPlayer
 local gui = player:WaitForChild("PlayerGui"):WaitForChild("PhotoGui")
 local finder = gui:WaitForChild("Finder")
 local square = finder:WaitForChild("Square")
 local buttons = finder:WaitForChild("Buttons")
+local keys = finder:WaitForChild("Keys")
 local flash = gui:WaitForChild("Flash")
 local controls = gui:WaitForChild("PhotoControls")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -174,20 +179,19 @@ local function backToThirdPerson()
 	end
 end
 
-local function drawHints()
+local function drawKeys()
 	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-	local looks = if not isPermanent()
-		then ""
-		elseif pad then "    L1 and R1 to change film"
-		else "    Q and E to change film"
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local shown = if pad then PAD_KEYS else KEYBOARD_KEYS
 	buttons.Visible = touch
-	finder.Hints.Visible = not touch
-	if pad then
-		finder.Hints.Text = "R2 to shoot    D-pad up and down to zoom    Y to flip    B to lower" .. looks
-	else
-		finder.Hints.Text = "Click to shoot    Scroll to zoom    V to flip    Right click to lower" .. looks
-	end
+	keys.Visible = not touch
+	keys.Flip.Key.Text = shown.Flip
+	keys.Album.Key.Text = shown.Album
+	keys.Film.Key.Text = shown.FilmBack
+	keys.Film.Key2.Text = shown.FilmNext
+	keys.Film.Visible = isPermanent()
+	keys.Lower.Key.Visible = pad
+	keys.Lower.Mouse.Visible = not pad
 end
 
 local function setMode(wanted: string?)
@@ -231,7 +235,7 @@ local function setMode(wanted: string?)
 	controls.Enabled = wanted ~= nil
 	LookPicker.setVisible(isPermanent())
 	drawMode()
-	drawHints()
+	drawKeys()
 	showLook()
 	if not wanted then
 		RunService:UnbindFromRenderStep(BIND_NAME)
@@ -283,6 +287,13 @@ local function lower()
 	setMode(nil)
 end
 
+local function openAlbum()
+	if mode then
+		task.spawn(lower)
+		task.defer(PhotoAlbum.open, false)
+	end
+end
+
 local function flip()
 	if mode then
 		setMode(if mode == "Eye" then "Selfie" else "Eye")
@@ -292,6 +303,7 @@ end
 controls:WaitForChild("Shoot").Pressed:Connect(shoot)
 controls:WaitForChild("Flip").Pressed:Connect(flip)
 controls:WaitForChild("Lower").Pressed:Connect(lower)
+controls:WaitForChild("Album").Pressed:Connect(openAlbum)
 controls:WaitForChild("LookBack").Pressed:Connect(function()
 	changeLook(-1)
 end)
@@ -308,9 +320,10 @@ local function watchTool(tool: Instance)
 	local activated = tool.Activated:Connect(function()
 		if
 			not mode
+			and not Headset.on()
 			and not player:GetAttribute("PhotoHover")
 			and not player:GetAttribute("GameView")
-			and not player:GetAttribute("PassedOut")
+			and not player:GetAttribute("Down")
 		then
 			setMode("Eye")
 		end
@@ -357,7 +370,7 @@ controls:WaitForChild("ZoomOut").Pressed:Connect(function()
 	setZoom(zoom / Config.Zoom.step ^ 2)
 end)
 
-for _, name in { "GameView", "PassedOut" } do
+for _, name in { "GameView", "Down" } do
 	player:GetAttributeChangedSignal(name):Connect(function()
 		if player:GetAttribute(name) then
 			lower()
@@ -373,10 +386,10 @@ eventRemote.OnClientEvent:Connect(function(packet)
 end)
 
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSquare)
-UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(drawHints)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(drawKeys)
 LookPicker.start(showLook)
 LookPicker.setVisible(false)
-drawHints()
+drawKeys()
 fitSquare()
 finder.Visible = false
 controls.Enabled = false

@@ -5,7 +5,6 @@ return {
 	Kinds = {
 		GlowWrist = {
 			Name = "Glow Bracelet",
-			About = "A snap-on glow tube for your wrist",
 			Make = "Glow",
 			Place = "Wrist",
 			Price = 1000,
@@ -13,7 +12,6 @@ return {
 		},
 		GlowNeck = {
 			Name = "Glow Necklace",
-			About = "A glow tube round your neck. Layer up to three",
 			Make = "Glow",
 			Place = "Neck",
 			Price = 1500,
@@ -21,7 +19,6 @@ return {
 		},
 		KandiWrist = {
 			Name = "Kandi Bracelet",
-			About = "Beads with whatever you want to say",
 			Make = "Kandi",
 			Place = "Wrist",
 			Price = 1500,
@@ -30,7 +27,6 @@ return {
 		},
 		KandiNeck = {
 			Name = "Kandi Necklace",
-			About = "A longer message in beads. Layer up to three",
 			Make = "Kandi",
 			Place = "Neck",
 			Price = 2500,
@@ -47,8 +43,7 @@ return {
 		},
 	},
 	OffName = "Off",
-	EquipText = "Equip",
-	UnequipText = "Unequip",
+	SeeText = "See it in your inventory",
 	FinalText = "The design is final once you buy it",
 	CheckText = "Look it over. You can't change it after this",
 	CheckTextWith = 'It will say "%s". You can\'t change it after this',

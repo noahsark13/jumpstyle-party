@@ -6,7 +6,12 @@ local player = Players.LocalPlayer
 
 local function isBusy(character: Model): boolean
 	local tool = character:FindFirstChildOfClass("Tool")
-	return tool ~= nil and (tool:GetAttribute("PhotoItem") == "Camera" or tool:GetAttribute("PartyItem") ~= nil)
+	return tool ~= nil
+		and (
+			tool:GetAttribute("PhotoItem") == "Camera"
+			or tool:GetAttribute("PartyItem") ~= nil
+			or tool:GetAttribute("TipJar") ~= nil
+		)
 end
 
 local function watch(character: Model)

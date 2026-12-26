@@ -13,6 +13,7 @@
     "JB_Sip": { "$className": "RemoteEvent" },
     "Bar_Action": { "$className": "RemoteEvent" },
     "Bar_Notice": { "$className": "RemoteEvent" },
+    "Drunk_Wriggle": { "$className": "RemoteEvent" },
     "TG_State": { "$className": "RemoteEvent" },
     "TG_Action": { "$className": "RemoteEvent" },
     "PG_State": { "$className": "RemoteEvent" },
@@ -33,6 +34,15 @@
     "Wear_Request": { "$className": "RemoteFunction" },
     "Wear_Changed": { "$className": "RemoteEvent" },
     "Report_Request": { "$className": "RemoteFunction" },
-    "Intro_Enter": { "$className": "RemoteEvent" }
+    "Intro_Enter": { "$className": "RemoteEvent" },
+    "Vip_Buy": { "$className": "RemoteEvent" },
+    "DJPass_Buy": { "$className": "RemoteEvent" },
+    "DJ_Queue": { "$className": "RemoteEvent" },
+    "DJ_Requests": { "$className": "RemoteEvent" },
+    "DJ_Suggest": { "$className": "RemoteEvent" },
+    "DoubleCash_Buy": { "$className": "RemoteEvent" },
+    "TipJar_Action": { "$className": "RemoteEvent" },
+    "Admin_Hello": { "$className": "RemoteFunction" },
+    "Admin_Run": { "$className": "RemoteFunction" }
   }
 }

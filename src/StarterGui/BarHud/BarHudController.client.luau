@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local BottleService = require(ReplicatedStorage.Config:WaitForChild("BottleService"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local barModules = ReplicatedStorage:WaitForChild("Bar")
 local BarAreas = require(barModules:WaitForChild("BarAreas"))
 local DrinkEffects = require(barModules:WaitForChild("DrinkEffects"))
@@ -167,8 +168,10 @@ local function owningItem(part: Instance): Instance?
 end
 
 local function pointerRay(): Ray
-	local camera = Workspace.CurrentCamera
-	return camera:ViewportPointToRay(pointer.X, pointer.Y)
+	if Headset.on() then
+		return Headset.pointer()
+	end
+	return Workspace.CurrentCamera:ViewportPointToRay(pointer.X, pointer.Y)
 end
 
 local function contents(glass: Instance): { Drinks.Layer }
@@ -230,14 +233,14 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 		if open and GlassRules.isEmpty(target) then
 			intent.hint = if TableShare.canUse(player, target)
 				then Config.Notices.PourFirst
-				else Config.Notices.SitToShare
+				else Config.Notices[TableShare.shareNotice(target)]
 		elseif GlassRules.canTake(player, target, staff) then
 			intent.hint = if finished then "Pick up to refill" else "Pick up"
 			intent.action, intent.argument = "Take", target
 		else
 			intent.hint = if target:GetAttribute("State") == PREPARING
 				then Config.Notices.NotYours
-				elseif open then Config.Notices.SitToShare
+				elseif open then Config.Notices[TableShare.shareNotice(target)]
 				else Config.Notices.NotYourDrink
 		end
 	end
@@ -251,7 +254,7 @@ local function tableBottleIntent(target: Instance, held: Instance?)
 		model = target,
 	}
 	if not TableShare.canUse(player, target) then
-		intent.hint = Config.Notices.SitToShare
+		intent.hint = Config.Notices[TableShare.shareNotice(target)]
 	elseif left <= Config.EmptyOunces then
 		intent.hint = Config.Notices.BottleEmpty
 	elseif target:GetAttribute("Sealed") then
@@ -306,6 +309,8 @@ end
 
 local function obstacles(): { Instance }
 	local list = items:GetChildren()
+	local fixtures = Placement.fixtures()
+	table.move(fixtures, 1, #fixtures, #list + 1, list)
 	table.move(bottles, 1, #bottles, #list + 1, list)
 	table.move(stockGlasses, 1, #stockGlasses, #list + 1, list)
 	return list
@@ -1002,7 +1007,7 @@ controls:WaitForChild("Recipes").Pressed:Connect(function()
 end)
 
 local function fitScreen()
-	sideScale.Scale = math.min(1, hud.AbsoluteSize.Y / Config.SideFullHeight)
+	sideScale.Scale = math.min(1, Headset.room(hud).Y / Config.SideFullHeight)
 end
 
 hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)

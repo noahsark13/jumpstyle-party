@@ -2,7 +2,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Dances"))
 
+type Look = { at: number, dancing: boolean }
+
 local DanceSpotter = {}
+
+local looks: { [Model]: Look } = {}
 
 local slotById: { [string]: number } = {}
 for index, slot in Config.Slots do
@@ -24,6 +28,23 @@ function DanceSpotter.of(character: Model?): (number?, AnimationTrack?)
 		end
 	end
 	return nil, nil
+end
+
+function DanceSpotter.isDancing(character: Model): boolean
+	local now = os.clock()
+	local look = looks[character]
+	if not look then
+		look = { at = -math.huge, dancing = false }
+		looks[character] = look
+		character.Destroying:Once(function()
+			looks[character] = nil
+		end)
+	end
+	if now - look.at >= Config.LookSeconds then
+		look.at = now
+		look.dancing = DanceSpotter.of(character) ~= nil
+	end
+	return look.dancing
 end
 
 return DanceSpotter

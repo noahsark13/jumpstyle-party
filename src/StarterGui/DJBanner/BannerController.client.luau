@@ -5,9 +5,12 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ")).NowPlaying
 local ClubAccent = require(ReplicatedStorage:WaitForChild("Lighting"):WaitForChild("ClubAccent"))
+local LiveDeck = require(ReplicatedStorage:WaitForChild("DJ"):WaitForChild("LiveDeck"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
+local TrackNames = require(ReplicatedStorage:WaitForChild("DJ"):WaitForChild("TrackNames"))
 local Waveforms = require(ReplicatedStorage:WaitForChild("DJ"):WaitForChild("Waveforms"))
 
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
@@ -25,6 +28,7 @@ local deckPlayers = {
 local gui = script.Parent
 local card = gui:WaitForChild("Card")
 local scale = card:WaitForChild("UIScale")
+local albumButton = gui.Parent:WaitForChild("PhotoAlbum"):WaitForChild("Open")
 local djBlock = card:WaitForChild("DJ")
 local divider = card:WaitForChild("Divider")
 local headshot = djBlock:WaitForChild("Headshot")
@@ -50,15 +54,6 @@ local shownDJ: string? = nil
 local shownTrack: string? = nil
 local profile = { assetId = "", loaded = false }
 
-local function splitTrackName(trackName: string): (string, string)
-	local short = string.gsub(trackName, "%s*%(feat%.?[^)]*%)", "")
-	local artist, title = string.match(short, "^(.-) %- (.+)$")
-	if artist and title then
-		return title, artist
-	end
-	return short, ""
-end
-
 local function showDJ(djName: string?)
 	if djName == shownDJ then
 		return
@@ -82,24 +77,12 @@ local function showTrack(trackName: string?)
 	if not trackName then
 		return
 	end
-	local title, artist = splitTrackName(trackName)
+	local title, artist = TrackNames.split(trackName)
 	titleLabel.Text = title
 	artistLabel.Text = artist
 	for _, label in { titleLabel, artistLabel } do
 		label.TextTransparency = 1
 		TweenService:Create(label, TEXT_FADE, { TextTransparency = 0 }):Play()
-	end
-end
-
-local function loudness(deckState, crossfade: number): number
-	return if deckState.isPlaying then deckState.volume * crossfade else 0
-end
-
-local function pickLiveDeck(state)
-	local levels = { loudness(state.deck1, 1 - state.xfPos), loudness(state.deck2, state.xfPos) }
-	local other = 3 - liveDeck
-	if levels[other] > levels[liveDeck] + Config.SwitchMargin then
-		liveDeck = other
 	end
 end
 
@@ -163,19 +146,26 @@ local function draw()
 end
 
 local function placeCard()
-	scale.Scale = if GuiService.ViewportDisplaySize == Enum.DisplaySize.Small then Config.SmallScreenScale else 1
+	local fullScale = if GuiService.ViewportDisplaySize == Enum.DisplaySize.Small then Config.SmallScreenScale else 1
 	local free = GuiService.TopbarInset
-	local middle = gui.AbsoluteSize.X / 2
-	local half = card.AbsoluteSize.X / 2 + CARD_GAP
-	local fits = middle - half >= free.Min.X and middle + half <= free.Max.X
-	card.Position = UDim2.new(0.5, 0, 0, CARD_GAP + if fits then 0 else free.Max.Y)
+	local middle = Headset.room(gui).X / 2
+	local rightEdge = math.min(free.Max.X, albumButton.AbsolutePosition.X)
+	local width = card.AbsoluteSize.X / scale.Scale
+	local fitScale = (rightEdge - free.Min.X - CARD_GAP * 2) / math.max(width, 1)
+	local fits = fitScale >= Config.LeastScale
+	scale.Scale = if fits then math.min(fullScale, fitScale) else fullScale
+	local half = width * scale.Scale / 2 + CARD_GAP
+	local first = free.Min.X + half
+	local last = math.max(first, rightEdge - half)
+	local center = if fits then math.clamp(middle, first, last) else middle
+	card.Position = UDim2.fromOffset(center, CARD_GAP + if fits then 0 else free.Max.Y)
 end
 
 stateSync.OnClientEvent:Connect(function(state)
 	if type(state) ~= "table" then
 		return
 	end
-	pickLiveDeck(state)
+	liveDeck = LiveDeck.pick(state, liveDeck)
 	local deckState = if liveDeck == 1 then state.deck1 else state.deck2
 	showDJ(if state.autoDJ then nil else state.djName)
 	showTrack(deckState.trackName)
@@ -210,5 +200,6 @@ end)
 placeCard()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCard)
 card:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCard)
+albumButton:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeCard)
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeCard)
 GuiService:GetPropertyChangedSignal("ViewportDisplaySize"):Connect(placeCard)

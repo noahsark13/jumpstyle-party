@@ -14,6 +14,8 @@ return {
 		RetrySeconds = 3,
 	},
 	Tips = {
+		JarAttribute = "TipJar",
+		NoJarText = "They need the Tip Jar pass to get tips",
 		Amounts = { 10, 50, 100, 250, 500 },
 		ReceiptsKept = 200,
 		LoadWaitSeconds = 45,
@@ -29,7 +31,7 @@ return {
 			SmallScreenScale = 0.85,
 			GiftColor = Color3.fromRGB(255, 128, 214),
 			GiftSentText = "gave a %s",
-			GiftForYouText = "gave you a %s. It's in Shop, under Wear",
+			GiftForYouText = "gave you a %s",
 			Captions = {
 				{ from = 500, text = "legendary tip", color = Color3.fromRGB(255, 196, 84) },
 				{ from = 250, text = "huge tip", color = Color3.fromRGB(255, 128, 214) },

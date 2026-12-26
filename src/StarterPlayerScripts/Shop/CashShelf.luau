@@ -17,7 +17,7 @@ local function itemFor(id: string)
 		id = id,
 		short = pack.Name,
 		name = pack.Name,
-		about = `{Money.format(pack.Amount)} to spend on anything in the shop`,
+		about = "",
 		accent = ShopConfig.Accents.Cash,
 		product = id,
 		robuxLabel = "Buy for ",

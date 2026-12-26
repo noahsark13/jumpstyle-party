@@ -1,4 +1,5 @@
 --!strict
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -11,6 +12,7 @@ local MAX_PASSES = 8
 local SOLID_FOLDERS = { Colliders = true, Surfaces = true, Extras = true }
 local STATIONS = "Stations"
 local STATION_TOPS = "Surfaces"
+local STOCK = { "Glasses", "Bottles" }
 
 local Placement = {}
 
@@ -119,6 +121,27 @@ function Placement.snap(position: Vector3, stands: { Attachment }): (Vector3, At
 		return best.WorldPosition, best
 	end
 	return position, nil
+end
+
+function Placement.fixtures(): { Instance }
+	return CollectionService:GetTagged(Config.fixtureTag)
+end
+
+function Placement.obstacles(): { Instance }
+	local list = Placement.fixtures()
+	local items = Workspace:FindFirstChild("BarItems")
+	if items then
+		table.move(items:GetChildren(), 1, #items:GetChildren(), #list + 1, list)
+	end
+	for _, station in Workspace.Club.Bar.Stations:GetChildren() do
+		for _, name in STOCK do
+			local stock = station:FindFirstChild(name)
+			if stock then
+				table.move(stock:GetChildren(), 1, #stock:GetChildren(), #list + 1, list)
+			end
+		end
+	end
+	return list
 end
 
 function Placement.isFree(position: Vector3, radius: number, others: { Instance }, ignore: Instance?): boolean

@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local CardArt = require(ReplicatedStorage:WaitForChild("TableGames"):WaitForChild("CardArt"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("TableGames"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
 local WHITE = Color3.fromRGB(245, 245, 247)
@@ -63,7 +64,7 @@ local noticeUntil = 0
 local function faceTheTable()
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local seat = humanoid and humanoid.SeatPart
-	if seat then
+	if seat and not Headset.on() then
 		Workspace.CurrentCamera.CFrame =
 			CFrame.lookAt((seat.CFrame * CAMERA_OFFSET).Position, (seat.CFrame * CAMERA_TARGET).Position)
 	end
@@ -121,7 +122,7 @@ local function placeHand()
 	end
 	local size = handCards[1].Size
 	local width = size.X.Offset
-	local room = math.min(HAND_WIDTH, gui.AbsoluteSize.X * HAND_SHARE / handScale.Scale)
+	local room = math.min(HAND_WIDTH, Headset.room(gui).X * HAND_SHARE / handScale.Scale)
 	local gap = if count > 1 then math.min(width + CARD_GAP, (room - width) / (count - 1)) else 0
 	handTray.Size = UDim2.fromOffset(width + gap * (count - 1), size.Y.Offset + CARD_RAISE)
 	for index, card in handCards do
@@ -409,7 +410,7 @@ RunService.PreRender:Connect(function()
 end)
 
 local function fitScreen()
-	local scale = math.min(1, gui.AbsoluteSize.Y / FULL_SIZE_HEIGHT)
+	local scale = math.min(1, Headset.room(gui).Y / FULL_SIZE_HEIGHT)
 	panelScale.Scale = scale
 	handScale.Scale = scale
 	placeHand()

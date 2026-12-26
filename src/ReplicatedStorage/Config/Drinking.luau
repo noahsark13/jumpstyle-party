@@ -19,14 +19,78 @@ return {
 		tickSeconds = 0.25,
 		syncStep = 0.5,
 		stages = {
-			{ at = 0, name = "Sober", color = rgb(160, 200, 170), walk = 1 },
-			{ at = 10, name = "Buzzed", color = rgb(236, 206, 110), walk = 1 },
-			{ at = 30, name = "Tipsy", color = rgb(240, 166, 64), walk = 1 },
-			{ at = 55, name = "Drunk", color = rgb(234, 108, 46), walk = 0.92 },
-			{ at = 80, name = "Wasted", color = rgb(214, 48, 48), walk = 0.82 },
+			{ at = 0, walk = 1 },
+			{ at = 10, walk = 1 },
+			{ at = 30, walk = 1 },
+			{ at = 55, walk = 0.8 },
+			{ at = 80, walk = 0.6 },
 		},
-		outName = "Passed out",
-		outColor = rgb(150, 150, 160),
+	},
+	Meter = {
+		stages = {
+			{
+				at = 0,
+				name = "Sober",
+				face = "rbxassetid://112807593105691",
+				color = rgb(240, 238, 246),
+				wave = 0,
+				tilt = 0,
+			},
+			{
+				at = 10,
+				name = "Buzzed",
+				face = "rbxassetid://121518718710586",
+				color = rgb(150, 112, 255),
+				wave = 0.03,
+				tilt = 4,
+			},
+			{
+				at = 30,
+				name = "Tipsy",
+				face = "rbxassetid://76906241640903",
+				color = rgb(255, 86, 178),
+				wave = 0.08,
+				tilt = 9,
+			},
+			{
+				at = 55,
+				name = "Drunk",
+				face = "rbxassetid://99744820225897",
+				color = rgb(255, 150, 50),
+				wave = 0.16,
+				tilt = 18,
+			},
+			{
+				at = 80,
+				name = "Wasted",
+				face = "rbxassetid://86071939278902",
+				color = rgb(255, 58, 58),
+				wave = 0.24,
+				tilt = 32,
+			},
+		},
+		out = {
+			name = "Blacked out",
+			face = "rbxassetid://139799443278064",
+			color = rgb(169, 164, 188),
+			tilt = 0,
+		},
+		heightRate = 5,
+		wordGap = 1,
+		tipFrom = 0.07,
+		tipTo = 0.93,
+		waves = 3,
+		waveSeconds = 1.6,
+		ripples = 5,
+		rippleSeconds = 1.1,
+		rippleShare = 1.4,
+		waveIn = 0.18,
+		waveOut = 0.22,
+		tiltSeconds = 2.2,
+		colorRate = 6,
+		popSize = 0.5,
+		popSeconds = 0.5,
+		drawSeconds = 1 / 40,
 	},
 	View = {
 		startsAt = 20,
@@ -45,7 +109,7 @@ return {
 		outBrightness = -0.85,
 		outBlur = 24,
 		outFade = 2.2,
-		fallResponsiveness = 9,
+		outDelay = 0.9,
 		meterFollow = 8,
 		meterTouchLift = { small = 100, large = 220, smallScreen = 500 },
 	},
@@ -67,26 +131,22 @@ return {
 	Effects = {
 		IceCold = {
 			name = "Ice cold",
-			blurb = "Frosty breath, steadier view",
 			color = rgb(170, 222, 255),
 			sway = 0.5,
 			particles = { kind = "Smoke", on = "Head", colors = { rgb(200, 232, 255) }, rate = 7, size = 0.7 },
 		},
 		LightFeet = {
 			name = "Light feet",
-			blurb = "Jump higher",
 			color = rgb(150, 226, 220),
 			jump = 1.5,
 		},
 		Breeze = {
 			name = "Sea breeze",
-			blurb = "Fall slower",
 			color = rgb(214, 232, 240),
 			gravity = 0.3,
 		},
 		Embers = {
 			name = "Embers",
-			blurb = "Sparks come off you",
 			color = rgb(255, 112, 30),
 			particles = {
 				kind = "Sparkle",
@@ -98,20 +158,17 @@ return {
 		},
 		FiredUp = {
 			name = "Fired up",
-			blurb = "Move faster",
 			color = rgb(255, 92, 52),
 			walk = 1.2,
 			trail = { rgb(255, 120, 40), rgb(255, 40, 20) },
 		},
 		WarmGlow = {
 			name = "Warm glow",
-			blurb = "You give off amber light",
 			color = rgb(255, 176, 84),
 			light = { colors = { rgb(255, 160, 70) }, brightness = 1.6, range = 12 },
 		},
 		Zest = {
 			name = "Zest",
-			blurb = "Orange sparkle",
 			color = rgb(255, 154, 40),
 			particles = {
 				kind = "Sparkle",
@@ -123,20 +180,17 @@ return {
 		},
 		WideAwake = {
 			name = "Wide awake",
-			blurb = "Sober up twice as fast",
 			color = rgb(214, 168, 120),
 			sober = 2,
 			walk = 1.05,
 		},
 		WolfEyes = {
 			name = "Wolf eyes",
-			blurb = "See in the dark",
 			color = rgb(150, 220, 130),
 			vision = 0.7,
 		},
 		Bubbly = {
 			name = "Bubbly",
-			blurb = "Golden fizz around you",
 			color = rgb(255, 214, 130),
 			particles = {
 				kind = "Bubble",
@@ -148,7 +202,6 @@ return {
 		},
 		Rosy = {
 			name = "Rosy",
-			blurb = "Pink fizz around you",
 			color = rgb(246, 160, 150),
 			particles = {
 				kind = "Bubble",
@@ -160,7 +213,6 @@ return {
 		},
 		Foamy = {
 			name = "Foamy",
-			blurb = "Bubbles follow you",
 			color = rgb(255, 226, 150),
 			particles = {
 				kind = "Bubble",
@@ -172,28 +224,24 @@ return {
 		},
 		Blacklight = {
 			name = "Blacklight",
-			blurb = "Glow violet, jump higher",
 			color = rgb(150, 110, 255),
 			jump = 1.5,
 			light = { colors = { rgb(110, 70, 255) }, brightness = 2.4, range = 14 },
 		},
 		IslandTime = {
 			name = "Island time",
-			blurb = "Fall slowly, leave a trail",
 			color = rgb(90, 220, 190),
 			gravity = 0.16,
 			trail = { rgb(60, 220, 200), rgb(60, 120, 255) },
 		},
 		Sunshine = {
 			name = "Sunshine",
-			blurb = "Glow gold, move faster",
 			color = rgb(255, 214, 80),
 			walk = 1.15,
 			light = { colors = { rgb(255, 206, 80) }, brightness = 2, range = 14 },
 		},
 		PinkHaze = {
 			name = "Pink haze",
-			blurb = "Pink mist, steadier view",
 			color = rgb(255, 120, 170),
 			sway = 0.5,
 			particles = {
@@ -206,14 +254,12 @@ return {
 		},
 		Sunrise = {
 			name = "Sunrise",
-			blurb = "Much faster, sunrise trail",
 			color = rgb(255, 150, 60),
 			walk = 1.3,
 			trail = { rgb(255, 214, 70), rgb(255, 50, 60) },
 		},
 		FullSend = {
 			name = "Full send",
-			blurb = "Faster, higher, every colour",
 			color = rgb(255, 90, 220),
 			walk = 1.2,
 			jump = 1.4,
@@ -223,27 +269,23 @@ return {
 		},
 		Moonwalk = {
 			name = "Low tide",
-			blurb = "Moon gravity",
 			color = rgb(120, 190, 255),
 			jump = 1.7,
 			gravity = 0.08,
 		},
 		MoonEyes = {
 			name = "Wolf moon",
-			blurb = "See in the dark, leap high",
 			color = rgb(180, 240, 160),
 			vision = 0.9,
 			jump = 1.7,
 		},
 		SecondWind = {
 			name = "Second wind",
-			blurb = "Sober up four times as fast",
 			color = rgb(206, 160, 110),
 			sober = 4,
 		},
 		SlowBurn = {
 			name = "Slow burn",
-			blurb = "Amber light and embers",
 			color = rgb(255, 140, 50),
 			light = { colors = { rgb(255, 130, 40) }, brightness = 2.2, range = 15 },
 			particles = {
@@ -256,21 +298,18 @@ return {
 		},
 		SaltRush = {
 			name = "Salt rush",
-			blurb = "Top speed",
 			color = rgb(190, 240, 130),
 			walk = 1.4,
 			trail = { rgb(210, 255, 150), rgb(255, 255, 255) },
 		},
 		Breezy = {
 			name = "Breezy",
-			blurb = "Leap high, float down",
 			color = rgb(200, 250, 210),
 			jump = 1.4,
 			gravity = 0.18,
 		},
 		MainCharacter = {
 			name = "Main character",
-			blurb = "Pink spotlight and sparkle",
 			color = rgb(255, 110, 180),
 			light = { colors = { rgb(255, 90, 170) }, brightness = 2.8, range = 16 },
 			particles = {
@@ -283,7 +322,6 @@ return {
 		},
 		Overtime = {
 			name = "Overtime",
-			blurb = "Faster, sober up faster",
 			color = rgb(170, 140, 255),
 			walk = 1.2,
 			sober = 2.5,

@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending")).Carry
+local SteadyBody = require(script.Parent.Parent:WaitForChild("Character"):WaitForChild("SteadyBody"))
 
 local UP = Vector3.yAxis
 local WEIGHT_OFF = 0.01
@@ -74,13 +75,23 @@ function HoldArm.carry(character: Model): BasePart?
 		return nil
 	end
 	carry.wanted = true
+	SteadyBody.hold(character)
 	return carry.hand
 end
 
-function HoldArm.pose(character: Model, root: BasePart, height: number, depth: number): CFrame
+function HoldArm.canHold(character: Model): boolean
+	return carryOf(character) ~= nil
+end
+
+function HoldArm.palm(character: Model, depth: number): (BasePart, Vector3)
 	local carry = carryOf(character) :: Carry
-	local hand = carry.hand.CFrame
-	local at = hand * Vector3.new(0, carry.knuckles - depth, 0)
+	return carry.hand, Vector3.yAxis * (carry.knuckles - depth)
+end
+
+function HoldArm.pose(character: Model, root: BasePart, height: number, depth: number): CFrame
+	local part, palm = HoldArm.palm(character, depth)
+	local hand = part.CFrame
+	local at = hand * palm
 	local up = UP:Lerp(hand.LookVector, Config.tipWithHand).Unit
 	local right = root.CFrame.RightVector
 	local back = right:Cross(up).Unit

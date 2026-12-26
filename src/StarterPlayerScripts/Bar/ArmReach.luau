@@ -1,8 +1,8 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending")).Poses
+local SteadyBody = require(script.Parent.Parent:WaitForChild("Character"):WaitForChild("SteadyBody"))
 
 local WEIGHT_OFF = 0.01
 local SIDES = { "Right", "Left" }
@@ -22,11 +22,15 @@ local function makeArm(character: Model, humanoid: Humanoid, side: string): Arm?
 	if not (upper and hand and hand:IsA("BasePart") and wrist and wrist:IsA("Attachment")) then
 		return nil
 	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
 	local grip = hand:FindFirstChild(side .. "GripAttachment")
 	local knuckles = if grip and grip:IsA("Attachment") then grip.Position.Y else -hand.Size.Y / 2
 	local goal = Instance.new("Attachment")
 	goal.Name = "BarReach"
-	goal.Parent = Workspace.Terrain
+	goal.Parent = root
 	local control = Instance.new("IKControl")
 	control.Name = "BarReach" .. side
 	control.Type = Enum.IKControlType.Position
@@ -79,10 +83,27 @@ function ArmReach.to(character: Model, side: string, position: Vector3, depth: n
 	local arm = reach and reach.arms[side]
 	if arm then
 		arm.wanted = true
+		SteadyBody.hold(character)
 		local hand = arm.wrist.Parent :: BasePart
 		local fromPalm = arm.wrist.Position - Vector3.yAxis * (arm.knuckles - depth)
 		arm.goal.WorldPosition = position + hand.CFrame:VectorToWorldSpace(fromPalm)
 	end
+end
+
+function ArmReach.weight(character: Model, side: string): number
+	local reach = reaches[character]
+	local arm = reach and reach.arms[side]
+	return if arm then arm.weight else 0
+end
+
+function ArmReach.palm(character: Model, side: string): Vector3?
+	local reach = reaches[character]
+	local arm = reach and reach.arms[side]
+	if not arm then
+		return nil
+	end
+	local hand = arm.wrist.Parent :: BasePart
+	return hand.CFrame * (Vector3.yAxis * arm.knuckles)
 end
 
 function ArmReach.step(dt: number)

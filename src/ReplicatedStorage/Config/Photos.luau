@@ -1,8 +1,8 @@
 return {
 	Permanent = {
-		PassId = 0,
+		PassId = 2133654258,
 		Name = "Instant Camera",
-		Tip = "Yours to keep. Click to raise it",
+		Tip = "Click to raise it",
 		PickupTag = "PhotoCameraPass",
 		PickupText = "Buy to keep",
 	},
@@ -108,6 +108,8 @@ return {
 	Pose = {
 		scale = 0.85,
 		rest = CFrame.new(0, 0.35, -1.35) * CFrame.Angles(math.rad(-14), 0, 0),
+		carry = CFrame.new(0, 0.22, -1.35) * CFrame.Angles(math.rad(-14), 0, 0),
+		sway = 0.35,
 		eye = CFrame.new(0, 0.02, -0.98),
 		selfieHand = Vector3.new(1.15, 1.35, -2),
 		selfieView = Vector3.new(0.35, 1.95, -3.5),
@@ -154,7 +156,7 @@ return {
 	Text = {
 		gift = "Your first camera is on us. It's in your bag, 5 photos on it",
 		hasFilm = "Your camera already has that film",
-		camerasFull = "That's all the cameras you can carry",
+		camerasFull = "That's all the cameras you can own",
 		cantAfford = "You don't have enough Cash",
 		took = "Camera is in your bag, 5 photos on it",
 		empty = "That was the last photo on this camera",

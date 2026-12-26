@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("HowToPlay"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -34,7 +35,7 @@ end
 
 local function fit()
 	local around = card.AbsoluteSize.Y - list.AbsoluteSize.Y
-	local room = gui.AbsoluteSize.Y - Config.Margin * 2 - around
+	local room = Headset.room(gui).Y - Config.Margin * 2 - around
 	list.Size = UDim2.new(1, 0, 0, math.max(math.min(layout.AbsoluteContentSize.Y, room), 0))
 end
 

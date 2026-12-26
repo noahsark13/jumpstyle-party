@@ -12,6 +12,7 @@
       "PitGames": { "$path": "src/ReplicatedStorage/PitGames" },
       "Settings": { "$path": "src/ReplicatedStorage/Settings" },
       "Cash": { "$path": "src/ReplicatedStorage/Cash" },
+      "Vr": { "$path": "src/ReplicatedStorage/Vr" },
       "Wear": { "$path": "src/ReplicatedStorage/Wear" },
       "JuiceBar": {
         "$className": "Folder",
@@ -40,7 +41,10 @@
       "Profiles": { "$path": "src/ServerScriptService/Profiles" },
       "Cash": { "$path": "src/ServerScriptService/Cash" },
       "Intro": { "$path": "src/ServerScriptService/Intro" },
-      "Doors": { "$path": "src/ServerScriptService/Doors" }
+      "Doors": { "$path": "src/ServerScriptService/Doors" },
+      "Passes": { "$path": "src/ServerScriptService/Passes" },
+      "TipJar": { "$path": "src/ServerScriptService/TipJar" },
+      "Admin": { "$path": "src/ServerScriptService/Admin" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
@@ -60,7 +64,12 @@
         "Profiles": { "$path": "src/StarterPlayerScripts/Profiles" },
         "Cash": { "$path": "src/StarterPlayerScripts/Cash" },
         "Shop": { "$path": "src/StarterPlayerScripts/Shop" },
-        "Intro": { "$path": "src/StarterPlayerScripts/Intro" }
+        "Inventory": { "$path": "src/StarterPlayerScripts/Inventory" },
+        "Intro": { "$path": "src/StarterPlayerScripts/Intro" },
+        "Passes": { "$path": "src/StarterPlayerScripts/Passes" },
+        "TipJar": { "$path": "src/StarterPlayerScripts/TipJar" },
+        "Admin": { "$path": "src/StarterPlayerScripts/Admin" },
+        "Vr": { "$path": "src/StarterPlayerScripts/Vr" }
       }
     },
     "StarterGui": {

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("BottleService")).Champagne
 local Poses = Config.Poses
 local BottleAim = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("BottleAim"))
@@ -132,7 +133,7 @@ local function launchCork(bottle: Bottle, share: number, scale: number)
 	local root = holderRoot(bottle.model)
 	local from, up = mouth.WorldPosition, mouth.WorldCFrame.UpVector
 	if root then
-		local pose = Champagne.pose(bottle.model, root, os.clock()) or root.CFrame
+		local pose = Champagne.pose(bottle.model, root, os.clock(), false) or root.CFrame
 		up = pose.UpVector
 		from = pose.Position + up * ((bottle.model:GetAttribute("Height") :: number) + 0.05)
 	end
@@ -332,7 +333,7 @@ end
 local function mouseAim(root: BasePart): Vector3
 	local camera = Workspace.CurrentCamera
 	local mouse = UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
+	local ray = if Headset.on() then Headset.pointer() else camera:ViewportPointToRay(mouse.X, mouse.Y)
 	local from = root.CFrame:PointToWorldSpace(Poses.ready * (root.Size.Y / 2))
 	aimParams.FilterDescendantsInstances = { root.Parent :: Instance }
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * Poses.aimReach, aimParams)
@@ -394,7 +395,7 @@ local function sprayPose(root: BasePart, bottle: Bottle, now: number): CFrame
 	return pose - pose.UpVector * kick * Poses.kickBack
 end
 
-function Champagne.pose(model: Model, root: BasePart, now: number): CFrame?
+function Champagne.pose(model: Model, root: BasePart, now: number, dancing: boolean): CFrame?
 	local bottle = bottles[model]
 	if not bottle then
 		return nil
@@ -406,7 +407,7 @@ function Champagne.pose(model: Model, root: BasePart, now: number): CFrame?
 		return sprayPose(root, bottle, now)
 	elseif model:GetAttribute("Sealed") then
 		stepAim(bottle, root, now)
-		return pointed(root, Poses.ready, bottle.aim, 0)
+		return if dancing then nil else pointed(root, Poses.ready, bottle.aim, 0)
 	end
 	return nil
 end

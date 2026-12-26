@@ -18,6 +18,7 @@ local Drinks = require(ReplicatedStorage.Bar.Drinks)
 local Drunkenness = require(script.Parent.Drunkenness)
 local GlassRules = require(ReplicatedStorage.Bar.GlassRules)
 local GlassShapes = require(ReplicatedStorage.Bar.GlassShapes)
+local Grants = require(ServerScriptService.Shop.Grants)
 local Orders = require(script.Parent.Orders)
 local Placement = require(ReplicatedStorage.Bar.Placement)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
@@ -123,16 +124,6 @@ local function homeOf(instance: Instance): Vector3
 		return home.Position
 	end
 	return (instance :: PVInstance):GetPivot().Position
-end
-
-local function obstacles(): { Instance }
-	local list = items:GetChildren()
-	for _, station in stations:GetChildren() do
-		for _, name in { "Glasses", "Bottles" } do
-			table.move(station[name]:GetChildren(), 1, #station[name]:GetChildren(), #list + 1, list)
-		end
-	end
-	return list
 end
 
 local function stands(): { Attachment }
@@ -296,7 +287,7 @@ local function drawItem(player: Player, model: Model, tool: Tool)
 		return
 	end
 	local currentGlass = current and glasses[current]
-	if Drunkenness.isOut(player) or (currentGlass and not currentGlass.tool) then
+	if Drunkenness.isDown(player) or (currentGlass and not currentGlass.tool) then
 		if currentGlass then
 			notify(player, "HandsFull")
 		end
@@ -561,7 +552,7 @@ end
 
 local function takeTableBottle(player: Player, root: BasePart, bottle: TableBottle)
 	if not TableShare.canUse(player, bottle.model) then
-		notify(player, "SitToShare")
+		notify(player, TableShare.shareNotice(bottle.model))
 	elseif bottle.model:GetAttribute("Holder") ~= 0 then
 		notify(player, "InUse")
 	elseif bottle.left <= AMOUNT_EPSILON then
@@ -605,7 +596,10 @@ local function take(player: Player, root: BasePart, target: unknown)
 			local state = glass.model:GetAttribute("State")
 			notify(
 				player,
-				if state == PREPARING then "NotYours" elseif state == OPEN then "SitToShare" else "NotYourDrink"
+				if state == PREPARING
+					then "NotYours"
+					elseif state == OPEN then TableShare.shareNotice(glass.model)
+					else "NotYourDrink"
 			)
 			return
 		elseif glass.model:GetAttribute("State") == OPEN and GlassRules.isEmpty(glass.model) then
@@ -658,7 +652,7 @@ local function spreadSet(player: Player, bottle: TableBottle, id: number, at: Ve
 	bottle.set = set
 	local radius = GlassShapes[kind].Rim.radius
 	while (bottle.owed or 0) > 0 do
-		local others = obstacles()
+		local others = Placement.obstacles()
 		table.insert(others, bottle.model)
 		local place = TableSpots.pick(spot, at, radius, others)
 		if not place or (place - at).Magnitude > BottleService.SetSpread then
@@ -700,7 +694,7 @@ local function putDownBottle(player: Player, root: BasePart, bottle: TableBottle
 		notify(player, "SetAtTable")
 		return false
 	end
-	if not Placement.isClear(surface, bottle.model, obstacles()) then
+	if not Placement.isClear(surface, bottle.model, Placement.obstacles()) then
 		notify(player, "NoRoom")
 		return false
 	end
@@ -742,7 +736,7 @@ local function putDown(player: Player, root: BasePart, position: Vector3): boole
 		return false
 	end
 	local spot = Placement.snap(surface, stands())
-	if not Placement.isClear(spot, glass.model, obstacles()) then
+	if not Placement.isClear(spot, glass.model, Placement.obstacles()) then
 		notify(player, "NoRoom")
 		return false
 	end
@@ -1163,7 +1157,7 @@ local function bringGlasses(player: Player, spot: TableSpots.Table, kind: string
 	for index = 1, wanted do
 		local guest = guests[(index - 1) % math.max(#guests, 1) + 1]
 		local near = if guest then guest.Position elseif root then root.Position else spot.center
-		local at = TableSpots.pick(spot, near, GlassShapes[kind].Rim.radius, obstacles())
+		local at = TableSpots.pick(spot, near, GlassShapes[kind].Rim.radius, Placement.obstacles())
 		if not at then
 			return
 		end
@@ -1211,7 +1205,7 @@ local function layOut(player: Player, spot, choice): { TableBottle }?
 	if #bottlesAt(spot.id) + #choice.bottles > BottleService.MaxBottlesPerTable then
 		return nil
 	end
-	local others = obstacles()
+	local others = Placement.obstacles()
 	local new = {}
 	for _, ingredient in choice.bottles do
 		local bottle = makeBottle(player, spot.id, ingredient, spot.center)
@@ -1296,7 +1290,7 @@ for _, choice in BottleService.Menu do
 	if ShopConfig.Products[choice.id] then
 		Purchases.onBought(choice.id, function(player)
 			local root = rootOf(player)
-			if not root or Drunkenness.isOut(player) then
+			if not root or Drunkenness.isDown(player) then
 				return false
 			end
 			local count = glassesWanted[player] or BottleService.GlassPick.start
@@ -1310,6 +1304,20 @@ for _, choice in BottleService.Menu do
 			return true
 		end)
 	end
+end
+
+for _, choice in BottleService.Menu do
+	local name = choice.name or Config.Ingredients[choice.bottles[1]].name
+	Grants.add(choice.id, name, function(player: Player): (boolean, string?)
+		local root = rootOf(player)
+		if not root then
+			return false, `{player.DisplayName} has no character right now`
+		elseif not canCarryMore(player, choice) then
+			return false, `{player.DisplayName} can't carry more bottles`
+		end
+		carryOrder(player, root, choice, BottleService.GlassPick.start)
+		return true, nil
+	end)
 end
 
 local function clearTable(player: Player)
@@ -1369,7 +1377,7 @@ local handlers: { [string]: (Player, BasePart, unknown) -> () } = {
 
 actionRemote.OnServerEvent:Connect(function(player: Player, action: unknown, argument: unknown)
 	local handler = if typeof(action) == "string" then handlers[action] else nil
-	if not handler or Drunkenness.isOut(player) then
+	if not handler or Drunkenness.isDown(player) then
 		return
 	end
 	local root = rootOf(player)

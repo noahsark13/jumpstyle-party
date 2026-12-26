@@ -9,6 +9,7 @@ local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local Drinks = require(ReplicatedStorage.Bar:WaitForChild("Drinks"))
 local GlassShapes = require(ReplicatedStorage.Bar:WaitForChild("GlassShapes"))
 local GlassView = require(script.Parent:WaitForChild("GlassView"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local RecipeCard = require(script.Parent:WaitForChild("RecipeCard"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
@@ -175,7 +176,7 @@ player:GetAttributeChangedSignal("Recipe"):Connect(draw)
 player:GetAttributeChangedSignal("Order"):Connect(draw)
 
 local function fitScreen()
-	scale.Scale = math.min(1, gui.AbsoluteSize.Y / FULL_SIZE_HEIGHT)
+	scale.Scale = math.min(1, Headset.room(gui).Y / FULL_SIZE_HEIGHT)
 end
 
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)

@@ -38,7 +38,8 @@ end
 function Dancer.canDance(humanoid: Humanoid): boolean
 	return humanoid.Health > 0
 		and not humanoid.Sit
-		and not player:GetAttribute("PassedOut")
+		and not player:GetAttribute("Down")
+		and not player:GetAttribute("Carrying")
 		and not player:GetAttribute("GameView")
 		and not player:GetAttribute("CameraUp")
 end

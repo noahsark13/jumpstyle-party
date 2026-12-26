@@ -2,6 +2,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local BoothTheme = require(script.Parent:WaitForChild("BoothTheme"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ")).Window
 
 local KEEP_ON_SCREEN_PX = 80
@@ -60,7 +61,7 @@ function WindowFrame.new(frame: Frame, tab: TextButton, rules: { Rule })
 end
 
 function WindowFrame.fitScale(self): number
-	local screen = self.gui.AbsoluteSize
+	local screen = Headset.room(self.gui)
 	return math.min(
 		1,
 		(screen.X - Config.Margin * 2) / self.minSize.X,
@@ -73,7 +74,7 @@ function WindowFrame.shownSize(self): Vector2
 end
 
 function WindowFrame.clampSize(self, wanted: Vector2): Vector2
-	local screen = self.gui.AbsoluteSize
+	local screen = Headset.room(self.gui)
 	local least = self.minSize
 	return Vector2.new(
 		math.clamp(wanted.X, least.X, math.max(least.X, math.min(Config.MaxWidth, screen.X / self.scale))),
@@ -82,7 +83,7 @@ function WindowFrame.clampSize(self, wanted: Vector2): Vector2
 end
 
 function WindowFrame.clampPosition(self, position: Vector2): Vector2
-	local screen = self.gui.AbsoluteSize
+	local screen = Headset.room(self.gui)
 	return Vector2.new(
 		math.clamp(position.X, KEEP_ON_SCREEN_PX - self:shownSize().X, math.max(0, screen.X - KEEP_ON_SCREEN_PX)),
 		math.clamp(position.Y, 0, math.max(0, screen.Y - self.titleHeight * self.scale))
@@ -162,7 +163,7 @@ function WindowFrame.shrink(self, instant: boolean?)
 		self.frame.Visible = false
 		return
 	end
-	self:slideTo(UDim2.fromOffset(self.position.X, self.gui.AbsoluteSize.Y + HIDDEN_DROP_PX), function()
+	self:slideTo(UDim2.fromOffset(self.position.X, Headset.room(self.gui).Y + HIDDEN_DROP_PX), function()
 		self.frame.Visible = false
 	end)
 end
@@ -174,7 +175,7 @@ function WindowFrame.restore(self)
 	self.shrunk = false
 	self.tab.Visible = false
 	if not self.frame.Visible then
-		self.frame.Position = UDim2.fromOffset(self.position.X, self.gui.AbsoluteSize.Y + HIDDEN_DROP_PX)
+		self.frame.Position = UDim2.fromOffset(self.position.X, Headset.room(self.gui).Y + HIDDEN_DROP_PX)
 		self.frame.Visible = true
 	end
 	self:slideTo(self:shownPosition())

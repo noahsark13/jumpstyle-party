@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Reports"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local MARGIN = 24
 
@@ -108,7 +109,7 @@ end)
 panel:WaitForChild("Close").Activated:Connect(close)
 
 local function fitScreen()
-	local room = (gui.AbsoluteSize - Vector2.new(MARGIN, MARGIN))
+	local room = (Headset.room(gui) - Vector2.new(MARGIN, MARGIN))
 		/ Vector2.new(panel.Size.X.Offset, panel.Size.Y.Offset)
 	panel.UIScale.Scale = math.min(1, room.X, room.Y)
 end

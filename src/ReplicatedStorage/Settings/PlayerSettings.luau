@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VRService = game:GetService("VRService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Settings"))
 
@@ -25,6 +26,12 @@ function PlayerSettings.clean(key: any, value: any): any
 end
 
 function PlayerSettings.get(key: string): any
+	if VRService.VREnabled then
+		if Config.VrOff[key] then
+			return false
+		end
+		key = Config.VrKeys[key] or key
+	end
 	local value = Players.LocalPlayer:GetAttribute(PlayerSettings.attribute(key))
 	return if value == nil then items[key].default else value
 end

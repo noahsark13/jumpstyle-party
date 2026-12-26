@@ -13,7 +13,8 @@ local BPM_FALLOFF = 16
 
 local AutoDJ = {}
 
-AutoDJ.OnPickPlayed = nil :: ((Player) -> ())?
+AutoDJ.OnPickPlayed = nil :: ((Player, number) -> ())?
+AutoDJ.WaitingRequest = nil :: (() -> (number?, Player?))?
 
 local DJSystem = nil
 local session = 0
@@ -149,6 +150,13 @@ local function prepareNext()
 		cueNext(request.index, request.picker)
 		return
 	end
+	if AutoDJ.WaitingRequest then
+		local wanted, asker = AutoDJ.WaitingRequest()
+		if wanted then
+			cueNext(wanted, asker)
+			return
+		end
+	end
 	local index = pickNext(state.currentTrack)
 	if index then
 		cueNext(index, nil)
@@ -174,7 +182,7 @@ local function beginTransition()
 	local mySession = session
 	local outgoingTrack = DJSystem.GetTrack(outgoing)
 	if state.nextPicker and AutoDJ.OnPickPlayed then
-		AutoDJ.OnPickPlayed(state.nextPicker)
+		AutoDJ.OnPickPlayed(state.nextPicker, state.nextIndex)
 	end
 
 	DJSystem.CueTo(incoming, 0)
@@ -250,6 +258,12 @@ function AutoDJ.Queue(index: number, picker: Player)
 		end
 	elseif index ~= state.currentIndex then
 		cueNext(index, picker)
+	end
+end
+
+function AutoDJ.CueRequest()
+	if state.running and not state.transitioning and not state.nextPicker then
+		prepareNext()
 	end
 end
 

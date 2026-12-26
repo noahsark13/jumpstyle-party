@@ -56,4 +56,8 @@ function ItemPoses.drink(root: BasePart, head: BasePart, degrees: number, height
 	return tipped(mouth, -flat(head.CFrame.LookVector), degrees, height, lip)
 end
 
+function ItemPoses.drinkFromHead(root: BasePart, degrees: number, height: number, lip: number): CFrame
+	return tipped(Config.sipMouth * scaleOf(root), Vector3.zAxis, degrees, height, lip)
+end
+
 return ItemPoses

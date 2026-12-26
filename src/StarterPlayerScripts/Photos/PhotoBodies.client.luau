@@ -3,16 +3,29 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local ArmReach = require(script.Parent.Parent:WaitForChild("Bar"):WaitForChild("ArmReach"))
+local Bar = script.Parent.Parent:WaitForChild("Bar")
+local ArmReach = require(Bar:WaitForChild("ArmReach"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
+local DanceSpotter = require(script.Parent.Parent:WaitForChild("Dancing"):WaitForChild("DanceSpotter"))
 local FlashLight = require(script.Parent.FlashLight)
+local HoldArm = require(Bar:WaitForChild("HoldArm"))
+local InHand = require(Bar:WaitForChild("InHand"))
 local PhotoLooks = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("PhotoLooks"))
 local PhotoPaper = require(script.Parent.PhotoPaper)
 local PhotoPoses = require(script.Parent.PhotoPoses)
 
 local Pose = Config.Pose
 
-type Body = { item: string, id: string?, prop: Model, offset: CFrame?, tool: Tool }
+type Body = {
+	item: string,
+	id: string?,
+	prop: Model,
+	offset: CFrame?,
+	aim: CFrame?,
+	mode: string?,
+	both: number,
+	tool: Tool,
+}
 
 local localPlayer = Players.LocalPlayer
 local props = ReplicatedStorage:WaitForChild("PhotoProps")
@@ -58,7 +71,16 @@ local function bodyOf(player: Player, tool: Tool): Body
 	forget(player)
 	local item = tool:GetAttribute("PhotoItem")
 	local id = tool:GetAttribute("PhotoId")
-	body = { item = item, id = id, prop = makeProp(tool, item, id), offset = nil, tool = tool }
+	body = {
+		item = item,
+		id = id,
+		prop = makeProp(tool, item, id),
+		offset = nil,
+		aim = nil,
+		mode = nil,
+		both = 0,
+		tool = tool,
+	}
 	bodies[player] = body
 	return body
 end
@@ -69,6 +91,51 @@ local function setHidden(prop: Model, hidden: boolean)
 			part.LocalTransparencyModifier = if hidden then 1 else 0
 		end
 	end
+end
+
+local function frameOf(character: Model, root: BasePart, aim: string?): CFrame
+	local torso = character:FindFirstChild("UpperTorso")
+	if aim or not torso then
+		return root.CFrame
+	end
+	local lean = root.CFrame.Rotation:Lerp(torso.CFrame.Rotation, Pose.sway)
+	return lean + torso.Position
+end
+
+local function dangleCamera(body: Body, character: Model, root: BasePart, alpha: number)
+	local hand = HoldArm.palm(character, 0)
+	local hands = Pose.hands * Pose.scale
+	local goal = HoldArm.pose(character, root, 0, 0) * CFrame.new(-hands)
+	local offset = body.offset or hand.CFrame:ToObjectSpace(goal)
+	body.aim = nil
+	body.both -= body.both * alpha
+	body.offset = InHand.follow(character, offset, goal, { point = hands, depth = 0, stretches = false }, alpha)
+	local held = hand.CFrame * body.offset :: CFrame
+	body.prop:PivotTo(InHand.between(character, held, goal, hands.Y, body.both))
+end
+
+local function holdCamera(body: Body, character: Model, root: BasePart, head: BasePart, aim: string?, alpha: number)
+	local hand = HoldArm.palm(character, 0)
+	local hands = Pose.hands * Pose.scale
+	local point = hands * Vector3.new(if aim == "Selfie" then -1 else 1, 1, 1)
+	local frame = frameOf(character, root, aim)
+	local goal = if aim then PhotoPoses.item(root, head, body.item, aim) else frame * PhotoPoses.carry(root)
+	local offset = body.offset or hand.CFrame:ToObjectSpace(goal)
+	if body.mode ~= aim then
+		body.mode = aim
+		body.aim = nil
+	end
+	body.aim = InHand.aim(body.aim, frame, hand.CFrame * offset, goal, alpha)
+	local at = frame * body.aim :: CFrame
+	ArmReach.to(character, "Right", at * point, 0)
+	if aim ~= "Selfie" then
+		ArmReach.to(character, "Left", at * (hands * Vector3.new(-1, 1, 1)), 0)
+	end
+	body.offset = InHand.follow(character, offset, at, { point = point, depth = 0, stretches = true }, alpha)
+	local reached = ArmReach.weight(character, "Right") * ArmReach.weight(character, "Left")
+	body.both += ((if aim == "Selfie" then 0 else reached) - body.both) * alpha
+	local held = hand.CFrame * body.offset :: CFrame
+	body.prop:PivotTo(InHand.between(character, held, at, hands.Y, body.both))
 end
 
 local function update(player: Player, dt: number)
@@ -87,9 +154,18 @@ local function update(player: Player, dt: number)
 		aim = localPlayer:GetAttribute("CameraUp")
 		setHidden(body.prop, aim ~= nil or head.LocalTransparencyModifier >= 1)
 	end
+	local alpha = 1 - math.exp(-dt * Pose.follow)
+	if body.item == "Camera" and HoldArm.canHold(character) then
+		if not aim and DanceSpotter.isDancing(character) then
+			dangleCamera(body, character, root, alpha)
+		else
+			holdCamera(body, character, root, head, aim, alpha)
+		end
+		return
+	end
 	local wanted = root.CFrame:ToObjectSpace(PhotoPoses.item(root, head, body.item, aim))
 	local offset = body.offset or wanted
-	offset = offset:Lerp(wanted, 1 - math.exp(-dt * Pose.follow))
+	offset = offset:Lerp(wanted, alpha)
 	body.offset = offset
 	local at = root.CFrame * offset
 	body.prop:PivotTo(at)

@@ -12,8 +12,11 @@ local CameraShelf = require(script.Parent.CameraShelf)
 local CashShelf = require(script.Parent.CashShelf)
 local Config = require(ReplicatedStorage.Config:WaitForChild("Shop"))
 local ItemView = require(script.Parent.ItemView)
+local MenuKit = require(script.Parent.MenuKit)
 local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 local PartyShelf = require(script.Parent.PartyShelf)
+local PassShelf = require(script.Parent.PassShelf)
+local Passes = require(ReplicatedStorage.Config:WaitForChild("Passes"))
 local RobuxPrices = require(script.Parent.RobuxPrices)
 local WearShelf = require(script.Parent.WearShelf)
 
@@ -21,15 +24,9 @@ local AFFORD = Color3.fromRGB(132, 230, 166)
 local TOO_MUCH = Color3.fromRGB(150, 150, 164)
 local WHITE = Color3.fromRGB(245, 245, 247)
 local IDLE_TEXT = Color3.fromRGB(176, 172, 196)
-local DARK = Color3.fromRGB(26, 24, 34)
 local CARD_TINT = 0.62
 local STAGE_TINT = 0.35
-local DIMMED = 0.72
-local DEEPEN = 0.35
-local MARGIN = 24
 local CASH_TAB = "Cash"
-local OPEN_GAP = 8
-local EDGE = 14
 local TURN_SPEED = 0.5
 local TURN_MOST = 0.6
 local FIRST_HEIGHT = 48
@@ -41,9 +38,11 @@ local SECOND_FADE = 0.86
 local SHELVES = {
 	Bottles = BottleShelf,
 	Champagne = BottleShelf,
+	Drinks = PartyShelf,
 	Party = PartyShelf,
 	Wear = WearShelf,
 	Cameras = CameraShelf,
+	Passes = PassShelf,
 	Cash = CashShelf,
 }
 
@@ -52,7 +51,6 @@ local playerGui = player:WaitForChild("PlayerGui")
 local gui = playerGui:WaitForChild("ShopMenu")
 local openButton = gui:WaitForChild("Open")
 local panel = gui:WaitForChild("Panel")
-local scale = panel:WaitForChild("UIScale")
 local side = panel:WaitForChild("Side")
 local offer = panel:WaitForChild("Middle"):WaitForChild("Offer")
 local cards = panel.Middle:WaitForChild("Cards")
@@ -63,14 +61,10 @@ local actions = detail:WaitForChild("Actions")
 local cashButton = actions:WaitForChild("Cash")
 local robuxButton = actions:WaitForChild("Robux")
 local equipButton = actions:WaitForChild("Equip")
-local discardButton = actions:WaitForChild("Discard")
 local giftButton = actions:WaitForChild("Gift")
 local templates = gui:WaitForChild("Templates")
 local aboutColor = detail:WaitForChild("About").TextColor3
 local toggle = gui:WaitForChild("ShopControls"):WaitForChild("Toggle")
-local cashPill = playerGui:WaitForChild("CashGui"):WaitForChild("Pill")
-local gamesGui = playerGui:WaitForChild("TableGamesGui")
-local drinkMenu = playerGui:WaitForChild("DrinkMenu")
 
 local shelves = {}
 local tab = Config.Tabs[1]
@@ -104,13 +98,6 @@ local function cashText(item): string
 	return if price < item.fullPrice then `<s>{Money.format(item.fullPrice)}</s> {text}` else text
 end
 
-local function setButton(button: TextButton, text: string, ready: boolean)
-	button.Label.Text = text
-	button.Label.TextTransparency = if ready then 0 else 0.35
-	button.Fill.BackgroundTransparency = if ready then 0 else DIMMED
-	button.Label.TextColor3 = if ready then button:GetAttribute("Ink") else WHITE
-end
-
 local function setSecond(button: TextButton, isSecond: boolean)
 	button.Size = UDim2.new(1, 0, 0, if isSecond then SECOND_HEIGHT else FIRST_HEIGHT)
 	button.Label.TextSize = if isSecond then SECOND_TEXT else FIRST_TEXT
@@ -118,11 +105,6 @@ local function setSecond(button: TextButton, isSecond: boolean)
 		button.Fill.BackgroundTransparency = SECOND_FADE
 		button.Label.TextColor3 = if button.Label.TextTransparency == 0 then AFFORD else TOO_MUCH
 	end
-end
-
-local function tinted(accent: { Color3 }, share: number): ColorSequence
-	local first, last = accent[1], accent[#accent]
-	return ColorSequence.new(first:Lerp(DARK, share), last:Lerp(DARK, math.min(1, share + DEEPEN)))
 end
 
 local function drawStage(item)
@@ -134,7 +116,7 @@ local function drawStage(item)
 	end
 	staged = item
 	stagedStamp = item.stamp
-	stage.Fill.UIGradient.Color = tinted(item.accent, STAGE_TINT)
+	stage.Fill.UIGradient.Color = MenuKit.tinted(item.accent, STAGE_TINT)
 	shot = nil
 	task.spawn(function()
 		local made = item.show(stage.View)
@@ -153,17 +135,12 @@ local function drawDetail(item)
 	local equipText = if item.equipText then item.equipText() else nil
 	equipButton.Visible = equipText ~= nil
 	if equipText then
-		setButton(equipButton, equipText, true)
-	end
-	local discardText = if item.discardText then item.discardText() else nil
-	discardButton.Visible = discardText ~= nil
-	if discardText then
-		setButton(discardButton, discardText, true)
+		MenuKit.setButton(equipButton, equipText, true)
 	end
 	local giftText = if item.giftText then item.giftText() else nil
 	giftButton.Visible = giftText ~= nil
 	if giftText then
-		setButton(giftButton, giftText, true)
+		MenuKit.setButton(giftButton, giftText, true)
 	end
 	local blocked = blockedText(item)
 	local owned = ownedText(item)
@@ -172,22 +149,22 @@ local function drawDetail(item)
 	if item.price then
 		local short = item.price() - balance()
 		if blocked then
-			setButton(cashButton, blocked, false)
+			MenuKit.setButton(cashButton, blocked, false)
 		elseif short > 0 and CashShelf.isOnSale() then
-			setButton(cashButton, `{Money.format(short)} short. Get Cash`, true)
+			MenuKit.setButton(cashButton, `{Money.format(short)} short. Get Cash`, true)
 		elseif short > 0 then
-			setButton(cashButton, `{Money.format(short)} short of {Money.format(item.price())}`, false)
+			MenuKit.setButton(cashButton, `{Money.format(short)} short of {Money.format(item.price())}`, false)
 		else
 			local text = cashText(item)
-			setButton(cashButton, if item.label then item.label(text) else `Buy for {text}`, true)
+			MenuKit.setButton(cashButton, if item.label then item.label(text) else `Buy for {text}`, true)
 		end
 		setSecond(cashButton, robux ~= nil and not blocked)
 	end
 	robuxButton.Visible = item.pass ~= nil or (robux ~= nil and not blocked and not owned)
 	if item.pass and (blocked or not robux) then
-		setButton(robuxButton, blocked or Config.SoonText, false)
+		MenuKit.setButton(robuxButton, blocked or Config.SoonText, false)
 	elseif robux then
-		setButton(
+		MenuKit.setButton(
 			robuxButton,
 			`{item.robuxLabel or if item.pass then "Keep it for " else "Buy for "}{RobuxPrices.format(robux)}`,
 			true
@@ -217,7 +194,7 @@ local function draw()
 			card.Visible = current
 			card.Fill.Ring.Enabled = item == shelf.chosen
 			local owned = ownedText(item)
-			card.Prices.Cash.Visible = item.price ~= nil
+			card.Prices.Cash.Visible = item.price ~= nil or owned ~= nil
 			if owned then
 				card.Prices.Cash.Text = owned
 				card.Prices.Cash.TextColor3 = AFFORD
@@ -241,6 +218,14 @@ local function redraw()
 	end
 end
 
+local function choose(name: string, id: string?)
+	for item in shelves[name].cards do
+		if item.id == id then
+			shelves[name].chosen = item
+		end
+	end
+end
+
 local function setTab(name: string)
 	tab = name
 	cards.CanvasPosition = Vector2.zero
@@ -250,17 +235,9 @@ local function setTab(name: string)
 	end
 end
 
-local function isReady(): boolean
-	return not player:GetAttribute("PassedOut")
-		and not player:GetAttribute("GameView")
-		and not player:GetAttribute("CameraUp")
-		and not gamesGui.Hand.Visible
-		and not gamesGui.Panel.Visible
-		and not drinkMenu:GetAttribute("Open")
-end
-
 local function setOpen(value: boolean)
-	open = value and isReady()
+	open = value and MenuKit.isReady()
+	gui:SetAttribute("Open", open)
 	panel.Visible = open
 	local selected = GuiService.SelectedObject
 	if open then
@@ -286,7 +263,7 @@ local function addCard(shelf, order: number, item)
 	card.Name = item.id
 	card.LayoutOrder = order
 	card.Title.Text = item.short
-	card.Fill.UIGradient.Color = tinted(item.accent, CARD_TINT)
+	card.Fill.UIGradient.Color = MenuKit.tinted(item.accent, CARD_TINT)
 	card.Activated:Connect(function()
 		shelf.chosen = item
 		draw()
@@ -315,9 +292,9 @@ for index, name in Config.Tabs do
 	end
 end
 
-offer.About.Text = Config.Bartender.About
+offer.About.Text = Passes.Bartender.About
 BottleShelf.start(actions.Table, close)
-WearShelf.start(designer, templates, discardButton, giftButton, detail:WaitForChild("People"), redraw)
+WearShelf.start(designer, templates, giftButton, detail:WaitForChild("People"), redraw)
 RobuxPrices.start(redraw)
 draw()
 
@@ -348,6 +325,9 @@ end)
 equipButton.Activated:Connect(function()
 	local item = shelves[tab].chosen
 	if item.equip then
+		if item.pass == "DJ" then
+			close()
+		end
 		item.equip()
 	end
 end)
@@ -362,13 +342,15 @@ toggle.Pressed:Connect(function()
 		setOpen(not open)
 	end
 end)
-for _, name in { "Cash", "Bartender", "PartyOwned" } do
+for _, name in { "Cash", "Bartender", "PartyOwned", "Cameras", "Vip", "DJ", "DoubleCash", "TipJar" } do
 	player:GetAttributeChangedSignal(name):Connect(redraw)
 end
 
 local function watchPrompt(prompt: ProximityPrompt)
 	prompt.Triggered:Connect(function()
-		setTab(prompt:GetAttribute("Tab"))
+		local name = prompt:GetAttribute("Tab")
+		choose(name, prompt:GetAttribute("Item"))
+		setTab(name)
 		setOpen(true)
 	end)
 end
@@ -378,8 +360,15 @@ for _, prompt in CollectionService:GetTagged(Config.PromptTag) do
 	watchPrompt(prompt)
 end
 
+gui:WaitForChild("OpenAt").Event:Connect(function(name: string, id: string?)
+	local known = if SHELVES[name] then name else Config.Tabs[1]
+	choose(known, id)
+	setTab(known)
+	setOpen(true)
+end)
+MenuKit.closeForOthers(gui, close)
 RunService.PreRender:Connect(function()
-	local ready = isReady()
+	local ready = MenuKit.isReady()
 	if open and not ready then
 		close()
 	end
@@ -390,18 +379,5 @@ RunService.PreRender:Connect(function()
 	end
 end)
 
-local function placeButton()
-	local beside = if cashPill.Visible then cashPill.AbsoluteSize.X + OPEN_GAP else 0
-	openButton.Position = UDim2.new(1, -EDGE - beside, 0, openButton.Position.Y.Offset)
-end
-
-local function fitScreen()
-	local room = gui.AbsoluteSize - Vector2.one * MARGIN
-	scale.Scale = math.min(1, room.X / panel.Size.X.Offset, room.Y / panel.Size.Y.Offset)
-end
-
-cashPill:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeButton)
-cashPill:GetPropertyChangedSignal("Visible"):Connect(placeButton)
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
-placeButton()
-fitScreen()
+MenuKit.dock(openButton)
+MenuKit.fitScreen(gui, panel)

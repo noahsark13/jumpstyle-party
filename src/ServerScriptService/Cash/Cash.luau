@@ -3,9 +3,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.Cash)
+local Passes = require(ReplicatedStorage.Config.Passes)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local BALANCE_ATTRIBUTE = "Cash"
+local DOUBLE_ATTRIBUTE = "DoubleCash"
 local DAY_SECONDS = 86400
 
 local changedRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Cash_Changed") :: RemoteEvent
@@ -48,6 +50,11 @@ function Cash.bought(player: Player, amount: number): boolean
 	return change(player, amount, Config.PackText)
 end
 
+function Cash.adjust(player: Player, amount: number, reason: string): boolean
+	local balance = Profiles.cashOf(player)
+	return balance ~= nil and change(player, math.max(amount, -balance), reason)
+end
+
 function Cash.canAfford(player: Player, amount: number): boolean
 	local balance = Profiles.cashOf(player)
 	return balance ~= nil and balance >= amount
@@ -74,7 +81,8 @@ end
 
 function Cash.work(player: Player, kind: string, seconds: number)
 	if player.Parent and Cash.isActive(player) then
-		earning[player] = (earning[player] or 0) + Config.PerMinute[kind] * seconds / 60
+		local factor = if player:GetAttribute(DOUBLE_ATTRIBUTE) then Passes.DoubleCash.Factor else 1
+		earning[player] = (earning[player] or 0) + Config.PerMinute[kind] * factor * seconds / 60
 	end
 end
 

@@ -6,6 +6,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local BackText = require(ServerScriptService.Photos.BackText)
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Party)
+local Grants = require(ServerScriptService.Shop.Grants)
+local HandDrinks = require(ServerScriptService.Party.HandDrinks)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 local Purchases = require(ServerScriptService.Shop.Purchases)
@@ -62,7 +64,7 @@ local function wave(player: Player, bag: Bag, item: Item)
 	local now = os.clock()
 	if not tool or tool.Parent ~= player.Character or now - bag.actedAt < Config.ActionGap then
 		return
-	elseif Config.Items[item.id].Make == "Sign" and not item.words then
+	elseif makeOf(item.id).armsDown or (Config.Items[item.id].Make == "Sign" and not item.words) then
 		return
 	end
 	bag.actedAt = now
@@ -83,9 +85,14 @@ local function makeTool(player: Player, bag: Bag, item: Item): Tool
 	tool:SetAttribute("PartyItem", item.id)
 	tool:SetAttribute("Words", item.words)
 	tool:SetAttribute("Board", item.board or 1)
-	tool.Activated:Connect(function()
-		wave(player, bag, item)
-	end)
+	local ingredient = Config.Items[item.id].Ingredient
+	if ingredient then
+		HandDrinks.attach(player, tool, ingredient)
+	else
+		tool.Activated:Connect(function()
+			wave(player, bag, item)
+		end)
+	end
 	return tool
 end
 
@@ -283,6 +290,19 @@ for product, ids in sharing do
 			return true
 		end
 		return Cash.bought(player, Config.Items[ids[1]].Price)
+	end)
+end
+
+for _, item in Config.Order do
+	Grants.add(item, Config.Items[item].Name, function(player: Player, id: string): (boolean, string?)
+		local bag = bags[player]
+		if not bag or not bag.loaded then
+			return false, `{player.DisplayName}'s save hasn't loaded`
+		elseif owns(player, id) then
+			return false, `{player.DisplayName} already has that`
+		end
+		handOver(player, bag, id)
+		return true, nil
 	end)
 end
 

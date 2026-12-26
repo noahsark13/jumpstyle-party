@@ -3,17 +3,15 @@ local rgb = Color3.fromRGB
 local GOLD, PEACH, ROSE, LILAC = rgb(255, 206, 104), rgb(255, 168, 132), rgb(255, 132, 188), rgb(224, 150, 255)
 
 return {
-	Name = "Champagne glow",
 	Tiers = {
-		Corvelle = { power = 0.3, seconds = 75, blurb = "A little sparkle", colors = { GOLD, PEACH } },
-		BellastreRose = { power = 0.38, seconds = 80, blurb = "Everything's rosy", colors = { ROSE, PEACH } },
-		Orvande = { power = 0.46, seconds = 90, blurb = "Golden hour", colors = { GOLD, PEACH, ROSE } },
-		BellastreReserve = { power = 0.6, seconds = 105, blurb = "Lit up gold", colors = { GOLD, ROSE, PEACH } },
-		Vesprain = { power = 0.76, seconds = 120, blurb = "The room shimmers", colors = { GOLD, PEACH, ROSE } },
+		Corvelle = { power = 0.3, seconds = 75, colors = { GOLD, PEACH } },
+		BellastreRose = { power = 0.38, seconds = 80, colors = { ROSE, PEACH } },
+		Orvande = { power = 0.46, seconds = 90, colors = { GOLD, PEACH, ROSE } },
+		BellastreReserve = { power = 0.6, seconds = 105, colors = { GOLD, ROSE, PEACH } },
+		Vesprain = { power = 0.76, seconds = 120, colors = { GOLD, PEACH, ROSE } },
 		CorvellePrestige = {
 			power = 1,
 			seconds = 180,
-			blurb = "Pink and gold everywhere",
 			colors = { GOLD, PEACH, ROSE, LILAC, ROSE },
 		},
 	},

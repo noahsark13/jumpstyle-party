@@ -102,7 +102,9 @@ end
 local function composeLook(sections: { Section }, moment: Moment, trackId: string, groups: { string }): { Change }
 	local mood = Config.Moods[moment.mood]
 	local changes: { Change } = {}
-	if paletteTrack ~= trackId then
+	if palette and not paletteTrack then
+		paletteTrack = trackId
+	elseif paletteTrack ~= trackId then
 		paletteTrack = trackId
 		local name = pickPalette()
 		palette = name
@@ -161,11 +163,11 @@ local function addBuild(changes: { Change }, barsLeft: number)
 	end
 end
 
-function LightShow.Reset()
+function LightShow.Reset(shownPalette: string)
 	shownKey = nil
 	shownBuildBar = nil
 	flashing = false
-	palette = nil
+	palette = shownPalette
 	paletteTrack = nil
 end
 

@@ -8,6 +8,7 @@ local ArmReach = require(Bar:WaitForChild("ArmReach"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Party"))
 local DanceSpotter = require(script.Parent.Parent:WaitForChild("Dancing"):WaitForChild("DanceSpotter"))
 local GlowSticks = require(script.Parent:WaitForChild("GlowSticks"))
+local HandDrinks = require(script.Parent:WaitForChild("HandDrinks"))
 local HoldArm = require(Bar:WaitForChild("HoldArm"))
 local Signs = require(script.Parent:WaitForChild("Signs"))
 local Sparkler = require(script.Parent:WaitForChild("Sparkler"))
@@ -16,7 +17,7 @@ local Pose = Config.Pose
 local STANDARD_ROOT_HEIGHT = 2
 local TAU = math.pi * 2
 local MIRROR = { Right = 1, Left = -1 }
-local MAKERS: { [string]: any } = { Sparkler = Sparkler, GlowStick = GlowSticks, Sign = Signs }
+local MAKERS: { [string]: any } = { Sparkler = Sparkler, GlowStick = GlowSticks, Sign = Signs, Drink = HandDrinks }
 
 local localPlayer = Players.LocalPlayer
 local bodies = {}
@@ -51,20 +52,9 @@ local function bodyOf(player: Player, tool: Tool)
 		item = maker.new(id, tool, player),
 		upright = 0,
 		wave = 0,
-		dancing = false,
-		lookedAt = 0,
 	}
 	bodies[player] = body
 	return body
-end
-
-local function isDancing(body, character: Model): boolean
-	local now = os.clock()
-	if now - body.lookedAt >= Pose.lookSeconds then
-		body.lookedAt = now
-		body.dancing = DanceSpotter.of(character) ~= nil
-	end
-	return body.dancing
 end
 
 local function inHand(root: BasePart, hand: BasePart, side: string, upright: number, lean: number): CFrame
@@ -75,25 +65,34 @@ local function inHand(root: BasePart, hand: BasePart, side: string, upright: num
 	return turned + held.Position
 end
 
-local function update(player: Player, dt: number)
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local tool = character and partyTool(character)
-	local near = root and (root.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude < Pose.distance
-	if not (root and tool and near and character:FindFirstChild("RightHand")) then
-		forget(player)
-		return
+local function show(model: Model)
+	if not model.Parent then
+		model.Parent = Workspace.CurrentCamera
 	end
-	local body = bodyOf(player, tool)
+end
+
+local function hideFromOwnEyes(body, character: Model)
+	local hidden = character.Head.LocalTransparencyModifier >= 1
+	for _, model in body.item.hands do
+		for _, part in model:GetChildren() do
+			part.LocalTransparencyModifier = if hidden then 1 else 0
+			local face = part:FindFirstChildOfClass("SurfaceGui")
+			if face then
+				face.Enabled = not hidden
+			end
+		end
+	end
+end
+
+local function wave(body, character: Model, root: BasePart, dancing: boolean, dt: number)
 	local scale = root.Size.Y / STANDARD_ROOT_HEIGHT
 	local info = Config.Items[body.id]
-	local dancing = isDancing(body, character)
-	local waving = if dancing then info.Lift else tool:GetAttribute("Raised")
+	local waving = if dancing then info.Lift else body.tool:GetAttribute("Raised")
 	local alpha = 1 - math.exp(-dt * Pose.follow)
 	body.wave += ((if waving then 1 else 0) - body.wave) * alpha
 	body.upright += ((if waving then 1 else info.Steady or 0) - body.upright) * alpha
 	local sway = math.sin(Workspace:GetServerTimeNow() / Pose.swaySeconds * TAU)
-	if not waving and not dancing then
+	if not waving and not dancing and not Config.Makes[info.Make].armsDown then
 		HoldArm.carry(character)
 	end
 	for side, model in body.item.hands do
@@ -107,22 +106,32 @@ local function update(player: Player, dt: number)
 		end
 		local place = inHand(root, hand, side, body.upright, -sway * Pose.swayTilt * body.wave)
 		model:PivotTo(place * CFrame.new(0, info.Raise, 0))
-		if not model.Parent then
-			model.Parent = Workspace.CurrentCamera
-		end
+		show(model)
 	end
 	body.maker.burn(body.item, body.id)
-	if player == localPlayer then
-		local hidden = character.Head.LocalTransparencyModifier >= 1
+end
+
+local function update(player: Player, dt: number)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local tool = character and partyTool(character)
+	local near = root and (root.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude < Pose.distance
+	if not (root and tool and near and character:FindFirstChild("RightHand")) then
+		forget(player)
+		return
+	end
+	local body = bodyOf(player, tool)
+	local dancing = DanceSpotter.isDancing(character)
+	if body.maker.place then
+		body.maker.place(body.item, character, root, dt, dancing)
 		for _, model in body.item.hands do
-			for _, part in model:GetChildren() do
-				part.LocalTransparencyModifier = if hidden then 1 else 0
-				local face = part:FindFirstChildOfClass("SurfaceGui")
-				if face then
-					face.Enabled = not hidden
-				end
-			end
+			show(model)
 		end
+	else
+		wave(body, character, root, dancing, dt)
+	end
+	if player == localPlayer then
+		hideFromOwnEyes(body, character)
 	end
 end
 

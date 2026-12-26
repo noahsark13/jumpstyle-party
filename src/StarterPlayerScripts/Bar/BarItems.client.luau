@@ -9,13 +9,16 @@ local Bubbly = BottleService.Champagne
 local ArmReach = require(script.Parent:WaitForChild("ArmReach"))
 local Champagne = require(script.Parent:WaitForChild("Champagne"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bartending"))
+local DanceSpotter = require(script.Parent.Parent:WaitForChild("Dancing"):WaitForChild("DanceSpotter"))
 local Drinking = require(ReplicatedStorage.Config:WaitForChild("Drinking"))
 local GlassRules = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassRules"))
 local GlassShapes = require(ReplicatedStorage:WaitForChild("Bar"):WaitForChild("GlassShapes"))
 local GlassView = require(script.Parent:WaitForChild("GlassView"))
 local HoldArm = require(script.Parent:WaitForChild("HoldArm"))
+local InHand = require(script.Parent:WaitForChild("InHand"))
 local ItemPoses = require(script.Parent:WaitForChild("ItemPoses"))
 local PourStream = require(script.Parent:WaitForChild("PourStream"))
+local SipArm = require(script.Parent:WaitForChild("SipArm"))
 local StepUp = require(script.Parent:WaitForChild("StepUp"))
 
 local POUR_READY = 0.35
@@ -72,7 +75,7 @@ local function characterOf(userId: number): (Model?, BasePart?)
 	return character, root
 end
 
-local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean, BasePart?, boolean)
+local function poseOf(item, character: Model, root: BasePart, dancing: boolean): (CFrame, boolean, BasePart?, boolean)
 	local now = os.clock()
 	local glass = item.target.Value
 	if glass then
@@ -86,7 +89,7 @@ local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean,
 			return ItemPoses.pour(root, tip, item.height, item.lip), true, nil, false
 		end
 	end
-	local bottlePose = Champagne.pose(item.model, root, now)
+	local bottlePose = Champagne.pose(item.model, root, now, dancing)
 	if bottlePose then
 		return bottlePose, false, nil, true
 	elseif item.model:GetAttribute("Shaking") then
@@ -97,7 +100,12 @@ local function poseOf(item, character: Model, root: BasePart): (CFrame, boolean,
 			return ItemPoses.drink(root, head, item.tilt, item.height, item.lip), false
 		end
 	end
-	local hand = HoldArm.carry(character)
+	local hand = nil
+	if not dancing then
+		hand = HoldArm.carry(character)
+	elseif HoldArm.canHold(character) then
+		hand = HoldArm.palm(character, 0)
+	end
 	if hand then
 		local grip = item.grip
 		return HoldArm.pose(character, root, item.height * grip.height, item.radius * grip.depth), false, hand
@@ -136,6 +144,55 @@ local function grab(item, character: Model, side: string, grip)
 	ArmReach.to(character, side, at, item.radius * grip.depth)
 end
 
+local function gripOf(item, bottlePose: boolean)
+	if bottlePose then
+		return Bubbly.Grips.base
+	end
+	return if item.model:GetAttribute("Shaking") then Config.Grip.shakeBase else item.grip
+end
+
+local function reach(
+	item,
+	character: Model,
+	root: BasePart,
+	goal: CFrame,
+	bottlePose: boolean,
+	dancing: boolean,
+	alpha: number
+)
+	local grip = gripOf(item, bottlePose)
+	local drinking = item.chugFrom ~= nil or os.clock() < item.sipUntil
+	item.aim = InHand.aim(item.aim, root.CFrame, item.current, goal, alpha)
+	local aim = root.CFrame * item.aim
+	local point = Vector3.yAxis * item.height * grip.height
+	local depth = item.radius * grip.depth
+	ArmReach.to(character, "Right", aim * point, depth)
+	return InHand.follow(character, item.offset, aim, {
+		point = point,
+		depth = depth,
+		stretches = item.target.Value ~= nil or not (drinking or dancing),
+	}, alpha)
+end
+
+local function sipHead(item, character: Model, bottlePose: boolean): BasePart?
+	local drinking = item.chugFrom ~= nil or os.clock() < item.sipUntil
+	if not drinking or bottlePose or item.target.Value or item.model:GetAttribute("Shaking") then
+		return nil
+	end
+	return if SipArm.canRaise(character) then character:FindFirstChild("Head") else nil
+end
+
+local function sipDancing(item, character: Model, root: BasePart, head: BasePart, alpha: number)
+	local pose = ItemPoses.drinkFromHead(root, item.tilt, item.height, item.lip)
+	local grip = {
+		point = Vector3.yAxis * item.height * item.grip.height,
+		depth = item.radius * item.grip.depth,
+		stretches = false,
+	}
+	item.aim = nil
+	item.offset, item.sipAim = InHand.sip(character, head, item.sipAim, item.offset, pose, grip, alpha)
+end
+
 local function stepChug(item)
 	if not item.chugFrom then
 		return
@@ -153,11 +210,13 @@ end
 local function moveItem(item, dt: number)
 	local character, root = characterOf(item.holder)
 	local goal, pouring, hand, bottlePose = item.home, false, nil, false
+	local dancing = if character then DanceSpotter.isDancing(character) else false
 	stepChug(item)
 	if character and root then
-		goal, pouring, hand, bottlePose = poseOf(item, character, root)
+		goal, pouring, hand, bottlePose = poseOf(item, character, root, dancing)
 	end
-	local frame = hand or root
+	local posed = character and root and not hand and HoldArm.canHold(character)
+	local frame = hand or if posed then HoldArm.palm(character, 0) else root
 	if item.frame ~= frame then
 		item.frame = frame
 		item.offset = if frame then frame.CFrame:ToObjectSpace(item.current) else item.current
@@ -168,23 +227,37 @@ local function moveItem(item, dt: number)
 		item.drawn = false
 		item.offset = wanted
 	end
-	local follow = if bottlePose then Bubbly.Poses.follow else Config.Poses.follow
-	item.offset = item.offset:Lerp(wanted, 1 - math.exp(-dt * follow))
+	local alpha = 1 - math.exp(-dt * if bottlePose then Bubbly.Poses.follow else Config.Poses.follow)
+	local sipping = if posed and dancing then sipHead(item, character, bottlePose == true) else nil
+	if not sipping then
+		item.sipAim = nil
+	end
+	if sipping then
+		sipDancing(item, character, root, sipping, alpha)
+	elseif posed then
+		item.offset = reach(item, character, root, goal, bottlePose == true, dancing, alpha)
+	elseif character and hand then
+		item.aim = nil
+		item.offset = InHand.follow(character, item.offset, goal, {
+			point = Vector3.yAxis * item.height * item.grip.height,
+			depth = item.radius * item.grip.depth,
+			stretches = false,
+		}, alpha)
+	else
+		item.aim = nil
+		item.offset = item.offset:Lerp(wanted, alpha)
+	end
 	if not root and (item.offset.Position - wanted.Position).Magnitude < Config.Poses.settle then
 		item.offset = wanted
 		item.moving = false
 	end
 	item.current = base * item.offset
 	item.model:PivotTo(item.current)
-	if character and root and not hand then
+	if character and root and not hand and not dancing then
 		if bottlePose then
-			grab(item, character, "Right", Bubbly.Grips.base)
 			grab(item, character, "Left", Bubbly.Grips.neck)
 		elseif item.model:GetAttribute("Shaking") then
-			grab(item, character, "Right", Config.Grip.shakeBase)
 			grab(item, character, "Left", Config.Grip.shakeTop)
-		else
-			grab(item, character, "Right", item.grip)
 		end
 	end
 	if pouring and item.holder == Players.LocalPlayer.UserId then

@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local HiddenPhotos = require(script.Parent.HiddenPhotos)
 local PhotoAlbum = require(script.Parent.PhotoAlbum)
 local PhotoBack = require(script.Parent.PhotoBack)
@@ -55,7 +56,7 @@ end
 local function pointed(): Vector2?
 	local camera = Workspace.CurrentCamera
 	local mouse = UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
+	local ray = if Headset.on() then Headset.pointer() else camera:ViewportPointToRay(mouse.X, mouse.Y)
 	local from = board.CFrame:PointToObjectSpace(ray.Origin)
 	local along = board.CFrame:VectorToObjectSpace(ray.Direction)
 	local face = -board.Size.Z / 2

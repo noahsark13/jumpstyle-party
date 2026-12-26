@@ -7,7 +7,9 @@ local tippedRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Pro
 type Person = { userId: number, name: string }
 type Request = { from: Person, to: Person }
 
-local TipNews = {}
+local tipped = Instance.new("BindableEvent")
+
+local TipNews = { Tipped = tipped.Event }
 
 local requests: { [string]: Request } = {}
 local settled: { [string]: number } = {}
@@ -24,6 +26,7 @@ local function announce(id: string)
 	requests[id] = nil
 	settled[id] = nil
 	tippedRemote:FireAllClients({ from = request.from, to = request.to, amount = amount })
+	tipped:Fire(request.to.userId, amount)
 end
 
 function TipNews.requested(id: string, from: Player, to: Player)

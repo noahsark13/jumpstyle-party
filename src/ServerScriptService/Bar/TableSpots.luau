@@ -1,10 +1,12 @@
 --!strict
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Config.BottleService).Tables
+local BottleService = require(ReplicatedStorage.Config.BottleService)
 local Placement = require(ReplicatedStorage.Bar.Placement)
 local TableShare = require(ReplicatedStorage.Bar.TableShare)
 
+local Config = BottleService.Tables
 local EDGE_CELLS = 4
 
 type Cell = { position: Vector3, edge: number }
@@ -110,6 +112,25 @@ local function tableFor(seat: Seat): Table?
 	return nil
 end
 
+local function assignStanding()
+	for _, top in CollectionService:GetTagged(BottleService.Standing.tag) do
+		if top:IsA("BasePart") then
+			local x, z = snap(top.Position.X), snap(top.Position.Z)
+			local hit = probe(x, z, top.Position.Y + Config.headroom, Config.headroom + Config.below)
+			if hit then
+				local height = hit.Position.Y
+				local spot = tableByCell[`{x}/{z}/{math.round(height)}`]
+				if not spot then
+					spot = fill(x, z, height)
+					table.insert(tables, spot)
+				end
+				top:SetAttribute(TableShare.ATTRIBUTE, spot.id)
+			end
+			task.wait()
+		end
+	end
+end
+
 function TableSpots.assign(seats: { Instance })
 	local groups: { [string]: { Seat } } = {}
 	for _, seat in seats do
@@ -140,6 +161,7 @@ function TableSpots.assign(seats: { Instance })
 		end
 		task.wait()
 	end
+	assignStanding()
 end
 
 function TableSpots.get(id: number): Table?

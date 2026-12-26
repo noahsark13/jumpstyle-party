@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Profiles"))
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local BlockedUsers = require(script.Parent:WaitForChild("BlockedUsers"))
 local Reports = require(ReplicatedStorage.Config:WaitForChild("Reports"))
@@ -55,6 +56,7 @@ local editing = false
 local sending = false
 local noticeId = 0
 local choosingTip = false
+local jarWatch: RBXScriptConnection? = nil
 
 local function viewing(): number?
 	return gui:GetAttribute("Viewing") :: number?
@@ -190,10 +192,12 @@ end
 
 local function drawPassFoot()
 	local other = shown ~= nil and shown.userId ~= player.UserId
-	tipButton.Visible = other and not choosingTip
-	tipAmounts.Visible = other and choosingTip
-	barcode.Visible = not other
-	if other and choosingTip then
+	local owner = if other then Players:GetPlayerByUserId(shown.userId) else nil
+	local canTip = owner ~= nil and owner:GetAttribute(Config.Tips.JarAttribute) ~= nil
+	tipButton.Visible = canTip and not choosingTip
+	tipAmounts.Visible = canTip and choosingTip
+	barcode.Visible = not canTip
+	if canTip and choosingTip then
 		pass.Since.Text = "NEEDS ROBLOX PLUS. THEY GET 90%"
 	elseif shown then
 		pass.Since.Text = `MEMBER SINCE {string.upper(os.date("%b %Y", shown.since) :: string)}`
@@ -302,6 +306,14 @@ gui:GetAttributeChangedSignal("Viewing"):Connect(function()
 	commentBox.Text = ""
 	say(nil)
 	panel.Visible = id ~= nil
+	if jarWatch then
+		jarWatch:Disconnect()
+		jarWatch = nil
+	end
+	local owner = if id then Players:GetPlayerByUserId(id) else nil
+	if owner then
+		jarWatch = owner:GetAttributeChangedSignal(Config.Tips.JarAttribute):Connect(drawPassFoot)
+	end
 	local selected = GuiService.SelectedObject
 	if id then
 		blank(id)
@@ -412,7 +424,7 @@ Players.PlayerRemoving:Connect(function(left)
 end)
 
 local function fitScreen()
-	local fit = gui.AbsoluteSize / FULL_SIZE
+	local fit = Headset.room(gui) / FULL_SIZE
 	scale.Scale = math.min(LARGEST, fit.X, fit.Y)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)

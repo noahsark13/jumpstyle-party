@@ -7,6 +7,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Wear)
 local Design = require(ReplicatedStorage.Wear.Design)
+local Grants = require(ServerScriptService.Shop.Grants)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 local Purchases = require(ServerScriptService.Shop.Purchases)
@@ -208,6 +209,14 @@ function Verbs.Place(player: Player, closet: Closet, at: any, index: any): (bool
 	return true, nil
 end
 
+function Verbs.TakeOff(player: Player, closet: Closet): (boolean, string?)
+	for _, piece in closet.wear.pieces do
+		piece.at = ""
+	end
+	publish(player, closet)
+	return true, nil
+end
+
 requestRemote.OnServerInvoke = function(player: Player, verb: any, subject: any, index: any): (boolean, string?)
 	local closet = closets[player]
 	local act = type(verb) == "string" and Verbs[verb]
@@ -297,6 +306,19 @@ for _, kind in Config.Order do
 			return deliver(player, key, kind)
 		end)
 	end
+end
+
+for _, kind in Config.Order do
+	Grants.add(kind, Config.Kinds[kind].Name, function(player: Player, id: string): (boolean, string?)
+		local closet = closets[player]
+		if not closet then
+			return false, `{player.DisplayName}'s save hasn't loaded`
+		elseif #closet.wear.pieces >= Config.MostOwned then
+			return false, `{player.DisplayName} can't own any more wearables`
+		end
+		grant(player, closet, Design.starter(id))
+		return true, nil
+	end)
 end
 
 Players.PlayerAdded:Connect(welcome)

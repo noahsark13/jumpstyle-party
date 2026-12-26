@@ -3,6 +3,7 @@ return {
 	TitleFadeSeconds = 1.2,
 	SkipFadeSeconds = 0.35,
 	StreetWaitSeconds = 20,
+	WarningWaitSeconds = 30,
 	FillWaitSeconds = 6,
 	SettingsWaitSeconds = 6,
 	ClubWaitSeconds = 12,
