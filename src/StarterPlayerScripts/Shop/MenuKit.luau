@@ -1,8 +1,10 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
+local HudButtons = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("HudButtons"))
 
 local WHITE = Color3.fromRGB(245, 245, 247)
 local DARK = Color3.fromRGB(26, 24, 34)
@@ -10,7 +12,17 @@ local DIMMED = 0.72
 local DEEPEN = 0.35
 local MARGIN = 24
 local FRONT_ORDER = 6
-local BIG_MENUS = { "ShopMenu", "InventoryMenu", "Music" }
+local TUCK = TweenInfo.new(HudButtons.TuckSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local BIG_MENUS = {
+	"ShopMenu",
+	"InventoryMenu",
+	"PhotoAlbum",
+	"Music",
+	"Goals",
+	"Leaders",
+	"DailyReward",
+	"GroupReward",
+}
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -25,9 +37,19 @@ function MenuKit.isReady(): boolean
 	return not player:GetAttribute("PassedOut")
 		and not player:GetAttribute("GameView")
 		and not player:GetAttribute("CameraUp")
+		and not player:GetAttribute("BoothView")
 		and not gamesHand.Visible
 		and not gamesPanel.Visible
 		and not drinkMenu:GetAttribute("Open")
+end
+
+function MenuKit.isAnyOpen(): boolean
+	for _, name in BIG_MENUS do
+		if playerGui:WaitForChild(name):GetAttribute("Open") then
+			return true
+		end
+	end
+	return false
 end
 
 function MenuKit.setButton(button: TextButton, text: string, ready: boolean)
@@ -78,12 +100,19 @@ end
 
 function MenuKit.dock(button: GuiButton)
 	local corner = button.Position
-	local function place()
-		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		button.Position = if touch then button:GetAttribute("TouchPosition") else corner
+	local function wanted(): UDim2
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+			return corner
+		end
+		local tuck = if player:GetAttribute("HudTucked") then HudButtons.TuckDistance else 0
+		return button:GetAttribute("TouchPosition") - UDim2.fromOffset(tuck, 0)
 	end
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(place)
-	place()
+	local function slide()
+		TweenService:Create(button, TUCK, { Position = wanted() }):Play()
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(slide)
+	player:GetAttributeChangedSignal("HudTucked"):Connect(slide)
+	button.Position = wanted()
 end
 
 return MenuKit

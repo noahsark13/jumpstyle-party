@@ -12,6 +12,7 @@ local PoolSim = require(ReplicatedStorage.PitGames.PoolSim)
 
 local P = Config.Pool
 local FOCUS_ATTRIBUTE = "GameFocus"
+local HEADROOM_ATTRIBUTE = "CameraHeadroom"
 local R = P.BallRadius
 
 local PoolView = {}
@@ -192,14 +193,17 @@ function PoolView:camera()
 	local free = math.max(size.Y - top - P.ScreenBottom, 1)
 	local wide = math.max(size.X - P.ScreenSide * 2, 1)
 	local perPixel = math.max(P.RailZ * 2 / free, P.RailX * 2 / wide)
-	local height = perPixel * size.Y / 2 / half
+	local halfView = perPixel * size.Y / 2
+	local headroom = model:GetAttribute(HEADROOM_ATTRIBUTE)
+	local height = if headroom then math.min(halfView / half, headroom) else halfView / half
+	local fov = math.deg(math.atan(halfView / height)) * 2
 	local lift = pivot.LookVector * perPixel * (top + free / 2 - size.Y / 2)
 	if self.cleared ~= height then
 		self.cleared = height
 		self:clearView(height)
 	end
 	local centre = pivot.Position + pivot.UpVector * P.BallHeight
-	return CFrame.fromMatrix(centre + lift + pivot.UpVector * height, pivot.RightVector, pivot.LookVector), P.CameraFov
+	return CFrame.fromMatrix(centre + lift + pivot.UpVector * height, pivot.RightVector, pivot.LookVector), fov
 end
 
 function PoolView:tableLocal(position: Vector2): Vector2?

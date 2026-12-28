@@ -16,6 +16,8 @@ export type Comment = { id: number, by: number, at: number, text: string }
 export type SavedCamera = { look: string, shots: number, away: boolean? }
 export type Wear = { pieces: { any }, waiting: { [string]: any }? }
 export type Party = { away: { [string]: boolean }, signs: { [string]: any }, wanted: { [string]: string } }
+export type Quest = { id: string, from: number, claimed: boolean }
+export type Goals = { day: number, quests: { Quest }, claimed: { [string]: number } }
 export type Data = {
 	schemaVersion: number,
 	since: number,
@@ -28,11 +30,14 @@ export type Data = {
 	receipts: { string },
 	cash: number,
 	cashDay: number,
+	loginStreak: number,
+	goals: Goals,
 	cameras: { SavedCamera },
 	cameraGift: boolean,
 	partyItems: { [string]: number },
 	party: Party,
 	wear: Wear,
+	title: string,
 }
 export type Session = {
 	data: Data,
@@ -64,11 +69,14 @@ local function blank(): Data
 		receipts = {},
 		cash = 0,
 		cashDay = 0,
+		loginStreak = 0,
+		goals = { day = 0, quests = {}, claimed = {} },
 		cameras = {},
 		cameraGift = false,
 		partyItems = {},
 		party = { away = {}, signs = {}, wanted = {} },
 		wear = { pieces = {}, waiting = {} },
+		title = "",
 	}
 end
 
@@ -200,13 +208,34 @@ function Profiles.changeCash(player: Player, amount: number): number?
 	return data.cash
 end
 
-function Profiles.claimDay(player: Player, day: number): boolean
+function Profiles.loginOf(player: Player, day: number): (number?, boolean)
 	local data = loadedData(player)
-	if not data or data.cashDay >= day then
-		return false
+	if not data then
+		return nil, false
+	end
+	return if data.cashDay >= day - 1 then data.loginStreak else 0, data.cashDay < day
+end
+
+function Profiles.claimDay(player: Player, day: number): number?
+	local data = loadedData(player)
+	local streak, ready = Profiles.loginOf(player, day)
+	if not data or not streak or not ready then
+		return nil
 	end
 	data.cashDay = day
-	return true
+	data.loginStreak = streak + 1
+	data.stats.BestStreak = math.max(data.stats.BestStreak or 0, data.loginStreak)
+	return data.loginStreak
+end
+
+function Profiles.goalsOf(player: Player): Goals?
+	local data = loadedData(player)
+	return data and data.goals
+end
+
+function Profiles.statsOf(player: Player): { [string]: number }?
+	local data = loadedData(player)
+	return data and data.stats
 end
 
 function Profiles.isLoaded(player: Player): boolean
@@ -238,6 +267,18 @@ end
 function Profiles.wearOf(player: Player): Wear?
 	local data = loadedData(player)
 	return data and data.wear
+end
+
+function Profiles.titleOf(player: Player): string?
+	local data = loadedData(player)
+	return data and data.title
+end
+
+function Profiles.setTitle(player: Player, title: string)
+	local data = loadedData(player)
+	if data then
+		data.title = title
+	end
 end
 
 function Profiles.save(player: Player)

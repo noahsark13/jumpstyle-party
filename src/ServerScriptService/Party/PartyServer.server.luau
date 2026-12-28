@@ -59,12 +59,12 @@ local function publish(player: Player, bag: Bag)
 	player:SetAttribute("PartyOwned", HttpService:JSONEncode(owned))
 end
 
-local function wave(player: Player, bag: Bag, item: Item)
+local function holdUp(player: Player, bag: Bag, item: Item)
 	local tool = item.tool
 	local now = os.clock()
 	if not tool or tool.Parent ~= player.Character or now - bag.actedAt < Config.ActionGap then
 		return
-	elseif makeOf(item.id).armsDown or (Config.Items[item.id].Make == "Sign" and not item.words) then
+	elseif not makeOf(item.id).raises or not item.words then
 		return
 	end
 	bag.actedAt = now
@@ -90,7 +90,7 @@ local function makeTool(player: Player, bag: Bag, item: Item): Tool
 		HandDrinks.attach(player, tool, ingredient)
 	else
 		tool.Activated:Connect(function()
-			wave(player, bag, item)
+			holdUp(player, bag, item)
 		end)
 	end
 	return tool

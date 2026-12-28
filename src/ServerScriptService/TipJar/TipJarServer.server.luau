@@ -153,7 +153,9 @@ local function setDown(player: Player, jar: Jar, position: unknown)
 	if not surface then
 		noticeRemote:FireClient(player, "SetAtTable")
 		return
-	elseif not Placement.isFree(surface, Config.Radius, Placement.obstacles()) then
+	end
+	surface = Placement.centered(surface, Config.Radius)
+	if not Placement.isFree(surface, Config.Radius, Placement.obstacles()) then
 		noticeRemote:FireClient(player, "NoRoom")
 		return
 	end

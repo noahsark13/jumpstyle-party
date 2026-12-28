@@ -1,4 +1,3 @@
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
@@ -36,7 +35,7 @@ function Tipsy:aim(): Vector2
 end
 
 function Tipsy:camera(): CFrame
-	if GuiService.ReducedMotionEnabled or not PlayerSettings.get("CameraMovement") then
+	if PlayerSettings.isStill() then
 		return CFrame.identity
 	end
 	local clock = self.clock
@@ -48,7 +47,7 @@ function Tipsy:camera(): CFrame
 end
 
 function Tipsy:blur(): number
-	local pulse = 0.5 + 0.5 * math.sin(self.clock / T.BlurSeconds * TAU)
+	local pulse = if PlayerSettings.isStill() then 0 else 0.5 + 0.5 * math.sin(self.clock / T.BlurSeconds * TAU)
 	return T.Blur * (T.BlurLow + (1 - T.BlurLow) * pulse) * self.share
 end
 

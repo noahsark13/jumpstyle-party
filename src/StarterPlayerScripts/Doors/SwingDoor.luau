@@ -13,8 +13,12 @@ local SwingDoor = {}
 
 function SwingDoor.bind(door: Instance, swing: Swing, canOpen: ((Player) -> boolean)?)
 	local center = door:WaitForChild("Blocker") :: BasePart
+	local hinges = { { name = "LeafL", turn = 1 } }
+	if not door:GetAttribute("SingleLeaf") then
+		table.insert(hinges, { name = "LeafR", turn = -1 })
+	end
 	local leaves = {}
-	for _, hinge in { { name = "LeafL", turn = 1 }, { name = "LeafR", turn = -1 } } do
+	for _, hinge in hinges do
 		local model = door:WaitForChild(hinge.name) :: Model
 		table.insert(leaves, { model = model, turn = hinge.turn, closed = model:GetPivot() })
 	end

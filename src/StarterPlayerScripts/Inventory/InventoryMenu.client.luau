@@ -9,6 +9,7 @@ local CameraItems = require(script.Parent.CameraItems)
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Inventory"))
 local PartyConfig = require(ReplicatedStorage.Config:WaitForChild("Party"))
 local PartyItems = require(script.Parent.PartyItems)
+local TitleItems = require(script.Parent.TitleItems)
 local WearConfig = require(ReplicatedStorage.Config:WaitForChild("Wear"))
 local WearItems = require(script.Parent.WearItems)
 
@@ -30,7 +31,7 @@ local TURN_MOST = 0.6
 local ALL = "All"
 local KEY_ACTION = "InventoryToggle"
 local KEY_PRIORITY = Enum.ContextActionPriority.High.Value
-local SOURCES = { WearItems, PartyItems, JarItems, CameraItems }
+local SOURCES = { WearItems, PartyItems, JarItems, CameraItems, TitleItems }
 
 type Card = { button: TextButton, item: any, drawn: boolean }
 

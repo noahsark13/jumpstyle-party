@@ -125,7 +125,8 @@ end
 local function watch(character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	local function update()
-		local seated = humanoid.SeatPart ~= nil or player:GetAttribute("Down") or player:GetAttribute("Carrying")
+		local isLimp = player:GetAttribute("Down") and not player:GetAttribute("Crawling")
+		local seated = humanoid.SeatPart ~= nil or isLimp or player:GetAttribute("Carrying")
 		for _, seat in seats:GetChildren() do
 			local prompt = seat:FindFirstChild(Config.Name)
 			if prompt then
@@ -136,6 +137,7 @@ local function watch(character: Model)
 	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(update)
 	local signals = {
 		player:GetAttributeChangedSignal("Down"):Connect(update),
+		player:GetAttributeChangedSignal("Crawling"):Connect(update),
 		player:GetAttributeChangedSignal("Carrying"):Connect(update),
 	}
 	character.Destroying:Once(function()

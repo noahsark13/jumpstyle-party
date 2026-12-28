@@ -106,12 +106,12 @@ local function bindSlider(row, key: string)
 	return row.Less
 end
 
-local function bindSwitch(row, key: string)
+local function bindSwitch(row, key: string, inverted: boolean)
 	row.Activated:Connect(function()
 		change(key, not PlayerSettings.get(key))
 	end)
 	PlayerSettings.observe(key, function()
-		local on = PlayerSettings.get(key)
+		local on = PlayerSettings.get(key) ~= inverted
 		TweenService:Create(row.Switch, SWITCH_TWEEN, { BackgroundColor3 = if on then ON else OFF }):Play()
 		TweenService:Create(row.Switch.Knob, SWITCH_TWEEN, { Position = if on then KNOB_ON else KNOB_OFF }):Play()
 	end)
@@ -127,7 +127,9 @@ for index, item in Config.Items do
 	row.LayoutOrder = index
 	row.Title.Text = item.name
 	row.Parent = rows
-	local button = if item.kind == "slider" then bindSlider(row, item.key) else bindSwitch(row, item.key)
+	local button = if item.kind == "slider"
+		then bindSlider(row, item.key)
+		else bindSwitch(row, item.key, item.inverted == true)
 	firstButton = firstButton or button
 	if item.vr ~= nil then
 		row.Visible = item.vr == Headset.on()

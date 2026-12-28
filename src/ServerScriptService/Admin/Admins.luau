@@ -1,5 +1,6 @@
 --!strict
 local Config = require(script.Parent.AdminConfig)
+local Ranks = require(script.Parent.Ranks)
 
 local Admins = {}
 
@@ -14,20 +15,11 @@ function Admins.learn(player: Player): boolean
 		known[player] = true
 		return true
 	end
-	for _ = 1, Config.RankAttempts do
-		local ok, rank = pcall(function()
-			return player:GetRankInGroupAsync(Config.GroupId)
-		end)
-		if not player.Parent then
-			return false
-		elseif ok then
-			known[player] = rank >= Config.LeastRank
-			return known[player]
-		end
-		warn(`[Admin] Group check failed: {rank}`)
-		task.wait(Config.RankRetrySeconds)
+	local rank = Ranks.get(player)
+	if rank then
+		known[player] = rank >= Config.LeastRank
 	end
-	return false
+	return known[player] == true
 end
 
 function Admins.forget(player: Player)

@@ -143,6 +143,15 @@ function WindowFrame.place(self, position: Vector2)
 	self:refit()
 end
 
+function WindowFrame.setLeast(self, least: Vector2)
+	if least == self.minSize then
+		return
+	end
+	self.wantedSize += least - self.minSize
+	self.minSize = least
+	self:refit()
+end
+
 function WindowFrame.setInUse(self, inUse: boolean)
 	self:stopSlide()
 	self.inUse = inUse

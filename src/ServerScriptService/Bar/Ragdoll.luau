@@ -3,6 +3,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Config.DrunkBody)
 
@@ -10,6 +11,7 @@ local Groups = Config.Groups
 
 local ROOT_JOINT = "Root"
 local ROOT_PART = "HumanoidRootPart"
+local CORE = { "Head", "UpperTorso", "LowerTorso" }
 
 local Ragdoll = {}
 
@@ -21,7 +23,10 @@ local function groupOf(character: Model, part: BasePart): string
 	if limp[character] then
 		return Groups.limp
 	end
-	return if soft[character] and part.Name ~= ROOT_PART then Groups.soft else Groups.standing
+	if not soft[character] then
+		return Groups.standing
+	end
+	return if part.Name == ROOT_PART then Groups.core else Groups.soft
 end
 
 local function setGroups(character: Model)
@@ -95,6 +100,22 @@ function Ragdoll.stop(character: Model)
 	end
 end
 
+local function isInside(character: Model): boolean
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true
+	params.MaxParts = 1
+	for _, name in CORE do
+		local part = character:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			if #Workspace:GetPartsInPart(part, params) > 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function Ragdoll.harden(character: Model)
 	if not soft[character] then
 		return
@@ -102,6 +123,9 @@ function Ragdoll.harden(character: Model)
 	local mark = os.clock()
 	soft[character] = mark
 	task.delay(Config.Fall.softSeconds, function()
+		while soft[character] == mark and character.Parent and isInside(character) do
+			task.wait(Config.Fall.clearSeconds)
+		end
 		if soft[character] == mark and not limp[character] then
 			soft[character] = nil
 			setGroups(character)
@@ -140,7 +164,11 @@ end
 PhysicsService:RegisterCollisionGroup(Groups.standing)
 PhysicsService:RegisterCollisionGroup(Groups.limp)
 PhysicsService:RegisterCollisionGroup(Groups.soft)
+PhysicsService:RegisterCollisionGroup(Groups.core)
 PhysicsService:CollisionGroupSetCollidable(Groups.standing, Groups.limp, false)
+for _, group in { Groups.standing, Groups.limp, Groups.core } do
+	PhysicsService:CollisionGroupSetCollidable(Groups.core, group, false)
+end
 for _, group in PhysicsService:GetRegisteredCollisionGroups() do
 	PhysicsService:CollisionGroupSetCollidable(Groups.soft, group.name, false)
 end

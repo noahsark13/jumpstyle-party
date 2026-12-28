@@ -12,6 +12,9 @@ local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 export type Reply = { ok: boolean, message: string, client: string? }
 
+local GUEST = "OfficeGuest"
+local PASSES_OFF = "PassesOff"
+
 local Commands = {}
 
 local function reply(ok: boolean, message: string): Reply
@@ -135,6 +138,40 @@ function Run.sober(_, targets)
 		Drunkenness.soberUp(target)
 		return nil
 	end, "%s sobered up")
+end
+
+function Run.guest(_, targets)
+	local isAdding = false
+	for _, target in targets do
+		isAdding = isAdding or target:GetAttribute(GUEST) ~= true
+	end
+	return each(targets, function(target)
+		target:SetAttribute(GUEST, if isAdding then true else nil)
+		return nil
+	end, if isAdding then "%s can come into your office" else "%s can't come into your office any more")
+end
+
+function Run.passes(admin)
+	local kept = admin:GetAttribute(PASSES_OFF) :: string?
+	if kept then
+		for _, pass in string.split(kept, ",") do
+			admin:SetAttribute(pass, true)
+		end
+		admin:SetAttribute(PASSES_OFF, nil)
+		return reply(true, "Your passes are back on")
+	end
+	local owned = {}
+	for _, pass in Config.TestPasses do
+		if admin:GetAttribute(pass) then
+			table.insert(owned, pass)
+			admin:SetAttribute(pass, nil)
+		end
+	end
+	if #owned == 0 then
+		return reply(false, "You have no passes to turn off")
+	end
+	admin:SetAttribute(PASSES_OFF, table.concat(owned, ","))
+	return reply(true, "Your passes are off")
 end
 
 function Run.respawn(_, targets)

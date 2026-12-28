@@ -8,7 +8,6 @@ local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local BALANCE_ATTRIBUTE = "Cash"
 local DOUBLE_ATTRIBUTE = "DoubleCash"
-local DAY_SECONDS = 86400
 
 local changedRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Cash_Changed") :: RemoteEvent
 
@@ -99,9 +98,6 @@ function Cash.welcome(player: Player)
 		return
 	end
 	player:SetAttribute(BALANCE_ATTRIBUTE, balance)
-	if Profiles.claimDay(player, os.time() // DAY_SECONDS) then
-		lump(player, "Daily")
-	end
 end
 
 function Cash.forget(player: Player)

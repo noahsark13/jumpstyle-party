@@ -1,3 +1,4 @@
 return {
-	{ name = "Monstercat", all = true },
+	{ name = "Monstercat", label = "Monstercat" },
+	{ name = "House", label = "House" },
 }

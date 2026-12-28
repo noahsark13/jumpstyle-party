@@ -1,4 +1,3 @@
-local AssetService = game:GetService("AssetService")
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -7,6 +6,7 @@ local DeckConfig = require(RS:WaitForChild("Config"):WaitForChild("DJ")).Deck
 local BoothTheme = require(script.Parent:WaitForChild("BoothTheme"))
 local ClubAccent = require(RS:WaitForChild("Lighting"):WaitForChild("ClubAccent"))
 local CrateBrowser = require(script.Parent:WaitForChild("CrateBrowser"))
+local ScrollWave = require(RS:WaitForChild("DJ"):WaitForChild("ScrollWave"))
 local Slider = require(script.Parent:WaitForChild("Slider"))
 local Waveforms = require(RS:WaitForChild("DJ"):WaitForChild("Waveforms"))
 local Colors = BoothTheme.Colors
@@ -214,33 +214,10 @@ local function fmtTime(sec)
 	return string.format("%d:%02d", m, s)
 end
 
-local waveformAvailable = nil
-local function probeWaveformAPI()
-	if waveformAvailable ~= nil then
-		return waveformAvailable
-	end
-	local ok = pcall(function()
-		local img = AssetService:CreateEditableImage({ Size = Vector2.new(2, 2) })
-		if not img then
-			error("nil image")
-		end
-		local b = buffer.create(2 * 2 * 4)
-		img:WritePixelsBuffer(Vector2.zero, Vector2.new(2, 2), b)
-	end)
-	waveformAvailable = ok
-	if not waveformAvailable then
-		warn(
-			'[DJ] EditableImage API unavailable. Enable "Allow Mesh & Image APIs" '
-				.. "in Experience Settings → Security (requires ID verification). Falling back to a basic bar."
-		)
-	end
-	return waveformAvailable
-end
-
 local waveFrameSize = root:WaitForChild("Deck1"):WaitForChild("TrackInfo"):WaitForChild("Waveform").Size
 local WAVE_W = waveFrameSize.X.Offset
 local WAVE_H = waveFrameSize.Y.Offset
-local WINDOW_SECONDS = 24
+local WINDOW_SECONDS = ScrollWave.WindowSeconds
 
 local waveData = {}
 
@@ -266,17 +243,8 @@ local function ensureWaveImage(deckIdx, panel)
 	wd.assetId = nil
 	wd.scrubRel = nil
 
-	if probeWaveformAPI() then
-		local img = AssetService:CreateEditableImage({ Size = Vector2.new(WAVE_W, WAVE_H) })
-		if img then
-			label.ImageContent = Content.fromObject(img)
-			wd.img = img
-		else
-			wd.fallback = true
-		end
-	else
-		wd.fallback = true
-	end
+	wd.img = ScrollWave.new(label, WAVE_W, WAVE_H, COL_BG)
+	wd.fallback = wd.img == nil
 
 	if wd.fallback then
 		local fill = wave:WaitForChild("FallbackFill")
@@ -289,21 +257,6 @@ local function ensureWaveImage(deckIdx, panel)
 
 	waveData[deckIdx] = wd
 	return wd
-end
-
-local function clearImage()
-	local buf = buffer.create(WAVE_W * WAVE_H * 4)
-	local r = math.floor(COL_BG.R * 255)
-	local g = math.floor(COL_BG.G * 255)
-	local b = math.floor(COL_BG.B * 255)
-	for i = 0, WAVE_W * WAVE_H - 1 do
-		local o = i * 4
-		buffer.writeu8(buf, o, r)
-		buffer.writeu8(buf, o + 1, g)
-		buffer.writeu8(buf, o + 2, b)
-		buffer.writeu8(buf, o + 3, 255)
-	end
-	return buf
 end
 
 local function setLoadingText(wd, text)
@@ -321,7 +274,7 @@ local function requestDeckWaveform(deckIdx, focusTime)
 end
 
 local function preloadLibrary()
-	if not probeWaveformAPI() then
+	if not ScrollWave.isAvailable() then
 		return
 	end
 	for _, track in browser.library() do
@@ -340,52 +293,7 @@ local function renderWaveform(deckIdx, playRel, entry)
 	if not wd.img or not entry then
 		return
 	end
-	local samples = entry.samples
-	local rate = Waveforms.SamplesPerSecond
-	local dur = wd.duration
-	local lastSample = math.max(1, math.ceil(dur * rate))
-
-	local buf = clearImage()
-	local centerTime = playRel * dur
-	local midX = WAVE_W / 2
-	local accent = ClubAccent.get()
-
-	for x = 0, WAVE_W - 1 do
-		local tLeft = centerTime + (x / WAVE_W - 0.5) * WINDOW_SECONDS
-		local tRight = centerTime + ((x + 1) / WAVE_W - 0.5) * WINDOW_SECONDS
-		if tRight >= 0 and tLeft <= dur then
-			local s0 = math.clamp(math.floor(tLeft * rate) + 1, 1, lastSample)
-			local s1 = math.clamp(math.floor(tRight * rate) + 1, 1, lastSample)
-			local peak = 0
-			local hasData = false
-			for si = s0, s1 do
-				local a = samples[si]
-				if a then
-					hasData = true
-					a = math.abs(a)
-					if a > peak then
-						peak = a
-					end
-				end
-			end
-			if hasData then
-				local barH = math.clamp(math.floor(peak * WAVE_H + 0.5), 1, WAVE_H)
-				local yTop = math.floor((WAVE_H - barH) / 2)
-				local col = if x <= midX then accent else COL_WAVE
-				local cr = math.floor(col.R * 255)
-				local cg = math.floor(col.G * 255)
-				local cb = math.floor(col.B * 255)
-				for y = yTop, yTop + barH - 1 do
-					local o = (y * WAVE_W + x) * 4
-					buffer.writeu8(buf, o, cr)
-					buffer.writeu8(buf, o + 1, cg)
-					buffer.writeu8(buf, o + 2, cb)
-					buffer.writeu8(buf, o + 3, 255)
-				end
-			end
-		end
-	end
-	wd.img:WritePixelsBuffer(Vector2.zero, Vector2.new(WAVE_W, WAVE_H), buf)
+	wd.img:draw(entry, wd.duration, playRel * wd.duration, ClubAccent.get(), COL_WAVE)
 end
 
 local function bindSeekBar(panel, deckIdx)

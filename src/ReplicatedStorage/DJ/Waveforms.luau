@@ -1,7 +1,8 @@
 --!strict
-local CHUNK_SECONDS = 30
+local CHUNK_SECONDS = 10
 local SAMPLES_PER_SECOND = 32
-local MAX_ACTIVE_JOBS = 8
+local MAX_ACTIVE_JOBS = 1
+local REST_SECONDS = 0.1
 local READY_TIMEOUT_SECONDS = 12
 local READY_POLL_SECONDS = 0.05
 
@@ -155,6 +156,7 @@ pump = function()
 			else
 				prepare(entry)
 			end
+			task.wait(REST_SECONDS)
 			activeJobs -= 1
 			pump()
 		end)

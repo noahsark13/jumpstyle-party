@@ -7,13 +7,31 @@ local SteadyBody = require(script.Parent.Parent:WaitForChild("Character"):WaitFo
 local WEIGHT_OFF = 0.01
 local SIDES = { "Right", "Left" }
 
-type Arm =
-	{ control: IKControl, wrist: Attachment, knuckles: number, goal: Attachment, weight: number, wanted: boolean }
+type Arm = {
+	control: IKControl,
+	joint: AnimationConstraint?,
+	wrist: Attachment,
+	knuckles: number,
+	goal: Attachment,
+	weight: number,
+	wanted: boolean,
+}
 type Reach = { arms: { [string]: Arm }, humanoid: Humanoid }
 
 local ArmReach = {}
 
 local reaches: { [Model]: Reach } = {}
+
+local function isLimp(arm: Arm): boolean
+	return arm.joint ~= nil and not arm.joint.Enabled
+end
+
+local function letGo(arm: Arm)
+	arm.weight = 0
+	arm.wanted = false
+	arm.control.Weight = 0
+	arm.control.Enabled = false
+end
 
 local function makeArm(character: Model, humanoid: Humanoid, side: string): Arm?
 	local upper = character:FindFirstChild(side .. "UpperArm")
@@ -41,7 +59,25 @@ local function makeArm(character: Model, humanoid: Humanoid, side: string): Arm?
 	control.Weight = 0
 	control.Enabled = false
 	control.Parent = humanoid
-	return { control = control, wrist = wrist, knuckles = knuckles, goal = goal, weight = 0, wanted = false }
+	local shoulder = upper:FindFirstChild(side .. "Shoulder")
+	local joint = if shoulder and shoulder:IsA("AnimationConstraint") then shoulder else nil
+	local arm: Arm = {
+		control = control,
+		joint = joint,
+		wrist = wrist,
+		knuckles = knuckles,
+		goal = goal,
+		weight = 0,
+		wanted = false,
+	}
+	if joint then
+		joint:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if isLimp(arm) then
+				letGo(arm)
+			end
+		end)
+	end
+	return arm
 end
 
 local function forget(character: Model)
@@ -81,7 +117,7 @@ end
 function ArmReach.to(character: Model, side: string, position: Vector3, depth: number)
 	local reach = reachOf(character)
 	local arm = reach and reach.arms[side]
-	if arm then
+	if arm and not isLimp(arm) then
 		arm.wanted = true
 		SteadyBody.hold(character)
 		local hand = arm.wrist.Parent :: BasePart
@@ -114,7 +150,9 @@ function ArmReach.step(dt: number)
 			continue
 		end
 		for _, arm in reach.arms do
-			if arm.wanted or arm.weight > 0 then
+			if isLimp(arm) then
+				letGo(arm)
+			elseif arm.wanted or arm.weight > 0 then
 				arm.weight += ((if arm.wanted then 1 else 0) - arm.weight) * alpha
 				if not arm.wanted and arm.weight < WEIGHT_OFF then
 					arm.weight = 0

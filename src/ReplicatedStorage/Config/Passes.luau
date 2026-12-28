@@ -5,9 +5,8 @@ return {
 		PassId = 2133566601,
 		Icon = "rbxassetid://89906013281413",
 		Name = "VIP",
-		About = "Red Lounge, backstage and a gold name tag",
+		About = "Red Lounge, backstage and the VIP title",
 		Accent = { rgb(255, 205, 104), rgb(168, 34, 62) },
-		DoorText = "VIP only",
 		Tag = {
 			SweepSeconds = 1.6,
 			SweepGap = 2.6,

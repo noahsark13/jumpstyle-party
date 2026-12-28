@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local AutoDJ = require(script.Parent.AutoDJ)
 local DJConfig = require(ReplicatedStorage.Config.DJ)
@@ -10,8 +11,10 @@ local DECKS = { 1, 2 }
 local SimpleDJ = {}
 
 local tone = { bass = 0, treble = 0 }
-local sweep = { token = 0, endsAt = 0, readyAt = 0 }
-local echo = { token = 0, endsAt = 0, readyAt = 0 }
+local volume = 0
+local sweep = { on = false, phase = 0, depth = 0 }
+local echoing = false
+local sweeping: RBXScriptConnection? = nil
 local lastQueueAt = 0
 
 local function isFiniteNumber(value: any): boolean
@@ -35,6 +38,11 @@ local function applyTone()
 	end)
 end
 
+local function setVolume(decibels: number)
+	volume = math.clamp(decibels, Config.QuietestDb, Config.LoudestDb)
+	DJSystem.SetMasterGain(volume)
+end
+
 local function setFilter(value: number)
 	onBothDecks(function(deck)
 		DJSystem.SetFilter(deck, value)
@@ -47,16 +55,24 @@ local function setEcho(level: number)
 	end)
 end
 
-local function begin(effect, beats: number): (boolean, number, number)
-	local now = os.clock()
-	if now < effect.readyAt then
-		return false, 0, 0
+local function endSweep()
+	if sweeping then
+		sweeping:Disconnect()
+		sweeping = nil
 	end
-	local length = beatsToSeconds(beats)
-	effect.token += 1
-	effect.endsAt = now + length
-	effect.readyAt = effect.endsAt + Config.EffectCooldownSeconds
-	return true, effect.token, length
+	sweep.on, sweep.phase, sweep.depth = false, 0, 0
+	setFilter(0)
+end
+
+local function stepSweep(dt: number)
+	local fade = dt / Config.SweepFadeSeconds
+	sweep.depth = math.clamp(sweep.depth + (if sweep.on then fade else -fade), 0, 1)
+	if sweep.depth <= 0 then
+		endSweep()
+		return
+	end
+	sweep.phase = (sweep.phase + dt / beatsToSeconds(Config.SweepBeats)) % 1
+	setFilter(-Config.SweepDepth * sweep.depth * math.sin(math.pi * sweep.phase))
 end
 
 local actions = {
@@ -83,35 +99,20 @@ local actions = {
 			applyTone()
 		end
 	end,
-	Sweep = function()
-		local started, token, length = begin(sweep, Config.SweepBeats)
-		if not started then
-			return
+	SetVolume = function(_, args)
+		if isFiniteNumber(args.volume) then
+			setVolume(args.volume)
 		end
-		local startedAt = os.clock()
-		task.spawn(function()
-			while sweep.token == token do
-				local progress = (os.clock() - startedAt) / length
-				if progress >= 1 then
-					setFilter(0)
-					return
-				end
-				setFilter(-Config.SweepDepth * math.sin(math.pi * progress))
-				task.wait()
-			end
-		end)
+	end,
+	Sweep = function()
+		sweep.on = not sweep.on
+		if sweep.on and not sweeping then
+			sweeping = RunService.Heartbeat:Connect(stepSweep)
+		end
 	end,
 	Echo = function()
-		local started, token, length = begin(echo, Config.EchoBeats)
-		if not started then
-			return
-		end
-		setEcho(Config.EchoLevel)
-		task.delay(length, function()
-			if echo.token == token then
-				setEcho(0)
-			end
-		end)
+		echoing = not echoing
+		setEcho(if echoing then Config.EchoLevel else 0)
 	end,
 }
 
@@ -123,18 +124,15 @@ function SimpleDJ.Handle(player: Player, args: any)
 end
 
 function SimpleDJ.Stop()
-	sweep.token += 1
-	echo.token += 1
-	sweep.endsAt = 0
-	echo.endsAt = 0
+	endSweep()
+	echoing = false
 	tone.bass, tone.treble = 0, 0
+	setVolume(0)
 	onBothDecks(DJSystem.FlatEQ)
-	setFilter(0)
 	setEcho(0)
 end
 
 function SimpleDJ.GetState()
-	local now = os.clock()
 	local status = AutoDJ.GetStatus()
 	return {
 		deck = status.deck,
@@ -143,12 +141,11 @@ function SimpleDJ.GetState()
 		picked = status.picked,
 		mixing = status.mixing,
 		mixIn = math.max(0, Config.LeastSongSeconds - status.playedSeconds),
+		volume = volume,
 		bass = tone.bass,
 		treble = tone.treble,
-		sweeping = now < sweep.endsAt,
-		sweepIn = math.max(0, sweep.readyAt - now),
-		echoing = now < echo.endsAt,
-		echoIn = math.max(0, echo.readyAt - now),
+		sweeping = sweep.on,
+		echoing = echoing,
 	}
 end
 

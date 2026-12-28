@@ -5,18 +5,17 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DrunkBody"))
+local DownCamera = require(script.Parent:WaitForChild("DownCamera"))
 local DrunkPose = require(script.Parent:WaitForChild("DrunkPose"))
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
+local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
+local WakeSpot = require(script.Parent:WaitForChild("WakeSpot"))
 
 local FLAT = Vector3.new(1, 0, 1)
-local FLOOR_REACH = 8
-local WALL_REACH = 2.5
-local UPRIGHT = 0.95
-local GIVE_UP_SECONDS = 2
 local FALLEN = {
-	Enum.HumanoidStateType.FallingDown,
-	Enum.HumanoidStateType.Physics,
-	Enum.HumanoidStateType.PlatformStanding,
+	[Enum.HumanoidStateType.FallingDown] = true,
+	[Enum.HumanoidStateType.Physics] = true,
+	[Enum.HumanoidStateType.PlatformStanding] = true,
 }
 local FLAGS = { "Down", "CarriedBy", "PassedOut" }
 
@@ -24,10 +23,11 @@ local wriggleRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Dr
 local localPlayer = Players.LocalPlayer
 
 local bodies: { [Player]: DrunkPose.Body } = {}
-local shoveWay = Vector3.zero
 local animated = false
-local cameraDrop = 0
-local standing: { at: CFrame, untilTime: number }? = nil
+local safe: CFrame? = nil
+local fullWalk: number? = nil
+local pacedWalk = 0
+local steadyUntil = 0
 
 local function bodyOf(player: Player): DrunkPose.Body?
 	local body = bodies[player]
@@ -40,19 +40,8 @@ local function bodyOf(player: Player): DrunkPose.Body?
 	return made
 end
 
-local function characters(): { Instance }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(list, player.Character)
-		end
-	end
-	return list
-end
-
 local function push(body: DrunkPose.Body)
-	local speed = if localPlayer:GetAttribute("PassedOut") then Config.Fall.outPush else Config.Fall.tripPush
-	local way = body.root.CFrame.LookVector * FLAT * speed
+	local way = body.root.CFrame.LookVector * FLAT * Config.Fall.outPush
 	for _, part in body.character:GetChildren() do
 		if part:IsA("BasePart") then
 			local height = (part.Position.Y - body.root.Position.Y) / body.root.Size.Y
@@ -63,78 +52,85 @@ end
 
 local function standUp(body: DrunkPose.Body)
 	local hips = body.character:FindFirstChild("LowerTorso") :: BasePart
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = characters()
-	params.RespectCanCollide = true
 	local along = hips.CFrame.UpVector * FLAT
 	local facing = if along.Magnitude > 0.2 then along.Unit else (body.root.CFrame.LookVector * FLAT).Unit
-	local up = Vector3.yAxis * body.root.Size.Y
-	local floor = Workspace:Raycast(hips.Position + up / 2, -Vector3.yAxis * FLOOR_REACH, params)
 	local height = body.humanoid.HipHeight + body.root.Size.Y / 2
-	local ground = if floor then floor.Position else hips.Position - Vector3.yAxis * hips.Size.Z / 2
-	local spot = ground + Vector3.yAxis * height
-	if not Workspace:Raycast(hips.Position + up / 2, facing * WALL_REACH, params) then
-		spot += facing * body.root.Size.Z
-	end
+	local at = WakeSpot.find(hips.Position, facing, height, safe)
+	DrunkPose.getUp(body, (at.Position - hips.Position) * FLAT)
 	body.humanoid.EvaluateStateMachine = true
-	standing = { at = CFrame.lookAlong(spot, facing), untilTime = os.clock() + Config.Fall.settleSeconds }
-	body.humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-end
-
-local function settle()
-	local spot = standing
-	local body = spot and bodies[localPlayer]
-	if not spot then
-		return
-	elseif not body or localPlayer:GetAttribute("Ragdolled") then
-		standing = nil
-		return
-	end
-	local now = os.clock()
-	local state = body.humanoid:GetState()
-	if now >= spot.untilTime then
-		local upright = body.root.CFrame.UpVector.Y >= UPRIGHT
-		if (upright and state == Enum.HumanoidStateType.Running) or now >= spot.untilTime + GIVE_UP_SECONDS then
-			standing = nil
-			return
-		end
-		body.humanoid:ChangeState(Enum.HumanoidStateType.Running)
-	elseif table.find(FALLEN, state) then
-		body.humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-	end
-	body.root.CFrame = spot.at
+	body.root.CFrame = at
 	body.root.AssemblyLinearVelocity = Vector3.zero
 	body.root.AssemblyAngularVelocity = Vector3.zero
+	body.humanoid:ChangeState(Enum.HumanoidStateType.Running)
 end
 
-local function limitLimp(character: Model)
-	for _, part in character:GetChildren() do
-		if part:IsA("BasePart") and part.AssemblyLinearVelocity.Magnitude > Config.Fall.topSpeed then
-			part.AssemblyLinearVelocity = part.AssemblyLinearVelocity.Unit * Config.Fall.topSpeed
-		end
+local function keepUp()
+	local body = bodies[localPlayer]
+	if not body or localPlayer:GetAttribute("Ragdolled") then
+		return
+	end
+	local isUp = localPlayer:GetAttribute("Crawling") or body.rise > 0
+	if isUp and FALLEN[body.humanoid:GetState()] then
+		body.humanoid:ChangeState(Enum.HumanoidStateType.Running)
 	end
 end
 
-local function limitCrawl(root: BasePart)
-	local velocity = root.AssemblyLinearVelocity
+local function limit(part: BasePart, topFlat: number, topRise: number, topDrop: number)
+	local velocity = part.AssemblyLinearVelocity
 	local flat = velocity * FLAT
-	local rise = math.min(velocity.Y, Config.Crawl.topRise)
-	if flat.Magnitude > Config.Crawl.topSpeed then
-		flat = flat.Unit * Config.Crawl.topSpeed
+	local rise = math.clamp(velocity.Y, -topDrop, topRise)
+	if flat.Magnitude > topFlat then
+		flat = flat.Unit * topFlat
 	elseif rise == velocity.Y then
 		return
 	end
-	root.AssemblyLinearVelocity = flat + Vector3.yAxis * rise
+	part.AssemblyLinearVelocity = flat + Vector3.yAxis * rise
 end
 
-local function limitSpeed()
+local function limitFall()
 	local body = bodies[localPlayer]
-	if not body or localPlayer:GetAttribute("CarriedBy") then
+	if not body or not localPlayer:GetAttribute("Ragdolled") or localPlayer:GetAttribute("CarriedBy") then
 		return
-	elseif localPlayer:GetAttribute("Ragdolled") then
-		limitLimp(body.character)
-	elseif localPlayer:GetAttribute("Crawling") then
-		limitCrawl(body.root)
+	end
+	for _, part in body.character:GetChildren() do
+		if part:IsA("BasePart") then
+			limit(part, Config.Fall.topFlat, Config.Fall.topRise, Config.Fall.topDrop)
+		end
+	end
+end
+
+local function steady(part: BasePart)
+	local top = Config.Carry.Steady
+	limit(part, top.topFlat, top.topRise, top.topDrop)
+	local spin = part.AssemblyAngularVelocity
+	if spin.Magnitude > top.topSpin then
+		part.AssemblyAngularVelocity = spin.Unit * top.topSpin
+	end
+end
+
+local function carriedCharacter(): Model?
+	local carried = localPlayer:GetAttribute("Carrying")
+	local victim = if carried then Players:GetPlayerByUserId(carried) else nil
+	return victim and victim.Character
+end
+
+local function limitCarry()
+	local body = bodies[localPlayer]
+	if localPlayer:GetAttribute("Carrying") then
+		steadyUntil = os.clock() + Config.Carry.Steady.settleSeconds
+	end
+	if not body or os.clock() >= steadyUntil or localPlayer:GetAttribute("Ragdolled") then
+		return
+	end
+	steady(body.root)
+	local carried = carriedCharacter()
+	if not carried then
+		return
+	end
+	for _, part in carried:GetChildren() do
+		if part:IsA("BasePart") then
+			steady(part)
+		end
 	end
 end
 
@@ -176,21 +172,38 @@ local function watchPlayer(player: Player)
 			return
 		end
 		DrunkPose.stumble(body, player:GetAttribute("StumbleStrength") or 0)
-		if player == localPlayer then
-			shoveWay = body.root.CFrame.RightVector * FLAT
-		end
 	end)
 	player:GetAttributeChangedSignal("Ragdolled"):Connect(function()
 		local body = bodyOf(player)
 		if not body or player ~= localPlayer then
 			return
 		elseif player:GetAttribute("Ragdolled") then
+			safe = if player:GetAttribute("CarriedBy") then nil else body.root.CFrame
 			push(body)
+			if not Headset.on() then
+				DownCamera.start(body.character)
+			end
 		else
 			DrunkPose.remember(body)
 			standUp(body)
+			steadyUntil = os.clock() + Config.Carry.Steady.settleSeconds
+			DownCamera.finish()
 		end
 	end)
+	if player == localPlayer then
+		player:GetAttributeChangedSignal("Resting"):Connect(function()
+			local body = bodyOf(player)
+			if body then
+				body.humanoid.AutoRotate = not player:GetAttribute("Resting")
+			end
+		end)
+		player:GetAttributeChangedSignal("Crawling"):Connect(function()
+			local body = bodyOf(player)
+			if body then
+				body.humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, not player:GetAttribute("Crawling"))
+			end
+		end)
+	end
 	for _, name in FLAGS do
 		player:GetAttributeChangedSignal(name):Connect(function()
 			updatePrompt(player)
@@ -204,16 +217,31 @@ local function watchPlayer(player: Player)
 	end
 end
 
-local function shove(body: DrunkPose.Body)
-	local lurch = DrunkPose.lurch(body)
-	if lurch == 0 or body.humanoid.SeatPart or localPlayer:GetAttribute("Down") then
+local function pace()
+	local body = bodies[localPlayer]
+	local share = if body and not localPlayer:GetAttribute("Down") then DrunkPose.pace(body) else 1
+	if not body or (share == 1 and not fullWalk) then
+		fullWalk = nil
 		return
 	end
-	local root = body.root
-	local velocity = root.AssemblyLinearVelocity
-	local walk = body.humanoid.MoveDirection * body.humanoid.WalkSpeed
-	local wanted = walk:Dot(shoveWay) + lurch * Config.Stumble.shove
-	root.AssemblyLinearVelocity = velocity + shoveWay * (wanted - velocity:Dot(shoveWay))
+	local humanoid = body.humanoid
+	local full = if fullWalk and humanoid.WalkSpeed == pacedWalk then fullWalk else humanoid.WalkSpeed
+	humanoid.WalkSpeed = full * share
+	pacedWalk = humanoid.WalkSpeed
+	fullWalk = if share == 1 then nil else full
+end
+
+local function veer()
+	local body = bodies[localPlayer]
+	if not body or localPlayer:GetAttribute("Down") or localPlayer:GetAttribute("GameView") then
+		return
+	end
+	local angle = if PlayerSettings.isStill() then 0 else DrunkPose.veer(body)
+	local heading = body.humanoid.MoveDirection
+	if angle == 0 or heading.Magnitude == 0 or body.humanoid.SeatPart then
+		return
+	end
+	body.humanoid:Move(CFrame.Angles(0, -angle, 0) * heading)
 end
 
 local function isNear(body: DrunkPose.Body): boolean
@@ -249,30 +277,18 @@ local function step(player: Player, dt: number)
 	DrunkPose.apply(
 		body,
 		if playing then 0 else level,
+		player:GetAttribute("Crashing") == true,
 		player:GetAttribute("Crawling") == true,
+		player:GetAttribute("Resting") == true,
 		player:GetAttribute("Carrying") ~= nil,
 		dt
 	)
-	if player == localPlayer then
-		shove(body)
-	end
 end
 
-local function lowerCamera(dt: number)
-	local target = if localPlayer:GetAttribute("Crawling") and not Headset.on() then Config.Crawl.cameraDrop else 0
-	if cameraDrop == target then
-		return
-	end
-	cameraDrop += (target - cameraDrop) * (1 - math.exp(-dt * Config.Crawl.blendRate))
-	if math.abs(target - cameraDrop) < 0.01 then
-		cameraDrop = target
-	end
-	local character = localPlayer.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.CameraOffset = Vector3.new(0, -cameraDrop, 0)
-	end
-end
+RunService:BindToRenderStep("DrunkVeer", Enum.RenderPriority.Input.Value + 1, function()
+	pace()
+	veer()
+end)
 
 RunService.PreAnimation:Connect(function()
 	animated = true
@@ -283,12 +299,12 @@ RunService.PreSimulation:Connect(function(dt)
 		return
 	end
 	animated = false
-	settle()
+	keepUp()
 	for _, player in Players:GetPlayers() do
 		step(player, dt)
 	end
-	limitSpeed()
-	lowerCamera(dt)
+	limitFall()
+	limitCarry()
 end)
 
 UserInputService.JumpRequest:Connect(function()

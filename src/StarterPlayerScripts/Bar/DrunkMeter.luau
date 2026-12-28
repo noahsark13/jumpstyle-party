@@ -93,6 +93,14 @@ local function setThickness()
 end
 
 function DrunkMeter.draw(level: number, out: boolean, still: boolean, dt: number)
+	local isShown = level > 0 or out
+	if isShown and not canvas.Visible then
+		pop = 1
+	end
+	canvas.Visible = isShown
+	if not isShown then
+		return
+	end
 	clock += dt
 	sinceDraw += dt
 	pop = math.max(0, pop - dt / Config.popSeconds)
@@ -107,8 +115,8 @@ function DrunkMeter.draw(level: number, out: boolean, still: boolean, dt: number
 	wasOut = out
 	local look = if out then Config.out else Stages[stage]
 	color = color:Lerp(look.color, 1 - math.exp(-sinceDraw * Config.colorRate))
-	local wanted = if still or out then 0 else heightAt(level, stage)
-	shownHeight += (wanted - shownHeight) * (1 - math.exp(-sinceDraw * Config.heightRate))
+	local wave = if still or out then 0 else heightAt(level, stage)
+	shownHeight += (wave - shownHeight) * (1 - math.exp(-sinceDraw * Config.heightRate))
 	local height = shownHeight
 	sinceDraw = 0
 

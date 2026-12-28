@@ -17,15 +17,12 @@ local frame = gui:WaitForChild("SimpleWindow")
 local nowPlaying = frame:WaitForChild("NowPlaying")
 local upNext = frame:WaitForChild("UpNext")
 local sound = frame:WaitForChild("Sound")
-local progress = nowPlaying:WaitForChild("Progress"):WaitForChild("Fill")
 local mixButton = upNext:WaitForChild("MixBtn")
 local clearButton = upNext:WaitForChild("ClearBtn")
 
 local library = {}
 local queueButtons: { [number]: TextButton } = {}
 local tone = { bass = 0, treble = 0 }
-
-BoothTheme.accent(progress, "BackgroundColor3")
 
 local function fire(args)
 	actionRemote:FireServer(args)
@@ -65,6 +62,31 @@ CrateBrowser.new(frame:WaitForChild("TrackBrowser"), function(row, index, markPl
 	end)
 end)
 
+local function bindVolume()
+	local label = sound:WaitForChild("Volume_Val")
+	local function describe(decibels: number)
+		label.Text = string.format("%d%%", math.round(10 ^ (decibels / 20) * 100))
+	end
+	local set, dragging = Slider.bind(
+		sound:WaitForChild("Volume_Track"),
+		Config.QuietestDb,
+		Config.LoudestDb,
+		function(value)
+			local decibels = if math.abs(value) < SNAP_DB then 0 else value
+			describe(decibels)
+			fire({ action = "SetVolume", volume = decibels })
+		end,
+		0,
+		sound:WaitForChild("Volume_Reset")
+	)
+	return function(value: number)
+		if not dragging() then
+			set(value)
+			describe(value)
+		end
+	end
+end
+
 local function bindTone(name: string, key: string)
 	local label = sound:WaitForChild(name .. "_Val")
 	local function describe(value: number)
@@ -91,14 +113,9 @@ local function bindTone(name: string, key: string)
 	end
 end
 
+local showVolume = bindVolume()
 local showBass = bindTone("Bass", "bass")
 local showTreble = bindTone("Treble", "treble")
-
-local function showEffect(button: TextButton, name: string, active: boolean, wait: number)
-	BoothTheme.toggle(button, active)
-	button.Text = if active or wait <= 0 then name else tostring(math.ceil(wait))
-	button.TextTransparency = if active or wait <= 0 then 0 else 0.5
-end
 
 local function showQueueButtons(state)
 	for index, button in queueButtons do
@@ -114,20 +131,19 @@ local function show(state, deck)
 	nowPlaying.TrackName.Text = songName(state.current)
 	nowPlaying.TrackMeta.Text = songMeta(state.current)
 	nowPlaying.Timestamp.Text = formatTime(deck.timePosition) .. " / " .. formatTime(deck.duration)
-	progress.Size = UDim2.fromScale(if deck.duration then math.clamp(deck.timePosition / deck.duration, 0, 1) else 0, 1)
 	upNext.TrackName.Text = songName(state.next)
 	upNext.TrackMeta.Text = songMeta(state.next)
-	upNext.Source.Text = if state.picked then "Your pick" elseif state.next then "Auto pick" else ""
 	clearButton.Visible = state.picked
 
 	local ready = not state.mixing and state.mixIn <= 0
 	BoothTheme.toggle(mixButton, ready)
 	mixButton.Text = if state.mixing then "MIXING" elseif ready then "MIX NOW" else "MIX IN " .. math.ceil(state.mixIn)
 
+	showVolume(state.volume)
 	showBass(state.bass)
 	showTreble(state.treble)
-	showEffect(sound.SweepBtn, "SWEEP", state.sweeping, state.sweepIn)
-	showEffect(sound.EchoBtn, "ECHO", state.echoing, state.echoIn)
+	BoothTheme.toggle(sound.SweepBtn, state.sweeping)
+	BoothTheme.toggle(sound.EchoBtn, state.echoing)
 	showQueueButtons(state)
 end
 

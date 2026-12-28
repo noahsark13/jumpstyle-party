@@ -375,6 +375,7 @@ local function shoot(player: Player, bag: Bag)
 	local id = HttpService:GenerateGUID(false)
 	Albums.add(player, Snapshot.take(id, player))
 	useShot(player, bag, camera)
+	Profiles.add(player, "PhotosTaken", 1)
 	eventRemote:FireAllClients({ kind = "Shot", userId = player.UserId, id = id })
 	sendAlbum(player)
 end

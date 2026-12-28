@@ -14,6 +14,8 @@
       "Cash": { "$path": "src/ReplicatedStorage/Cash" },
       "Vr": { "$path": "src/ReplicatedStorage/Vr" },
       "Wear": { "$path": "src/ReplicatedStorage/Wear" },
+      "Goals": { "$path": "src/ReplicatedStorage/Goals" },
+      "Doors": { "$path": "src/ReplicatedStorage/Doors" },
       "JuiceBar": {
         "$className": "Folder",
         "Drinks": { "$path": "src/ReplicatedStorage/JuiceBar/Drinks.luau" },
@@ -44,7 +46,9 @@
       "Doors": { "$path": "src/ServerScriptService/Doors" },
       "Passes": { "$path": "src/ServerScriptService/Passes" },
       "TipJar": { "$path": "src/ServerScriptService/TipJar" },
-      "Admin": { "$path": "src/ServerScriptService/Admin" }
+      "Admin": { "$path": "src/ServerScriptService/Admin" },
+      "Goals": { "$path": "src/ServerScriptService/Goals" },
+      "Leaderboards": { "$path": "src/ServerScriptService/Leaderboards" }
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
@@ -69,7 +73,9 @@
         "Passes": { "$path": "src/StarterPlayerScripts/Passes" },
         "TipJar": { "$path": "src/StarterPlayerScripts/TipJar" },
         "Admin": { "$path": "src/StarterPlayerScripts/Admin" },
-        "Vr": { "$path": "src/StarterPlayerScripts/Vr" }
+        "Vr": { "$path": "src/StarterPlayerScripts/Vr" },
+        "Goals": { "$path": "src/StarterPlayerScripts/Goals" },
+        "Leaderboards": { "$path": "src/StarterPlayerScripts/Leaderboards" }
       }
     },
     "StarterGui": {
@@ -84,6 +90,7 @@
         "Slider": { "$path": "src/StarterGui/DJGui/Slider.luau" },
         "WindowFrame": { "$path": "src/StarterGui/DJGui/WindowFrame.luau" },
         "SimpleDeck": { "$path": "src/StarterGui/DJGui/SimpleDeck.client.luau" },
+        "DeckVisualizer": { "$path": "src/StarterGui/DJGui/DeckVisualizer.client.luau" },
         "DJWindow": { "$path": "src/StarterGui/DJGui/DJWindow.client.luau" }
       },
       "DJBanner": {

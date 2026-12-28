@@ -1,7 +1,7 @@
 local rgb = Color3.fromRGB
 
 return {
-	Tabs = { "Bottles", "Champagne", "Drinks", "Party", "Wear", "Cameras", "Passes", "Cash" },
+	Tabs = { "Party", "Wear", "Cameras", "Drinks", "Bottles", "Champagne", "Passes", "Cash" },
 	PromptTag = "ShopPrompt",
 	SoonText = "Not on sale yet",
 	Products = {
@@ -10,9 +10,18 @@ return {
 		DrinkCan = { Id = 0, Planned = 49 },
 		GlowSticks = { Id = 0, Planned = 29 },
 		Sparkler = { Id = 0, Planned = 49 },
-		HeartSparkler = { Id = 0, Planned = 75 },
 		CardSign = { Id = 0, Planned = 49 },
 		LightSign = { Id = 0, Planned = 99 },
+		Tomato = { Id = 0, Planned = 59 },
+		Snowball = { Id = 0, Planned = 59 },
+		Donate25 = { Id = 0, Planned = 25 },
+		Donate50 = { Id = 0, Planned = 50 },
+		Donate100 = { Id = 0, Planned = 100 },
+		Donate250 = { Id = 0, Planned = 250 },
+		Donate500 = { Id = 0, Planned = 500 },
+		Donate1000 = { Id = 0, Planned = 1000 },
+		Donate5000 = { Id = 0, Planned = 5000 },
+		Donate10000 = { Id = 0, Planned = 10000 },
 		GlowWrist = { Id = 0, Planned = 25 },
 		GlowNeck = { Id = 0, Planned = 35 },
 		KandiWrist = { Id = 0, Planned = 45 },

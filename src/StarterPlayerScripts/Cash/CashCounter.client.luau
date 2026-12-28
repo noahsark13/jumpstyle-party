@@ -26,12 +26,16 @@ local rolling: RBXScriptConnection? = nil
 local gainId = 0
 local toldActiveAt = -math.huge
 
+local function showPill()
+	pill.Visible = type(player:GetAttribute(BALANCE_ATTRIBUTE)) == "number" and not player:GetAttribute("BoothView")
+end
+
 local function roll()
 	local balance = player:GetAttribute(BALANCE_ATTRIBUTE)
 	if type(balance) ~= "number" then
 		return
 	end
-	pill.Visible = true
+	showPill()
 	if rolling then
 		rolling:Disconnect()
 		rolling = nil
@@ -88,6 +92,7 @@ end
 
 changedRemote.OnClientEvent:Connect(showGain)
 player:GetAttributeChangedSignal(BALANCE_ATTRIBUTE):Connect(roll)
+player:GetAttributeChangedSignal("BoothView"):Connect(showPill)
 UserInputService.InputBegan:Connect(noteActive)
 UserInputService.InputChanged:Connect(function(input)
 	if not STICKS[input.KeyCode] or input.Position.Magnitude >= Config.StickLeast then

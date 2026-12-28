@@ -18,7 +18,7 @@ return {
 			Accent = { rgb(120, 255, 120), rgb(60, 160, 255) },
 		},
 		KandiWrist = {
-			Name = "Kandi Bracelet",
+			Name = "Bead Bracelet",
 			Make = "Kandi",
 			Place = "Wrist",
 			Price = 1500,
@@ -26,7 +26,7 @@ return {
 			Accent = { rgb(255, 196, 70), rgb(255, 86, 178) },
 		},
 		KandiNeck = {
-			Name = "Kandi Necklace",
+			Name = "Bead Necklace",
 			Make = "Kandi",
 			Place = "Neck",
 			Price = 2500,

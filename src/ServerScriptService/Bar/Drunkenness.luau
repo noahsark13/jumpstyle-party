@@ -1,6 +1,7 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 
@@ -9,12 +10,13 @@ local Carry = require(script.Parent.Carry)
 local Config = require(ReplicatedStorage.Config.Drinking)
 local DrinkEffects = require(ReplicatedStorage.Bar.DrinkEffects)
 local Drinks = require(ReplicatedStorage.Bar.Drinks)
+local Profiles = require(ServerScriptService.Profiles.Profiles)
 local Ragdoll = require(script.Parent.Ragdoll)
 
 local Drunk = Config.Drunk
 local FLAT = Vector3.new(1, 0, 1)
 
-type Mode = "Trip" | "Out" | "Crawl"
+type Mode = "Out" | "Crawl"
 type State = {
 	level: number,
 	pending: number,
@@ -23,8 +25,9 @@ type State = {
 	modeUntil: number,
 	limpUntil: number,
 	stumbleAt: number,
-	slowUntil: number,
-	slowWalk: number,
+	crashUntil: number,
+	restAt: number,
+	restUntil: number,
 	effect: any?,
 	effectUntil: number,
 }
@@ -40,6 +43,11 @@ local function humanoidOf(player: Player): Humanoid?
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
+local function isSeated(player: Player): boolean
+	local humanoid = humanoidOf(player)
+	return humanoid ~= nil and humanoid.SeatPart ~= nil
+end
+
 local function stageOf(level: number): any
 	local current = Drunk.stages[1]
 	for _, stage in Drunk.stages do
@@ -50,6 +58,15 @@ local function stageOf(level: number): any
 	return current
 end
 
+local function crashWalk(state: State): number
+	if state.crashUntil == 0 then
+		return 1
+	end
+	local since = Body.Crash.seconds - (state.crashUntil - os.clock())
+	local share = math.clamp(since / Body.Crash.slowSeconds, 0, 1)
+	return 1 + (Body.Crash.walk - 1) * share
+end
+
 local function move(player: Player, state: State)
 	local humanoid = humanoidOf(player)
 	if not humanoid then
@@ -58,13 +75,13 @@ local function move(player: Player, state: State)
 	local effect = state.effect
 	local walk = if effect and effect.walk then effect.walk else 1
 	local jump = if effect and effect.jump then effect.jump else 1
-	if state.mode == "Crawl" then
-		humanoid.WalkSpeed = Body.Crawl.speed
+	if state.mode == "Crawl" and not humanoid.SeatPart then
+		humanoid.WalkSpeed = if state.restUntil > 0 then 0 else Body.Crawl.speed
 		humanoid.JumpHeight = 0
 		return
 	end
 	local load = if Carry.isCarrying(player) then Body.Carry.walk else 1
-	humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * stageOf(state.level).walk * walk * load * state.slowWalk
+	humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * stageOf(state.level).walk * walk * load * crashWalk(state)
 	humanoid.JumpHeight = StarterPlayer.CharacterJumpHeight * jump
 end
 
@@ -85,6 +102,16 @@ end
 
 local function flag(player: Player, name: string, on: boolean)
 	player:SetAttribute(name, if on then true else nil)
+end
+
+local function setCrash(player: Player, state: State, untilTime: number)
+	state.crashUntil = untilTime
+	flag(player, "Crashing", untilTime > 0)
+end
+
+local function setRest(player: Player, state: State, untilTime: number)
+	state.restUntil = untilTime
+	flag(player, "Resting", untilTime > 0)
 end
 
 local function removePrompt(character: Model)
@@ -123,22 +150,23 @@ local function pose(player: Player, state: State)
 		return
 	end
 	local mode = state.mode
-	local isLimp = mode == "Out" or mode == "Trip" or Carry.isCarried(player) or os.clock() < state.limpUntil
+	local isCrawl = mode == "Crawl" and not isSeated(player)
+	local isLimp = mode == "Out" or Carry.isCarried(player) or os.clock() < state.limpUntil
 	flag(player, "Down", mode ~= nil)
 	flag(player, "PassedOut", mode == "Out")
 	if isLimp then
 		Ragdoll.start(player, character)
 	else
 		Ragdoll.stop(character)
-		if mode == "Crawl" then
+		if isCrawl then
 			Ragdoll.soften(character)
 		else
 			Ragdoll.harden(character)
 		end
 	end
-	flag(player, "Crawling", mode == "Crawl" and not isLimp)
+	flag(player, "Crawling", isCrawl and not isLimp)
 	flag(player, "Ragdolled", isLimp)
-	if mode == "Out" or mode == "Crawl" then
+	if mode == "Out" or isCrawl then
 		addPrompt(player, character)
 	else
 		removePrompt(character)
@@ -147,6 +175,9 @@ local function pose(player: Player, state: State)
 end
 
 local function setMode(player: Player, state: State, mode: Mode?, seconds: number)
+	setCrash(player, state, 0)
+	setRest(player, state, 0)
+	state.restAt = 0
 	state.mode = mode
 	state.modeUntil = os.clock() + seconds
 	if mode == nil then
@@ -181,11 +212,6 @@ end
 local function wander(player: Player, state: State)
 	local stage = stumbleStage(state.level)
 	local now = os.clock()
-	if state.slowUntil > 0 and now >= state.slowUntil then
-		state.slowUntil = 0
-		state.slowWalk = 1
-		move(player, state)
-	end
 	if not stage then
 		state.stumbleAt = 0
 		return
@@ -195,28 +221,53 @@ local function wander(player: Player, state: State)
 	elseif now < state.stumbleAt or not isMoving(player) then
 		return
 	end
-	state.slowUntil = now + Body.Stumble.seconds
-	state.slowWalk = stage.walk
-	move(player, state)
 	state.stumbleAt = now + stage.least + math.random() * (stage.most - stage.least)
-	if math.random() < stage.trip then
-		setMode(player, state, "Trip", Body.Fall.tripSeconds)
-		return
-	end
 	local side = if math.random() < 0.5 then -1 else 1
 	player:SetAttribute("StumbleStrength", stage.strength * side)
 	player:SetAttribute("Stumbles", ((player:GetAttribute("Stumbles") :: number?) or 0) + 1)
+end
+
+local function pick(range: NumberRange): number
+	return range.Min + math.random() * (range.Max - range.Min)
+end
+
+local function catchBreath(player: Player, state: State, now: number)
+	if state.mode ~= "Crawl" or state.limpUntil > 0 or Carry.isCarried(player) or isSeated(player) then
+		if state.restUntil > 0 then
+			setRest(player, state, 0)
+			move(player, state)
+		end
+		return
+	elseif state.restUntil == 0 and now >= state.restAt then
+		setRest(player, state, now + pick(Body.Breather.lasts))
+	elseif state.restUntil > 0 and now >= state.restUntil then
+		setRest(player, state, 0)
+		state.restAt = now + pick(Body.Breather.every)
+	else
+		return
+	end
+	move(player, state)
+end
+
+local function comeRound(player: Player, state: State, now: number, dt: number)
+	local left = state.modeUntil - now
+	if state.mode == "Out" then
+		left += Body.Crawl.seconds
+	end
+	local above = math.max(0, state.level - Drunk.wakeLevel)
+	state.level -= above * math.min(1, dt / math.max(left, dt))
+	publish(player, state, false)
 end
 
 local function stepDown(player: Player, state: State, dt: number)
 	local now = os.clock()
 	if state.mode == "Crawl" and Carry.isCarried(player) then
 		state.modeUntil += dt
+	else
+		comeRound(player, state, now, dt)
 	end
 	if now >= state.modeUntil then
 		if state.mode == "Out" then
-			state.level = Drunk.wakeLevel
-			publish(player, state, true)
 			setMode(player, state, "Crawl", Body.Crawl.seconds)
 		else
 			setMode(player, state, nil, 0)
@@ -225,9 +276,10 @@ local function stepDown(player: Player, state: State, dt: number)
 		state.limpUntil = 0
 		pose(player, state)
 	end
+	catchBreath(player, state, now)
 	local humanoid = humanoidOf(player)
 	local character = player.Character
-	if humanoid and character and state.mode ~= "Trip" and character:FindFirstChildOfClass("Tool") then
+	if humanoid and character and character:FindFirstChildOfClass("Tool") then
 		humanoid:UnequipTools()
 	end
 end
@@ -247,9 +299,7 @@ local function step(player: Player, state: State, dt: number, onPassOut: (Player
 	end
 	if state.mode then
 		stepDown(player, state, dt)
-		if state.mode ~= "Trip" then
-			return
-		end
+		return
 	end
 	if state.pending > 0 then
 		local taken = math.min(state.pending, Drunk.absorbPerSecond * dt)
@@ -261,6 +311,14 @@ local function step(player: Player, state: State, dt: number, onPassOut: (Player
 	end
 	publish(player, state, false)
 	if state.level >= Drunk.full then
+		if state.crashUntil == 0 then
+			setCrash(player, state, os.clock() + Body.Crash.seconds)
+		end
+		if os.clock() < state.crashUntil then
+			state.pending = Drunk.syncStep
+			move(player, state)
+			return
+		end
 		if leaveSeat(player) then
 			state.pending = Drunk.syncStep
 			return
@@ -269,14 +327,14 @@ local function step(player: Player, state: State, dt: number, onPassOut: (Player
 		publish(player, state, true)
 		onPassOut(player)
 		setMode(player, state, "Out", Drunk.outSeconds)
-	elseif not state.mode then
+	else
 		wander(player, state)
 	end
 end
 
 function Drunkenness.drink(player: Player, taken: { Drinks.Layer })
 	local state = states[player]
-	if not state or Drunkenness.isDown(player) then
+	if not state or Drunkenness.isDown(player) or state.crashUntil > 0 then
 		return
 	end
 	local pure = DrinkEffects.strength(taken)
@@ -314,6 +372,7 @@ function Drunkenness.soberUp(player: Player)
 	end
 	state.level = 0
 	state.pending = 0
+	setCrash(player, state, 0)
 	if state.mode then
 		setMode(player, state, nil, 0)
 	end
@@ -325,6 +384,7 @@ function Drunkenness.setLevel(player: Player, level: number)
 	if not state or state.mode then
 		return
 	end
+	setCrash(player, state, 0)
 	state.level = math.clamp(level, 0, Drunk.full - 1)
 	state.pending = math.clamp(level, 0, Drunk.full) - state.level
 	publish(player, state, true)
@@ -335,6 +395,15 @@ function Drunkenness.isDown(player: Player): boolean
 	return state ~= nil and state.mode ~= nil
 end
 
+local function watchSeat(player: Player, state: State, character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+		if state.mode == "Crawl" and player.Character == character then
+			pose(player, state)
+		end
+	end)
+end
+
 local function add(player: Player)
 	local state: State = {
 		level = 0,
@@ -343,8 +412,9 @@ local function add(player: Player)
 		modeUntil = 0,
 		limpUntil = 0,
 		stumbleAt = 0,
-		slowUntil = 0,
-		slowWalk = 1,
+		crashUntil = 0,
+		restAt = 0,
+		restUntil = 0,
 		effectUntil = 0,
 	}
 	states[player] = state
@@ -353,13 +423,17 @@ local function add(player: Player)
 		Carry.drop(player)
 	end)
 	player.CharacterAdded:Connect(function(character)
-		character:WaitForChild("Humanoid")
-		if state.mode then
+		watchSeat(player, state, character)
+		if state.mode or state.crashUntil > 0 then
+			state.pending = 0
 			state.level = math.min(state.level, Drunk.wakeLevel)
 			setMode(player, state, nil, 0)
 		end
 		publish(player, state, true)
 	end)
+	if player.Character then
+		task.spawn(watchSeat, player, state, player.Character)
+	end
 end
 
 function Drunkenness.start(onPassOut: (Player) -> ())
@@ -374,6 +448,9 @@ function Drunkenness.start(onPassOut: (Player) -> ())
 		local carrierState = states[carrier]
 		if carrierState then
 			move(carrier, carrierState)
+		end
+		if isCarried then
+			Profiles.add(carrier, "Carries", 1)
 		end
 		local state = states[victim]
 		if state then

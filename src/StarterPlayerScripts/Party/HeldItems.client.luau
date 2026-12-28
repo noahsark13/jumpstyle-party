@@ -12,12 +12,19 @@ local HandDrinks = require(script.Parent:WaitForChild("HandDrinks"))
 local HoldArm = require(Bar:WaitForChild("HoldArm"))
 local Signs = require(script.Parent:WaitForChild("Signs"))
 local Sparkler = require(script.Parent:WaitForChild("Sparkler"))
+local Throwables = require(script.Parent:WaitForChild("Throwables"))
 
 local Pose = Config.Pose
 local STANDARD_ROOT_HEIGHT = 2
 local TAU = math.pi * 2
 local MIRROR = { Right = 1, Left = -1 }
-local MAKERS: { [string]: any } = { Sparkler = Sparkler, GlowStick = GlowSticks, Sign = Signs, Drink = HandDrinks }
+local MAKERS: { [string]: any } = {
+	Sparkler = Sparkler,
+	GlowStick = GlowSticks,
+	Sign = Signs,
+	Drink = HandDrinks,
+	Throwable = Throwables,
+}
 
 local localPlayer = Players.LocalPlayer
 local bodies = {}

@@ -196,7 +196,7 @@ local function releaseBooth(player: Player)
 	end
 	currentDJ = nil
 	awaySince = nil
-	DJSystem.SetBoothHolder(nil)
+	DJSystem.SetBoothHolder(nil, false)
 	DJQueue.finish()
 	SongSuggestions.clear()
 	if player.Parent then
@@ -225,7 +225,7 @@ local function giveBooth(player: Player)
 	awaySince = nil
 	simple = not full
 	DJQueue.take(player)
-	DJSystem.SetBoothHolder(player)
+	DJSystem.SetBoothHolder(player, full)
 	if SongRequests.close() then
 		AutoDJ.ClearQueue()
 	end

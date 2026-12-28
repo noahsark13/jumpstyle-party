@@ -7,10 +7,10 @@ local Crawl = Config.Crawl
 local Sway = Config.Sway
 local Stumble = Config.Stumble
 local Carry = Config.Carry
+local Breather = Config.Breather
 
 local TAU = math.pi * 2
 local FLAT = Vector3.new(1, 0, 1)
-local HALF_TURN = 90
 
 local JOINTS = {
 	Root = "LowerTorso",
@@ -35,13 +35,16 @@ export type Body = {
 	root: BasePart,
 	humanoid: Humanoid,
 	joints: { [string]: AnimationConstraint },
-	hipHeight: number,
-	pitch: number,
+	crawlTrack: AnimationTrack,
+	restTrack: AnimationTrack,
 	crawl: number,
+	kneeDepth: number,
+	lift: number?,
 	carry: number,
-	phase: number,
+	rest: number,
 	seed: number,
 	rise: number,
+	riseSeconds: number,
 	fallen: { [string]: CFrame },
 	lying: CFrame?,
 	stumbleAt: number,
@@ -54,14 +57,20 @@ local function angles(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
 
-local function drop(attachment: Attachment?): number
-	return if attachment then math.abs(attachment.Position.Y) else 0
+local function loadTrack(animator: Animator, id: number): AnimationTrack
+	local animation = Instance.new("Animation")
+	animation.AnimationId = "rbxassetid://" .. id
+	local track = animator:LoadAnimation(animation)
+	track.Priority = Enum.AnimationPriority.Action4
+	track.Looped = true
+	return track
 end
 
 function DrunkPose.new(character: Model): Body?
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not root or not root:IsA("BasePart") or not humanoid then
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not root or not root:IsA("BasePart") or not humanoid or not animator then
 		return nil
 	end
 	local joints: { [string]: AnimationConstraint } = {}
@@ -74,33 +83,21 @@ function DrunkPose.new(character: Model): Body?
 		joints[name] = joint
 	end
 	local shin = character:FindFirstChild("LeftLowerLeg") :: BasePart
-	local hand = character:FindFirstChild("LeftHand") :: BasePart
-	local thigh = drop(joints.LeftHip.Attachment1) + drop(joints.LeftKnee.Attachment0)
-	local arm = drop(joints.LeftShoulder.Attachment1)
-		+ drop(joints.LeftElbow.Attachment0)
-		+ drop(joints.LeftElbow.Attachment1)
-		+ drop(joints.LeftWrist.Attachment0)
-		+ drop(joints.LeftWrist.Attachment1)
-		+ hand.Size.Y / 2
-	local back = drop(joints.LeftHip.Attachment0)
-		+ drop(joints.Waist.Attachment0)
-		+ drop(joints.Waist.Attachment1)
-		+ drop(joints.LeftShoulder.Attachment0)
-	local hipHeight = thigh + shin.Size.Z / 2 + Crawl.clearance
-	local reach = arm * math.cos(math.rad(Crawl.elbow))
-	local rise = math.deg(math.asin(math.clamp((reach - hipHeight) / back, 0, math.sin(math.rad(Crawl.mostRise)))))
 	return {
 		character = character,
 		root = root,
 		humanoid = humanoid,
 		joints = joints,
-		hipHeight = hipHeight,
-		pitch = HALF_TURN - rise,
+		crawlTrack = loadTrack(animator, Crawl.moveId),
+		restTrack = loadTrack(animator, Crawl.restId),
 		crawl = 0,
+		kneeDepth = shin.Size.Z / 2,
+		lift = nil,
 		carry = 0,
-		phase = 0,
+		rest = 0,
 		seed = math.random() * TAU,
 		rise = 0,
+		riseSeconds = Config.Fall.riseSeconds,
 		fallen = {},
 		lying = nil,
 		stumbleAt = -math.huge,
@@ -115,7 +112,29 @@ end
 
 function DrunkPose.lurch(body: Body): number
 	local progress = (os.clock() - body.stumbleAt) / Stumble.seconds
-	return if progress > 0 and progress < 1 then math.sin(progress * math.pi) ^ 2 * body.strength else 0
+	return if progress > 0 and progress < 1 then math.sin(progress ^ Stumble.early * math.pi) ^ 2 * body.strength else 0
+end
+
+function DrunkPose.pace(body: Body): number
+	local since = os.clock() - body.stumbleAt
+	for index = 2, #Stumble.pace do
+		local from, to = Stumble.pace[index - 1], Stumble.pace[index]
+		if since < to.at then
+			local share = math.clamp((since - from.at) / (to.at - from.at), 0, 1)
+			local walk = from.walk + (to.walk - from.walk) * share * share * (3 - 2 * share)
+			return 1 + (walk - 1) * math.abs(body.strength)
+		end
+	end
+	return 1
+end
+
+function DrunkPose.veer(body: Body): number
+	local progress = (os.clock() - body.stumbleAt) / Stumble.veerSeconds
+	if progress <= 0 or progress >= 1 then
+		return 0
+	end
+	local turn = math.sign(body.strength) * math.abs(body.strength) ^ Stumble.veerPower
+	return math.sin(progress ^ Stumble.veerRise * math.pi) * turn * math.rad(Stumble.veerDegrees)
 end
 
 function DrunkPose.remember(body: Body)
@@ -128,6 +147,11 @@ function DrunkPose.remember(body: Body)
 		end
 	end
 	body.rise = 1
+	body.riseSeconds = Config.Fall.riseSeconds
+end
+
+function DrunkPose.getUp(body: Body, away: Vector3)
+	body.riseSeconds = math.max(Config.Fall.riseSeconds, away.Magnitude / Config.Wake.slideSpeed)
 end
 
 local function rootHeight(body: Body): number
@@ -135,34 +159,37 @@ local function rootHeight(body: Body): number
 	return body.humanoid.HipHeight + body.root.Size.Y / 2 + attachment.Position.Y
 end
 
-local function crawlPose(body: Body, dt: number): { [string]: CFrame }
+local function playCrawl(body: Body)
+	local move, rest = body.crawlTrack, body.restTrack
 	local speed = (body.root.AssemblyLinearVelocity * FLAT).Magnitude
-	local share = math.min(1, speed / Crawl.strideSpeed)
-	body.phase = (body.phase + speed * dt / Crawl.strideStuds) % 1
-	local turn = body.phase * TAU
-	local swing = math.sin(turn) * Crawl.swing * share
-	local leftLift = math.max(0, math.cos(turn)) * Crawl.lift * share
-	local rightLift = math.max(0, -math.cos(turn)) * Crawl.lift * share
-	local roll = math.sin(turn) * Crawl.roll * share
-	local loll = math.sin(os.clock() / Crawl.headSeconds * TAU + body.seed) * Crawl.headDrop
-	local pitch = body.pitch
-	return {
-		Root = CFrame.new(0, body.hipHeight - rootHeight(body), Crawl.back) * angles(-pitch, 0, 0) * angles(0, roll, 0),
-		Waist = angles(0, -roll, roll),
-		Neck = angles(Crawl.headUp - math.abs(loll), 0, loll),
-		LeftShoulder = angles(pitch - Crawl.elbow / 2 + swing, 0, 0),
-		RightShoulder = angles(pitch - Crawl.elbow / 2 - swing, 0, 0),
-		LeftElbow = angles(Crawl.elbow + leftLift, 0, 0),
-		RightElbow = angles(Crawl.elbow + rightLift, 0, 0),
-		LeftWrist = CFrame.identity,
-		RightWrist = CFrame.identity,
-		LeftHip = angles(pitch - swing, 0, 0),
-		RightHip = angles(pitch + swing, 0, 0),
-		LeftKnee = angles(-HALF_TURN + swing, 0, 0),
-		RightKnee = angles(-HALF_TURN - swing, 0, 0),
-		LeftAnkle = CFrame.identity,
-		RightAnkle = CFrame.identity,
-	}
+	local share = math.clamp(speed / Crawl.fullSpeed, Crawl.leastWeight, 1 - Crawl.leastWeight)
+	if move.IsPlaying then
+		move:AdjustWeight(share, Crawl.mixSeconds)
+		rest:AdjustWeight(1 - share, Crawl.mixSeconds)
+	else
+		local fade = if body.rise > 0 then 0 else Crawl.fadeSeconds
+		move:Play(fade, share)
+		rest:Play(fade, 1 - share)
+		move.TimePosition = math.random() * move.Length
+	end
+	move:AdjustSpeed(speed / Crawl.clipSpeed)
+end
+
+local function through(joint: AnimationConstraint): CFrame
+	local from, to = joint.Attachment0 :: Attachment, joint.Attachment1 :: Attachment
+	return from.CFrame * joint.Transform * to.CFrame:Inverse()
+end
+
+local function settleKnees(body: Body, dt: number)
+	local joints = body.joints
+	local hips = through(joints.Root)
+	local left = hips * through(joints.LeftHip) * (joints.LeftKnee.Attachment0 :: Attachment).CFrame
+	local right = hips * through(joints.RightHip) * (joints.RightKnee.Attachment0 :: Attachment).CFrame
+	local floor = -body.root.Size.Y / 2 - body.humanoid.HipHeight
+	local wanted = floor + body.kneeDepth - math.min(left.Y, right.Y)
+	local lift = body.lift or wanted
+	lift += (wanted - lift) * (1 - math.exp(-dt * Crawl.blendRate))
+	body.lift = lift
 end
 
 local function applyCrawl(body: Body, wanted: boolean, dt: number)
@@ -172,19 +199,28 @@ local function applyCrawl(body: Body, wanted: boolean, dt: number)
 	elseif not wanted and body.crawl < 0.01 then
 		body.crawl = 0
 	end
-	if body.crawl > 0 then
-		for name, target in crawlPose(body, dt) do
-			local joint = body.joints[name]
-			joint.Transform = joint.Transform:Lerp(target, body.crawl)
+	if wanted then
+		playCrawl(body)
+		if body.crawl > Crawl.settleFrom then
+			settleKnees(body, dt)
 		end
+	elseif body.crawlTrack.IsPlaying then
+		body.crawlTrack:Stop(Crawl.fadeSeconds)
+		body.restTrack:Stop(Crawl.fadeSeconds)
+	end
+	if body.crawl == 0 then
+		body.lift = nil
+	elseif body.lift then
+		local root = body.joints.Root
+		root.Transform = CFrame.new(0, body.lift * body.crawl, 0) * root.Transform
 	end
 end
 
-local function applySway(body: Body, level: number)
+local function applySway(body: Body, level: number, crashing: boolean)
 	local lurch = DrunkPose.lurch(body)
 	local amount = math.clamp((level - Sway.startsAt) / (100 - Sway.startsAt), 0, 1)
 	local speed = (body.root.AssemblyLinearVelocity * FLAT).Magnitude
-	amount *= math.min(1, speed / Sway.fullSpeed) * (1 - body.crawl)
+	amount *= (if crashing then 1 else math.min(1, speed / Sway.fullSpeed)) * (1 - body.crawl)
 	if amount == 0 and lurch == 0 then
 		return
 	end
@@ -193,15 +229,31 @@ local function applySway(body: Body, level: number)
 	local twist = math.sin(now / Sway.waistSeconds * TAU + body.seed) * Sway.waist * amount
 	local feet = Vector3.yAxis * rootHeight(body)
 	local joints = body.joints
+	local dip = math.abs(lurch)
 	joints.Root.Transform = CFrame.new(-feet)
-		* angles(-math.abs(lurch) * Stumble.pitch, 0, -lean)
+		* angles(-dip * Stumble.pitch, 0, -lean)
 		* CFrame.new(feet)
 		* joints.Root.Transform
-	joints.Waist.Transform = angles(0, 0, twist + lurch * Stumble.lean / 2) * joints.Waist.Transform
-	joints.Neck.Transform = angles(-math.abs(twist), 0, twist) * joints.Neck.Transform
-	local arms = math.abs(lurch) * Stumble.arms
-	joints.LeftShoulder.Transform = angles(0, 0, -arms) * joints.LeftShoulder.Transform
-	joints.RightShoulder.Transform = angles(0, 0, arms) * joints.RightShoulder.Transform
+	joints.Waist.Transform = angles(-dip * Stumble.dip, 0, twist - lurch * Stumble.waist) * joints.Waist.Transform
+	joints.Neck.Transform = angles(-math.abs(twist) - dip * Stumble.nod, 0, twist) * joints.Neck.Transform
+end
+
+local function applyBreath(body: Body, wanted: boolean, dt: number)
+	body.rest += ((if wanted then 1 else 0) - body.rest) * (1 - math.exp(-dt * Breather.rate))
+	if not wanted and body.rest < 0.01 then
+		body.rest = 0
+	end
+	if body.rest == 0 then
+		return
+	end
+	local breath = math.sin(os.clock() / Breather.breathSeconds * TAU + body.seed)
+	local heave = breath * Breather.heave * body.rest
+	local joints = body.joints
+	joints.Waist.Transform = angles(heave, 0, 0) * joints.Waist.Transform
+	joints.LeftShoulder.Transform = angles(-heave, 0, 0) * joints.LeftShoulder.Transform
+	joints.RightShoulder.Transform = angles(-heave, 0, 0) * joints.RightShoulder.Transform
+	joints.Neck.Transform = angles(breath * Breather.nod * body.rest - Breather.droop * body.rest, 0, 0)
+		* joints.Neck.Transform
 end
 
 local function applyCarry(body: Body, wanted: boolean, dt: number)
@@ -221,7 +273,7 @@ local function applyRise(body: Body, dt: number)
 	if body.rise <= 0 then
 		return
 	end
-	body.rise = math.max(0, body.rise - dt / Config.Fall.riseSeconds)
+	body.rise = math.max(0, body.rise - dt / body.riseSeconds)
 	local share = body.rise * body.rise * (3 - 2 * body.rise)
 	for name, joint in body.joints do
 		local from = body.fallen[name]
@@ -234,9 +286,18 @@ local function applyRise(body: Body, dt: number)
 	end
 end
 
-function DrunkPose.apply(body: Body, level: number, crawling: boolean, carrying: boolean, dt: number)
+function DrunkPose.apply(
+	body: Body,
+	level: number,
+	crashing: boolean,
+	crawling: boolean,
+	resting: boolean,
+	carrying: boolean,
+	dt: number
+)
 	applyCrawl(body, crawling, dt)
-	applySway(body, level)
+	applyBreath(body, resting and crawling, dt)
+	applySway(body, level, crashing)
 	applyCarry(body, carrying, dt)
 	applyRise(body, dt)
 end

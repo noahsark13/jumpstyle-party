@@ -1,3 +1,4 @@
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -5,8 +6,6 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Config.ClothesShop)
 
 type Item = { Kind: string, Id: number, Sleeves: string? }
-
-local shop = Workspace:WaitForChild("Club"):WaitForChild("Entry"):WaitForChild("ClothesShop")
 
 local function readTemplate(item: Item): string
 	local description = Instance.new("HumanoidDescription")
@@ -61,9 +60,14 @@ local function fillSlot(slot: number, item: Item)
 	if not template then
 		return
 	end
-	for _, piece in shop:GetChildren() do
-		if piece:GetAttribute("Slot") == slot and piece:GetAttribute("Kind") == item.Kind then
-			dress(piece, item, template)
+	for _, rack in CollectionService:GetTagged(Config.RackTag) do
+		if not rack:IsDescendantOf(Workspace) then
+			continue
+		end
+		for _, piece in rack:GetChildren() do
+			if piece:GetAttribute("Slot") == slot and piece:GetAttribute("Kind") == item.Kind then
+				dress(piece, item, template)
+			end
 		end
 	end
 end

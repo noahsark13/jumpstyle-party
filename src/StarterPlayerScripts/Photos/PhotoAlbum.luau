@@ -1,11 +1,13 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
+local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
 local PhotoPaper = require(script.Parent.PhotoPaper)
 local PhotoUploader = require(script.Parent.PhotoUploader)
 local PhotoViewer = require(script.Parent.PhotoViewer)
@@ -22,7 +24,8 @@ local pages = { book:WaitForChild("Left"), book:WaitForChild("Right") }
 local template = gui:WaitForChild("Templates"):WaitForChild("Photo")
 local saveButton = book:WaitForChild("Save")
 local hint = book:WaitForChild("Hint")
-local badge = gui:WaitForChild("Open"):WaitForChild("Badge")
+local openButton = gui:WaitForChild("Open")
+local badge = openButton:WaitForChild("Badge")
 local toggle = gui:WaitForChild("AlbumControls"):WaitForChild("Toggle")
 
 local PhotoAlbum = {}
@@ -30,6 +33,7 @@ local PhotoAlbum = {}
 local ids: { string } = {}
 local spread = 1
 local pinning = false
+local yielding = false
 local shown: { [number]: string } = {}
 local mounts: { [number]: GuiObject } = {}
 local picked: { [string]: boolean } = {}
@@ -127,7 +131,11 @@ local function fit()
 end
 
 function PhotoAlbum.show()
+	if yielding then
+		return
+	end
 	fit()
+	gui:SetAttribute("Open", true)
 	book.Visible = true
 	draw()
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
@@ -136,6 +144,7 @@ function PhotoAlbum.show()
 end
 
 function PhotoAlbum.close()
+	gui:SetAttribute("Open", false)
 	book.Visible = false
 	pinning = false
 	clear()
@@ -212,5 +221,20 @@ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(fit)
 fit()
 book.Visible = false
+RunService.PreRender:Connect(function()
+	openButton.Visible = MenuKit.isReady()
+	if gui:GetAttribute("Open") and not book.Visible and not PhotoViewer.isOpen() then
+		gui:SetAttribute("Open", false)
+	end
+end)
+MenuKit.closeForOthers(gui, function()
+	yielding = true
+	if PhotoViewer.isOpen() then
+		PhotoViewer.close()
+	end
+	PhotoAlbum.close()
+	yielding = false
+end)
+MenuKit.dock(openButton)
 
 return PhotoAlbum

@@ -1,4 +1,5 @@
 return {
+	RackTag = "ShopClothes",
 	Items = {
 		{ Kind = "Shirt", Id = 17369006882, Sleeves = "Long" },
 		{ Kind = "Pants", Id = 78467755343561 },

@@ -8,6 +8,7 @@ local ItemView = require(script.Parent.ItemView)
 local Party = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Party"))
 local Signs = require(script.Parent.Parent.Party:WaitForChild("Signs"))
 local Sparkler = require(script.Parent.Parent.Party:WaitForChild("Sparkler"))
+local Throwables = require(script.Parent.Parent.Party:WaitForChild("Throwables"))
 
 local DRINKS_TAB = "Drinks"
 local PARTY_TAB = "Party"
@@ -35,6 +36,8 @@ function PartyShelf.show(id: string, view: ViewportFrame): ItemView.Shot?
 	end
 	if info.Make == "Drink" then
 		HandDrinks.show(id, view)
+	elseif info.Make == "Throwable" then
+		Throwables.show(id, view)
 	elseif info.Make == "GlowStick" then
 		GlowSticks.show(id, view)
 	else

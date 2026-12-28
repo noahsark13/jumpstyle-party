@@ -1,11 +1,11 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Body = require(ReplicatedStorage.Config.DrunkBody)
-local Passes = require(ReplicatedStorage.Config.Passes)
+local Doors = require(ReplicatedStorage.Config.Doors)
+local Keys = require(ReplicatedStorage.Doors.Keys)
 local Ragdoll = require(script.Parent.Ragdoll)
 
 local Config = Body.Carry
@@ -29,11 +29,16 @@ local sockets: { [BallSocketConstraint]: number } = {}
 local changed: ((Player, Player, boolean) -> ())? = nil
 
 local club = Workspace:WaitForChild("Club")
-local vipDoors = {
-	club:WaitForChild("VipRedLounge"):WaitForChild("Door"):WaitForChild("Blocker") :: BasePart,
-	club:WaitForChild("Entry"):WaitForChild("BackstageDoor"):WaitForChild("Blocker") :: BasePart,
+local passDoors = {
+	{ door = club:WaitForChild("VipRedLounge"):WaitForChild("Door"), pass = "Vip" },
+	{ door = club:WaitForChild("Entry"):WaitForChild("BackstageDoor"), pass = "Backstage" },
+	{ door = club:WaitForChild("Bar"):WaitForChild("BarGate"), pass = "Bartender" },
 }
-local isLocking = Passes.Vip.PassId ~= 0 or RunService:IsStudio()
+if Doors.HasOffices then
+	local office = club:WaitForChild("Entry"):WaitForChild("Office")
+	table.insert(passDoors, { door = office:WaitForChild("StaffDoor"), pass = "Staff" })
+	table.insert(passDoors, { door = office:WaitForChild("OfficeDoor"), pass = "Office" })
+end
 
 local function partsOf(player: Player): (Model?, Humanoid?, BasePart?)
 	local character = player.Character
@@ -85,10 +90,11 @@ local function characters(): { Instance }
 end
 
 local function doorDepth(victim: Player, root: BasePart): number?
-	if not isLocking or victim:GetAttribute("Vip") == true then
-		return nil
-	end
-	for _, door in vipDoors do
+	for _, entry in passDoors do
+		if Keys.fits(victim, entry.pass) then
+			continue
+		end
+		local door = entry.door:WaitForChild("Blocker") :: BasePart
 		local offset = door.CFrame:PointToObjectSpace(root.Position)
 		local isThinX = door.Size.X < door.Size.Z
 		local depth = math.abs(if isThinX then offset.X else offset.Z)

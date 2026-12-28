@@ -209,6 +209,13 @@ function Station:lobby()
 	if not ok then
 		warn(`[PitGames] {self.key} stopped: {result}`)
 	elseif contested then
+		local counted = {}
+		for _, player in self.players do
+			if not counted[player] then
+				counted[player] = true
+				Profiles.add(player, "GamesPlayed", 1)
+			end
+		end
 		for _, winner in winners or {} do
 			Profiles.add(winner, `{self.key}Wins`, 1)
 			Cash.wonGame(winner)

@@ -23,6 +23,8 @@ type Carry = {
 	joints: { Joint },
 	weight: number,
 	wanted: boolean,
+	swing: { CFrame }?,
+	swingShare: number,
 }
 
 local HoldArm = {}
@@ -64,6 +66,8 @@ local function carryOf(character: Model): Carry?
 		joints = joints,
 		weight = 0,
 		wanted = false,
+		swing = nil,
+		swingShare = 0,
 	}
 	carries[character] = carry
 	return carry
@@ -77,6 +81,18 @@ function HoldArm.carry(character: Model): BasePart?
 	carry.wanted = true
 	SteadyBody.hold(character)
 	return carry.hand
+end
+
+function HoldArm.swing(character: Model, angles: { number }, share: number)
+	local carry = carryOf(character)
+	if carry then
+		local poses = {}
+		for index, angle in angles do
+			poses[index] = CFrame.Angles(math.rad(angle), 0, 0)
+		end
+		carry.swing = poses
+		carry.swingShare = share
+	end
 end
 
 function HoldArm.canHold(character: Model): boolean
@@ -139,6 +155,13 @@ RunService.PreSimulation:Connect(function(dt)
 				end
 				entry.joint.Transform = moved:Lerp(pose, carry.weight)
 			end
+		end
+		local swing = carry.swing
+		if swing then
+			for index, entry in carry.joints do
+				entry.joint.Transform = entry.joint.Transform:Lerp(swing[index], carry.swingShare)
+			end
+			carry.swing = nil
 		end
 	end
 end)

@@ -116,6 +116,8 @@ end
 local MAX_GROUP_NAME_LENGTH = 40
 local MIN_CONTROL_INTERVAL = 0.03
 
+local FULL_LIGHTS_ONLY = { group = true, lightsOff = true, bpmSync = true }
+
 local lastControlAt = {}
 local pendingControls = {}
 local flushScheduled = {}
@@ -382,7 +384,7 @@ lightingEvent.OnServerEvent:Connect(function(player, args)
 	end
 
 	local slot = pendingSlot(args.key, args.value)
-	if not slot then
+	if not slot or (FULL_LIGHTS_ONLY[args.key] and not DJSystem.HolderHasFullLights()) then
 		return
 	end
 

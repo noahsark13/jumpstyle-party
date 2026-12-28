@@ -11,6 +11,7 @@ local GlassShapes = require(script.Parent:WaitForChild("GlassShapes"))
 local MAX_PASSES = 8
 local SOLID_FOLDERS = { Colliders = true, Surfaces = true, Extras = true }
 local STATIONS = "Stations"
+local CENTERED = "CenterItems"
 local STATION_TOPS = "Surfaces"
 local STOCK = { "Glasses", "Bottles" }
 
@@ -106,6 +107,18 @@ function Placement.surfaceAt(position: Vector3, feet: number): Vector3?
 		return hit.Position
 	end
 	return nil
+end
+
+function Placement.centered(position: Vector3, radius: number): Vector3
+	local depth = Config.skinDepth
+	local hit = Placement.cast(position + Vector3.yAxis * depth, -Vector3.yAxis * depth * 2)
+	local part = hit and hit.Instance
+	if not (part and part:IsA("BasePart") and part:GetAttribute(CENTERED)) then
+		return position
+	end
+	local offset = part.CFrame:PointToObjectSpace(position)
+	local reach = math.max(part.Size.X / 2 - radius, 0)
+	return part.CFrame * Vector3.new(math.clamp(offset.X, -reach, reach), offset.Y, 0)
 end
 
 function Placement.snap(position: Vector3, stands: { Attachment }): (Vector3, Attachment?)

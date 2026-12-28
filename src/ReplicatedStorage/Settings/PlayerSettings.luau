@@ -1,3 +1,4 @@
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VRService = game:GetService("VRService")
@@ -38,6 +39,10 @@ end
 
 function PlayerSettings.set(key: string, value: any)
 	Players.LocalPlayer:SetAttribute(PlayerSettings.attribute(key), value)
+end
+
+function PlayerSettings.isStill(): boolean
+	return GuiService.ReducedMotionEnabled or not PlayerSettings.get("CameraMovement")
 end
 
 function PlayerSettings.volume(key: string): number

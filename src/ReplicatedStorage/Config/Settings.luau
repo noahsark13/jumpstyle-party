@@ -18,8 +18,9 @@ return {
 		},
 		{
 			key = "CameraMovement",
-			name = "Camera movement",
+			name = "Reduced Camera Motion",
 			kind = "switch",
+			inverted = true,
 			default = true,
 			vr = false,
 		},

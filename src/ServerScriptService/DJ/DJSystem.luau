@@ -37,6 +37,7 @@ local decks = {}
 local output = nil
 local masterInput = nil
 local boothHolder: Player? = nil
+local holderHasFullLights = false
 local crossfadeToken = 0
 local indexByAsset = {}
 for index, track in DJSystem.Library do
@@ -260,8 +261,13 @@ function DJSystem.Init(parent: Instance)
 	return DJSystem
 end
 
-function DJSystem.SetBoothHolder(player: Player?)
+function DJSystem.SetBoothHolder(player: Player?, hasFullLights: boolean)
 	boothHolder = player
+	holderHasFullLights = hasFullLights
+end
+
+function DJSystem.HolderHasFullLights(): boolean
+	return holderHasFullLights
 end
 
 function DJSystem.GetBoothHolder(): Player?
@@ -280,16 +286,9 @@ function DJSystem.ResolveCrates()
 	local resolved = {}
 	for _, crate in DJSystem.PresetCrates do
 		local indices = {}
-		if crate.all then
-			for index = 1, #DJSystem.Library do
-				indices[index] = index
-			end
-		elseif crate.trackIds then
-			for _, assetId in crate.trackIds do
-				local index = indexByAsset[assetId]
-				if index then
-					table.insert(indices, index)
-				end
+		for index, track in DJSystem.Library do
+			if track.label == crate.label then
+				table.insert(indices, index)
 			end
 		end
 		table.insert(resolved, { name = crate.name, indices = indices })
@@ -379,6 +378,10 @@ function DJSystem.SeekTo(index: number, seconds: number)
 	if not deck.isPlaying then
 		deck.pausePosition = seconds
 	end
+end
+
+function DJSystem.SetMasterGain(decibels: number)
+	masterInput.Volume = 10 ^ (decibels / 20)
 end
 
 function DJSystem.SetDeckVolume(index: number, volume: number)

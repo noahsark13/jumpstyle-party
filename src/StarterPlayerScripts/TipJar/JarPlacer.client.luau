@@ -63,7 +63,8 @@ local function findSpot(): (Vector3?, boolean)
 	if not hit or not Placement.isSurface(hit, feet) or (hit.Position - root.Position).Magnitude > Config.Reach then
 		return nil, false
 	end
-	return hit.Position, Placement.isFree(hit.Position, Config.Radius, Placement.obstacles())
+	local spot = Placement.centered(hit.Position, Config.Radius)
+	return spot, Placement.isFree(spot, Config.Radius, Placement.obstacles())
 end
 
 local function hideGhost()

@@ -1,8 +1,10 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Config.TableGames)
+local Profiles = require(ServerScriptService.Profiles.Profiles)
 local games = {
 	Questions = require(script.Parent.Games.Questions),
 	Bottle = require(script.Parent.Games.Bottle),
@@ -270,6 +272,10 @@ function TableSession:run()
 	local ok, message = pcall(games[self.game], self)
 	if not ok then
 		warn(`[TableGames] {self.game} stopped: {message}`)
+	elseif #self.players > 1 then
+		for _, player in self.players do
+			Profiles.add(player, "GamesPlayed", 1)
+		end
 	end
 	self:close(if ok then "Good game" else nil)
 end

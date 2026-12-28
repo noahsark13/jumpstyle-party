@@ -1,6 +1,6 @@
 return {
 	Key = Enum.KeyCode.I,
-	Tabs = { "All", "Wear", "Party", "Drinks", "Cameras" },
+	Tabs = { "All", "Wear", "Party", "Drinks", "Cameras", "Titles" },
 	EquipText = "Equip",
 	UnequipText = "Unequip",
 	OnText = "Equipped",

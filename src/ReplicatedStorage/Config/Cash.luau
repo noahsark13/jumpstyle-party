@@ -10,7 +10,6 @@ return {
 		Booth = 10,
 	},
 	Lumps = {
-		Daily = { amount = 100, text = "First visit today" },
 		Drink = { amount = 15, text = "They finished your drink", gap = 120, leastOunces = 1 },
 		Win = { amount = 50, text = "Winner", gap = 180 },
 	},

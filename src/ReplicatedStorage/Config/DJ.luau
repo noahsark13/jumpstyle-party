@@ -9,11 +9,12 @@ return {
 		LeastSongSeconds = 30,
 		QueueSpamGuardSeconds = 0.25,
 		ToneRangeDb = 4,
+		QuietestDb = -10,
+		LoudestDb = 5,
 		SweepBeats = 8,
 		SweepDepth = 0.55,
-		EchoBeats = 4,
+		SweepFadeSeconds = 0.3,
 		EchoLevel = 0.5,
-		EffectCooldownSeconds = 15,
 	},
 	Booth = {
 		LeaveGraceSeconds = 2,
@@ -97,11 +98,13 @@ return {
 	NowPlaying = {
 		SwitchMargin = 0.05,
 		DrawInterval = 1 / 30,
-		RestHeight = 0.14,
-		QuietFloor = 0.55,
 		TextFadeSeconds = 0.18,
 		SmallScreenScale = 0.82,
 		LeastScale = 0.7,
+	},
+	SongWave = {
+		RestHeight = 0.14,
+		QuietFloor = 0.55,
 	},
 	Window = {
 		MaxWidth = 1400,
@@ -109,6 +112,7 @@ return {
 		Margin = 12,
 		TabSpace = 56,
 		ButtonSpace = 96,
+		CompactBelowHeight = 480,
 	},
 	Crates = {
 		MaxCratesPerPlayer = 20,
