@@ -79,6 +79,8 @@ local function light(sparkler: Sparkler, flame: Flame, color: Color3?): Attachme
 		end
 	end
 	spark.Parent = sparkler.grip
+	local fizz = spark:FindFirstChild("Fizz") :: Sound
+	fizz:Play()
 	flame.flame = spark
 	flame.ribbon = Ribbon.new(sparkler.grip, "Ribbon", color)
 	return spark

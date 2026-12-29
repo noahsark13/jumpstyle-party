@@ -86,7 +86,6 @@ local function fill(paper: GuiObject, id: string)
 		PhotoPaper.setImage(id, record.image, 0)
 	end
 	paper.Author.Text = record.name
-	paper.Back.By.Text = record.name
 	paper.Day.Text = DateTime.fromUnixTimestamp(record.t):FormatLocalTime("D MMM YYYY", "en-us")
 	papers[paper].takenAt = record.t
 end
@@ -100,7 +99,6 @@ end
 function PhotoPaper.make(id: string, parent: Instance): GuiObject
 	local paper = template:Clone()
 	paper.Author.Text = ""
-	paper.Back.By.Text = ""
 	paper.Back.Visible = false
 	paper.Picture.Processing.Visible = true
 	paper.Picture.Processing.Label.Text = ""

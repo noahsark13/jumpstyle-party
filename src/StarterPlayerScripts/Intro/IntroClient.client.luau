@@ -226,7 +226,7 @@ local function loadStreet(): Model?
 	task.spawn(function()
 		ContentProvider:PreloadAsync(pending, function()
 			loaded += 1
-			gui:SetAttribute("Progress", math.lerp(waiting, 1, math.min(loaded / #pending, 1)))
+			gui:SetAttribute("Progress", math.lerp(waiting, Config.FillBeforeData, math.min(loaded / #pending, 1)))
 		end)
 		finished = true
 	end)
@@ -404,7 +404,7 @@ end)
 
 task.spawn(loadClub)
 task.spawn(function()
-	waitUntil(Config.SettingsWaitSeconds, function()
+	waitUntil(Config.DataWaitSeconds, function()
 		return player:GetAttribute("SettingsLoaded") == true
 	end)
 	if isReturning() then
@@ -415,9 +415,12 @@ task.spawn(function()
 end)
 
 local street = loadStreet()
-waitUntil(Config.SettingsWaitSeconds, function()
-	return settled
+local dataLoaded = waitUntil(Config.DataWaitSeconds, function()
+	return settled and player:GetAttribute("DataLoaded") == true
 end)
+if not dataLoaded then
+	warn("[Intro] The saved data never arrived, going in without it")
+end
 gui:SetAttribute("Progress", 1)
 waitUntil(Config.WarningWaitSeconds, function()
 	return gui:GetAttribute("Warned") == true

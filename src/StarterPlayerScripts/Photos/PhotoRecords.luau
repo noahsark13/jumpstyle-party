@@ -39,4 +39,10 @@ function PhotoRecords.get(id: string)
 	return records[id]
 end
 
+function PhotoRecords.setBack(id: string, back: { any }?)
+	if records[id] then
+		records[id].back = back
+	end
+end
+
 return PhotoRecords

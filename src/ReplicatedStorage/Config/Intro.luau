@@ -5,7 +5,8 @@ return {
 	StreetWaitSeconds = 20,
 	WarningWaitSeconds = 30,
 	FillWaitSeconds = 6,
-	SettingsWaitSeconds = 6,
+	DataWaitSeconds = 60,
+	FillBeforeData = 0.85,
 	ClubWaitSeconds = 12,
 
 	WalkSpeed = 7.2,

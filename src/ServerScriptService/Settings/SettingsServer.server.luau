@@ -1,8 +1,10 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.Settings)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local PlayerSettings = require(ReplicatedStorage.Settings.PlayerSettings)
 
 local STORE_NAME = "PlayerSettings_v1"
@@ -35,6 +37,7 @@ local function load(player: Player)
 	if not ok then
 		warn(`[Settings] Load failed for {player.UserId}, not saving this session: {saved}`)
 		player:SetAttribute("SettingsLoaded", true)
+		LoadGate.done(player, "Settings")
 		return
 	end
 	session.loaded = true
@@ -48,6 +51,7 @@ local function load(player: Player)
 		end
 	end
 	player:SetAttribute("SettingsLoaded", true)
+	LoadGate.done(player, "Settings")
 end
 
 local function save(player: Player)

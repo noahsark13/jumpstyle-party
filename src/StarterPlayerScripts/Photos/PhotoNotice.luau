@@ -16,6 +16,10 @@ function PhotoNotice.say(text: string)
 	untilTime = os.clock() + Config.NoticeSeconds
 end
 
+function PhotoNotice.clear()
+	notice.Visible = false
+end
+
 notice.Visible = false
 RunService.Heartbeat:Connect(function(dt)
 	if not gui.Enabled then

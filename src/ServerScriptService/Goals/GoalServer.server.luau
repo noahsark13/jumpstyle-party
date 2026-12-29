@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Goals)
 local GoalBook = require(script.Parent.GoalBook)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("Goals_State") :: RemoteEvent
@@ -29,6 +30,7 @@ local function push(player: Player)
 	if sent[player] ~= text then
 		sent[player] = text
 		stateRemote:FireClient(player, state)
+		LoadGate.done(player, "Goals")
 	end
 end
 

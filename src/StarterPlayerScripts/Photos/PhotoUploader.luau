@@ -6,15 +6,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Photos"))
 local PhotoNotice = require(script.Parent.PhotoNotice)
 local PhotoPaper = require(script.Parent.PhotoPaper)
+local PhotoSaveHelp = require(script.Parent.PhotoSaveHelp)
 
 local Upload = Config.Upload
+local STOPPED_AT = { notKept = 1, notSubmitted = 2 }
 
 local player = Players.LocalPlayer
 local request = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Photo_Request")
 
 local PhotoUploader = {}
 
-local allowed = false
 local busy = false
 local savedContent: string? = nil
 
@@ -29,17 +30,6 @@ local function waitUntil(isDone: () -> boolean, seconds: number)
 	while not isDone() and os.clock() < giveUpAt do
 		task.wait()
 	end
-end
-
-local function isAllowed(): boolean
-	if not allowed then
-		local ok, answer = pcall(function()
-			return CaptureService:PromptCaptureGalleryPermissionAsync(Enum.CaptureGalleryPermission.ReadAndUpload)
-		end)
-		log(`permission: {ok} {answer}`)
-		allowed = ok and answer == true
-	end
-	return allowed
 end
 
 local function keep(capture: ScreenshotCapture): (string?, string?)
@@ -57,6 +47,7 @@ local function keep(capture: ScreenshotCapture): (string?, string?)
 	waitUntil(function()
 		return kept ~= nil
 	end, Upload.AnswerSeconds)
+	log(`save answer: {kept}`)
 	if not kept then
 		return nil, "notKept"
 	end
@@ -114,9 +105,6 @@ local function publish(id: string): string?
 end
 
 local function publishAll(ids: { string }): string
-	if not isAllowed() then
-		return "uploadDeclined"
-	end
 	for _, id in ids do
 		if PhotoPaper.isUnsaved(id) then
 			local problem = publish(id)
@@ -142,7 +130,15 @@ function PhotoUploader.save(ids: { string })
 		warn(`[Photos] Saving failed: {key}`)
 		key = "uploadFailed"
 	end
-	PhotoNotice.say(Config.Text[key])
+	local step = STOPPED_AT[key]
+	if step then
+		PhotoNotice.clear()
+		PhotoSaveHelp.show(step, function()
+			PhotoUploader.save(ids)
+		end)
+	else
+		PhotoNotice.say(Config.Text[key])
+	end
 end
 
 CaptureService.UserCaptureSaved:Connect(function(content)

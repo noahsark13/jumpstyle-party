@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.Titles)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
 local TITLE = "Title"
@@ -47,6 +48,7 @@ local function add(player: Player)
 		task.wait(LOAD_STEP)
 	end
 	update(player)
+	LoadGate.done(player, "Title")
 end
 
 toggleRemote.OnServerEvent:Connect(function(player: Player, id: any)

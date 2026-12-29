@@ -19,7 +19,7 @@ end
 
 local function problemFor(result: any): string
 	if result == Result.PermissionDenied or result == Result.NoUserInput then
-		return "notKept"
+		return "notSubmitted"
 	elseif result == Result.ModeratedName then
 		return "badName"
 	end

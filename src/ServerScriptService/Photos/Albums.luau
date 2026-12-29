@@ -2,12 +2,14 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.Photos).Album
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local Snapshot = require(script.Parent.Snapshot)
 
 type Record = Snapshot.Record
-type Update = { id: string, image: number }
+type Update = { id: string, image: number?, back: { any }? }
 type Change = { add: Record?, remove: string?, update: Update? }
 type Session = { photos: { Record }, pending: { Change }, saving: boolean }
 
@@ -40,7 +42,8 @@ local function apply(photos: { Record }, changes: { Change })
 		if change.add and not index then
 			table.insert(photos, change.add)
 		elseif update and index then
-			photos[index].image = update.image
+			photos[index].image = update.image or photos[index].image
+			photos[index].back = update.back or photos[index].back
 		elseif change.remove and index then
 			table.remove(photos, index)
 		end
@@ -114,11 +117,13 @@ local function load(player: Player)
 			end
 			session.photos = photos
 			loaded:Fire(player)
+			LoadGate.done(player, "Album")
 			return
 		end
 		warn(`[Photos] Album load failed for {player.UserId}: {value}`)
 		task.wait(Config.RetrySeconds)
 	end
+	LoadGate.done(player, "Album")
 end
 
 local function change(player: Player, what: Change)
@@ -143,6 +148,10 @@ function Albums.setImage(id: string, image: number)
 			change(player, { update = { id = id, image = image } })
 		end
 	end
+end
+
+function Albums.setBack(player: Player, id: string, back: { any })
+	change(player, { update = { id = id, back = back } })
 end
 
 function Albums.get(player: Player, id: string): Record?

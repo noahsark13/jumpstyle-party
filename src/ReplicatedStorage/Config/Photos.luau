@@ -181,8 +181,6 @@ return {
 		blocked = "Roblox's text filter blocked that",
 		boxesFull = "That's all the text that fits on one photo",
 		ghost = "Type something",
-		uploadDeclined = "Without that, your photos can't be kept",
-		notKept = "Not saved. You can still pick them until you leave",
 		saved = "Saved. Others can see it once Roblox has checked it",
 		naming = "Name it and press Submit on Roblox's pop-up",
 		badName = "Roblox didn't allow that name, try another",
@@ -192,6 +190,8 @@ return {
 		imageRefused = "Roblox blocked this photo for you",
 		unavailable = "Not available",
 		notSaved = "Save that photo first",
+		written = "Writing saved",
+		writeFailed = "Couldn't save that writing, try again",
 		noWriting = "Your account can't write notes here",
 	},
 }

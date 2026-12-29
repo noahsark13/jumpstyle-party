@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config.Profiles)
+local LoadGate = require(script.Parent.LoadGate)
 
 local STORE_NAME = "PlayerProfiles_v1"
 local STUDIO_SCOPE = "studio"
@@ -49,7 +50,7 @@ export type Session = {
 local Profiles = {}
 
 local store = DataStoreService:GetDataStore(STORE_NAME, if RunService:IsStudio() then STUDIO_SCOPE else LIVE_SCOPE)
-local serverId = if game.JobId ~= "" then game.JobId else `studio_{os.time()}`
+local serverId = if game.JobId ~= "" then game.JobId else "studio"
 local sessions: { [Player]: Session } = {}
 
 local function keyFor(player: Player): string
@@ -171,6 +172,11 @@ local function load(player: Player)
 		end
 	end
 	session.failed = not session.loaded
+	if session.failed then
+		LoadGate.open(player)
+	else
+		LoadGate.done(player, "Profile")
+	end
 	if session.loaded and not player.Parent then
 		sessions[player] = nil
 		write(player, session, true)

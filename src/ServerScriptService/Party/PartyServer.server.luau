@@ -8,6 +8,7 @@ local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Party)
 local Grants = require(ServerScriptService.Shop.Grants)
 local HandDrinks = require(ServerScriptService.Party.HandDrinks)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 local Purchases = require(ServerScriptService.Shop.Purchases)
@@ -245,6 +246,7 @@ local function load(player: Player, bag: Bag)
 		bag.loaded = true
 		pack(player)
 		publish(player, bag)
+		LoadGate.done(player, "Party")
 	end
 end
 

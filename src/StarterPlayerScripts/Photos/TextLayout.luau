@@ -13,9 +13,9 @@ local template = ReplicatedStorage:WaitForChild("PhotoProps"):WaitForChild("Back
 function TextLayout.new(Config)
 	local Layout = {}
 
-	function Layout.decode(encoded: string): { Box }
+	function Layout.read(list: { { any } }): { Box }
 		local boxes = {}
-		for _, box in HttpService:JSONDecode(encoded) do
+		for _, box in list do
 			table.insert(boxes, {
 				text = box[1],
 				x = box[2],
@@ -26,6 +26,10 @@ function TextLayout.new(Config)
 			})
 		end
 		return boxes
+	end
+
+	function Layout.decode(encoded: string): { Box }
+		return Layout.read(HttpService:JSONDecode(encoded))
 	end
 
 	function Layout.encode(boxes: { Box }): { { any } }

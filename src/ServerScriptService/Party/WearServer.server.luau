@@ -8,6 +8,7 @@ local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Wear)
 local Design = require(ReplicatedStorage.Wear.Design)
 local Grants = require(ServerScriptService.Shop.Grants)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 local Purchases = require(ServerScriptService.Shop.Purchases)
@@ -271,6 +272,7 @@ local function welcome(player: Player)
 	end
 	if closets[player] == closet then
 		publish(player, closet)
+		LoadGate.done(player, "Wear")
 	end
 end
 

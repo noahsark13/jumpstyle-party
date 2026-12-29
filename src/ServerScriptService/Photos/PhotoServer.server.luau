@@ -13,6 +13,7 @@ local BackText = require(script.Parent.BackText)
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Photos)
 local Grants = require(ServerScriptService.Shop.Grants)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local PhotoLooks = require(ReplicatedStorage.Config.PhotoLooks)
 local PhotoPublisher = require(script.Parent.PhotoPublisher)
 local PlayerText = require(ServerScriptService.Profiles.PlayerText)
@@ -45,6 +46,7 @@ type Bag = {
 	windowStart: number,
 	requests: number,
 	shared: { [number]: number },
+	writing: boolean,
 }
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -254,6 +256,7 @@ local function loadCameras(player: Player, bag: Bag)
 		end
 	end
 	pack(player)
+	LoadGate.done(player, "Cameras")
 	if Profiles.claimCameraGift(player) then
 		handOver(player, bag, PhotoLooks.Starter)
 		bag.gifted = true
@@ -405,7 +408,9 @@ local function share(player: Player, bag: Bag, id: any, userId: any): (boolean, 
 		return false, Config.Text.shareMost
 	end
 	bag.shared[target.UserId] = sent + 1
-	Albums.add(target, table.clone(photo))
+	local copy = table.clone(photo)
+	copy.back = nil
+	Albums.add(target, copy)
 	sendAlbum(target)
 	eventRemote:FireClient(target, { kind = "Got", name = player.DisplayName })
 	return true, `Sent to {target.DisplayName}`
@@ -419,7 +424,40 @@ local function bin(player: Player, bag: Bag, id: any)
 	end
 end
 
-local function pin(player: Player, bag: Bag, id: any, raw: any): (boolean, string)
+local function writeOn(player: Player, id: any, raw: any): (boolean, string, { any }?)
+	local photo = if type(id) == "string" then Albums.get(player, id) else nil
+	if not photo or type(raw) ~= "table" then
+		return false, Config.Text.wallGone
+	elseif not Snapshot.isKept(photo) then
+		return false, Config.Text.notSaved
+	elseif #raw > 0 and not (player:GetAttribute("PhotoSharing") and PlayerText.mayWrite(player)) then
+		return false, Config.Text.noWriting
+	end
+	local boxes, problem = BackText.read(player, raw, nil, true)
+	if not boxes then
+		return false, problem or Config.Text.writeFailed
+	elseif not Albums.get(player, id) then
+		return false, Config.Text.wallGone
+	end
+	Albums.setBack(player, id, boxes)
+	return true, Config.Text.written, boxes
+end
+
+local function write(player: Player, bag: Bag, id: any, raw: any): { [string]: any }
+	while bag.writing do
+		task.wait()
+	end
+	bag.writing = true
+	local ran, ok, message, back = pcall(writeOn, player, id, raw)
+	bag.writing = false
+	if not ran then
+		warn(`[Photos] Writing failed for {player.UserId}: {ok}`)
+		return { ok = false, message = Config.Text.writeFailed }
+	end
+	return { ok = ok, message = message, back = back }
+end
+
+local function pin(player: Player, bag: Bag, id: any, raw: any): (boolean, string, { any }?)
 	local photo = if type(id) == "string" then Albums.get(player, id) else nil
 	local root = player.Character and player.Character.PrimaryPart
 	if not photo then
@@ -447,8 +485,13 @@ local function pin(player: Player, bag: Bag, id: any, raw: any): (boolean, strin
 			return false, problem or Config.Text.wallFailed
 		end
 	end
-	local refused, swapped = Wall.pin(player, photo, boxes)
-	return refused == nil, Config.Text[refused or if swapped then "swapped" else "pinned"]
+	local shown = table.clone(photo)
+	shown.back = nil
+	local refused, swapped = Wall.pin(player, shown, boxes)
+	if not refused then
+		Albums.setBack(player, photo.id, boxes)
+	end
+	return refused == nil, Config.Text[refused or if swapped then "swapped" else "pinned"], boxes
 end
 
 local function unpin(player: Player, id: any): (boolean, string)
@@ -483,12 +526,15 @@ local function publish(player: Player, id: any, raw: any): string?
 	return nil
 end
 
-local function recordFor(id: any): { [string]: any }?
+local function recordFor(player: Player, id: any): { [string]: any }?
 	local photo = if type(id) == "string" then Albums.find(id) or Wall.find(id) else nil
 	if not photo then
 		return nil
 	end
-	return table.clone(photo)
+	local kept = Albums.get(player, id)
+	local record = table.clone(photo)
+	record.back = kept and kept.back
+	return record
 end
 
 local function maySharePhotos(player: Player): boolean
@@ -536,14 +582,16 @@ requestRemote.OnServerInvoke = function(player: Player, action: any, id: any, ra
 	if not bag or not allowed(bag) then
 		return { ok = false, message = Config.Text.slow, busy = true }
 	elseif action == "Get" then
-		return { ok = true, photo = recordFor(id) }
+		return { ok = true, photo = recordFor(player, id) }
 	elseif action == "Album" then
 		bag.listening = true
 		welcome(player, bag)
 		return { ok = true, ids = Albums.ids(player) }
 	elseif action == "Pin" then
-		local ok, message = pin(player, bag, id, raw)
-		return { ok = ok, message = message }
+		local ok, message, back = pin(player, bag, id, raw)
+		return { ok = ok, message = message, back = back }
+	elseif action == "Write" then
+		return write(player, bag, id, raw)
 	elseif action == "Share" then
 		local ok, message = share(player, bag, id, raw)
 		return { ok = ok, message = message }
@@ -615,6 +663,7 @@ local function join(player: Player)
 		windowStart = 0,
 		requests = 0,
 		shared = {},
+		writing = false,
 	}
 	player.CharacterAdded:Connect(function()
 		player:WaitForChild("Backpack")
@@ -624,9 +673,11 @@ local function join(player: Player)
 	task.spawn(loadCameras, player, bags[player])
 	player:SetAttribute("PhotoModerator", isModerator(player))
 	player:SetAttribute("PhotoSharing", maySharePhotos(player))
+	local passChecked = LoadGate.hold(player)
 	if ownsPass(player) then
 		own(player)
 	end
+	passChecked()
 end
 
 Albums.Loaded:Connect(sendAlbum)

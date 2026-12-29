@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.Cash)
+local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local Passes = require(ReplicatedStorage.Config.Passes)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
@@ -98,6 +99,7 @@ function Cash.welcome(player: Player)
 		return
 	end
 	player:SetAttribute(BALANCE_ATTRIBUTE, balance)
+	LoadGate.done(player, "Cash")
 end
 
 function Cash.forget(player: Player)

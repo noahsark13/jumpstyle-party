@@ -4,6 +4,7 @@ export type Record = {
 	name: string,
 	t: number,
 	image: number?,
+	back: { any }?,
 }
 
 local Snapshot = {}
