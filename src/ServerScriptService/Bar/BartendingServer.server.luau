@@ -470,10 +470,23 @@ local function reset(glass: Glass, owner: number, state: string)
 	glass.model:SetAttribute("Bartender", nil)
 	glass.model:SetAttribute("Drinker", nil)
 	glass.model:SetAttribute("Ordered", nil)
+	glass.model:SetAttribute(GlassRules.SELF_POURED, nil)
 	glass.model:SetAttribute("Owner", owner)
 	sync(glass)
 	describe(glass)
 	glass.model:SetAttribute("State", state)
+end
+
+local function markSelfPoured(player: Player, root: BasePart, glass: Glass)
+	local own = glass.kind ~= SHAKER and not BarAreas.isBehindBar(player, staffArea, root.Position)
+	glass.model:SetAttribute(GlassRules.SELF_POURED, if own then true else nil)
+end
+
+local function countMade(player: Player, glass: Glass)
+	Profiles.add(player, "DrinksMade", 1)
+	if player:GetAttribute("Recipe") == glass.model:GetAttribute("Drink") then
+		player:SetAttribute("Recipe", nil)
+	end
 end
 
 local function reclaimIfFinished(player: Player, root: BasePart, glass: Glass?)
@@ -485,6 +498,7 @@ local function reclaimIfFinished(player: Player, root: BasePart, glass: Glass?)
 		and GlassRules.isFinished(glass.model)
 	then
 		reset(glass, player.UserId, PREPARING)
+		markSelfPoured(player, root, glass)
 	end
 end
 
@@ -517,7 +531,7 @@ local function makeGlass(player: Player, kind: string, at: CFrame): Glass
 	return glass
 end
 
-local function takeStock(player: Player, target: Instance): boolean
+local function takeStock(player: Player, root: BasePart, target: Instance): boolean
 	local source = target:GetAttribute("Source")
 	local extra = target:GetAttribute("Extra")
 	if source then
@@ -526,6 +540,7 @@ local function takeStock(player: Player, target: Instance): boolean
 			return true
 		end
 		local glass = makeGlass(player, source, (target :: Model):GetPivot())
+		markSelfPoured(player, root, glass)
 		hold(player, glass.model)
 		glass.model.Parent = items
 		return true
@@ -609,7 +624,8 @@ local function take(player: Player, root: BasePart, target: unknown)
 			return
 		end
 		reclaimIfFinished(player, root, glass)
-		if glass.model:GetAttribute("State") == PREPARING then
+		local own = GlassRules.isOwnDrink(player, glass.model)
+		if glass.model:GetAttribute("State") == PREPARING and not own then
 			stow(player)
 			glass.touched = os.clock()
 			hold(player, glass.model)
@@ -618,13 +634,24 @@ local function take(player: Player, root: BasePart, target: unknown)
 			notify(player, "TooManyDrinks")
 			return
 		end
-		if glass.model:GetAttribute("State") == SERVED and Orders.fill(player, glass.model:GetAttribute("Drink")) then
+		if own then
+			describe(glass)
+			countMade(player, glass)
+		end
+		if
+			(own or glass.model:GetAttribute("State") == SERVED)
+			and Orders.fill(player, glass.model:GetAttribute("Drink"))
+		then
 			glass.ordered = true
 			glass.model:SetAttribute("Ordered", true)
 			local maker = Players:GetPlayerByUserId(glass.owner)
-			if maker then
+			if maker and maker ~= player then
 				notify(maker, "OrderFilled")
 			end
+		end
+		if glass.maker then
+			Cash.drinkTaken(glass.maker, player, Drinks.total(glass.layers))
+			glass.maker = nil
 		end
 		stow(player)
 		glass.model:SetAttribute("State", TAKEN)
@@ -638,7 +665,7 @@ local function take(player: Player, root: BasePart, target: unknown)
 		notify(player, "StaffOnly")
 	elseif inReach(root, homeOf(target), Config.Reach) then
 		stow(player)
-		takeStock(player, target)
+		takeStock(player, root, target)
 	end
 end
 
@@ -982,7 +1009,13 @@ end
 
 local function serve(player: Player, root: BasePart, target: unknown)
 	local glass = if typeof(target) == "Instance" then glasses[target] else nil
-	if not glass or glass.kind == SHAKER or not isWorkable(player, root, glass) then
+	if
+		not glass
+		or glass.kind == SHAKER
+		or not GlassRules.isMaker(player, glass.model)
+		or GlassRules.isSelfPoured(glass.model)
+		or not isWorkable(player, root, glass)
+	then
 		return
 	elseif Drinks.total(glass.layers) <= AMOUNT_EPSILON then
 		notify(player, "Empty")
@@ -991,13 +1024,10 @@ local function serve(player: Player, root: BasePart, target: unknown)
 	stopWork(player)
 	describe(glass)
 	glass.touched = os.clock()
-	glass.maker = player.UserId
+	glass.maker = if BarAreas.isBehindBar(player, staffArea, root.Position) then player.UserId else nil
 	glass.model:SetAttribute("Bartender", player.DisplayName)
 	glass.model:SetAttribute("State", SERVED)
-	Profiles.add(player, "DrinksMade", 1)
-	if player:GetAttribute("Recipe") == glass.model:GetAttribute("Drink") then
-		player:SetAttribute("Recipe", nil)
-	end
+	countMade(player, glass)
 end
 
 local function pickRecipe(player: Player, root: BasePart, name: unknown)
@@ -1025,10 +1055,6 @@ local function swallow(player: Player, glass: Glass, ounces: number)
 		table.clear(glass.layers)
 		local drink = model:GetAttribute("Drink")
 		Profiles.finishDrink(player, if drink ~= Config.CustomName then drink else nil)
-		if glass.maker then
-			Cash.drinkFinished(glass.maker, player, glass.drunk)
-			glass.maker = nil
-		end
 	end
 	Drunkenness.drink(player, taken)
 	ChampagneGlow.drink(player, taken)

@@ -100,14 +100,12 @@ local function drawHover()
 	end
 	if hovered then
 		hovered.ZIndex = hovered.LayoutOrder
-		hovered.UIScale.Scale = 1
 		hovered.Holder.UIStroke.Enabled = false
 	end
 	hovered = top
 	player:SetAttribute("PhotoHover", top ~= nil)
 	if top then
 		top.ZIndex = Wall.Slots + 1
-		top.UIScale.Scale = Wall.HoverScale
 		top.Holder.UIStroke.Enabled = true
 	end
 end

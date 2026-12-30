@@ -1,6 +1,7 @@
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Banner = require(script.Parent.Banner)
@@ -48,10 +49,10 @@ function Hud.new(gui: ScreenGui, send: (string, any?) -> ())
 		shown = {},
 		slots = {},
 		power = power,
+		powerHome = power.Position,
 		powerFill = power:WaitForChild("Fill"),
 		heat = power:WaitForChild("Heat"),
 		heatGradient = power.Heat:WaitForChild("Gradient"),
-		hint = gui:WaitForChild("Hint"),
 		reticle = reticle,
 		ring = ring,
 		ringStroke = ring:WaitForChild("UIStroke"),
@@ -185,7 +186,6 @@ function Hud:show(view)
 		table.remove(self.slots, index):Destroy()
 	end
 	if not view then
-		self.hint.Visible = false
 		self.power.Visible = false
 		self.banner:clear()
 		return
@@ -216,7 +216,6 @@ function Hud:show(view)
 	setText(self.status, view.status)
 	setText(self.detail, view.detail)
 	self.note.Visible = self.status.Visible or self.detail.Visible
-	setText(self.hint, view.hint)
 	self.start.Visible = view.canStart == true
 	self.mode.Visible = view.canMode == true
 	self.mode.Text = view.modeText or ""
@@ -233,6 +232,8 @@ function Hud:setPower(value: number?, heat: boolean?)
 	if not value then
 		return
 	end
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	self.power.Position = if touch then self.power:GetAttribute("TouchPosition") else self.powerHome
 	if heat then
 		local edge = math.clamp(value, HEAT_EDGE, 1 - HEAT_EDGE * 2)
 		self.heatGradient.Transparency = NumberSequence.new({
@@ -242,7 +243,7 @@ function Hud:setPower(value: number?, heat: boolean?)
 			NumberSequenceKeypoint.new(1, if value >= 1 - HEAT_EDGE * 2 then 0 else 1),
 		})
 	else
-		self.powerFill.Size = UDim2.fromScale(value, 1)
+		self.powerFill.Size = UDim2.fromScale(1, value)
 	end
 end
 
@@ -267,10 +268,6 @@ function Hud:tick()
 	self.fill.Size = UDim2.fromScale(math.clamp(left / view.length, 0, 1), 1)
 end
 
-function Hud:setHint(text: string?)
-	setText(self.hint, text)
-end
-
 function Hud:setReticle(position: Vector2?, radius: number?, steady: boolean?)
 	self.reticle.Visible = position ~= nil
 	if position and radius then
@@ -281,9 +278,9 @@ function Hud:setReticle(position: Vector2?, radius: number?, steady: boolean?)
 	end
 end
 
-function Hud:announce(call)
+function Hud:announce(call, game: string)
 	self.banner.clearance = self:bottom() - GuiService:GetGuiInset().Y
-	self.banner.height = H.Banner.Heights[self.view.game]
+	self.banner.height = H.Banner.Heights[game]
 	self.banner:say(call)
 end
 

@@ -17,6 +17,7 @@ function HandSway.new()
 		focus = 0,
 		strain = 0,
 		rush = 0,
+		pace = 0,
 		goal = Vector2.zero,
 		slip = Vector2.zero,
 		untilFix = 0,
@@ -36,9 +37,11 @@ end
 
 function HandSway:step(delta: number, holding: boolean, moved: number)
 	local dt = math.min(delta, S.LongestStep)
-	local rush = math.clamp((moved / delta - S.RushFrom) / (S.RushFull - S.RushFrom), 0, 1)
-	local settle = if rush > self.rush then S.RushSeconds else S.RushSettle
-	self.rush += (rush - self.rush) * (1 - math.exp(-dt / settle))
+	self.pace += (moved / delta - self.pace) * (1 - math.exp(-delta / S.PaceSeconds))
+	local quick = math.clamp((self.pace - S.RushFrom) / (S.RushFull - S.RushFrom), 0, 1)
+	local most = S.RushMicro + (1 - S.RushMicro) * quick
+	local settled = self.rush * math.exp(-dt / S.RushSettle)
+	self.rush = math.max(settled, math.min(settled + moved, most))
 	self.clock += dt
 	if holding then
 		self.focus += (1 - self.focus) * (1 - math.exp(-dt / S.FocusSeconds))

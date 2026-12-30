@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.Goals)
+local EarnedTitles = require(ServerScriptService.Passes.EarnedTitles)
 local GoalBook = require(script.Parent.GoalBook)
 local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 
@@ -44,6 +45,7 @@ actionRemote.OnServerEvent:Connect(function(player: Player, action: any, which: 
 	local cash, reason = claim(player, which)
 	if cash and reason then
 		Cash.adjust(player, cash, reason)
+		EarnedTitles.refresh(player)
 	end
 	push(player)
 end)

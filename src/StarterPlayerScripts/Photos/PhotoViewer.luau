@@ -22,8 +22,6 @@ local DOWN_TEXT = "Take down"
 local REPORT_TEXT = "Report"
 local SURE_TEXT = "Really?"
 local PIN_TEXT = "Pin it"
-local BACK_TEXT = "Turn over"
-local FRONT_TEXT = "See the photo"
 local SWAP_TEXT = "Replace mine"
 local PINNING_TEXT = "Pinning..."
 local WRITE_TEXT = "Save writing"
@@ -194,7 +192,6 @@ RunService.Heartbeat:Connect(function()
 	PhotoEditor.show(canWrite() and backShown)
 	writeButton.Visible = unwritten
 	writeButton.Text = if sendingText then WRITING_TEXT else WRITE_TEXT
-	buttons.Turn.Text = if backShown then FRONT_TEXT else BACK_TEXT
 	pinButton.Text = if pinning then PINNING_TEXT elseif hasPinned() then SWAP_TEXT else PIN_TEXT
 end)
 

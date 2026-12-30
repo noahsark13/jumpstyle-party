@@ -70,7 +70,7 @@ local function aboutText(): string
 	elseif giftTo then
 		return string.format(Config.GiftForText, giftTo.DisplayName)
 	end
-	return Config.FinalText
+	return `{kindOf().About}\n{Config.FinalText}`
 end
 
 local function fullPrice(): number

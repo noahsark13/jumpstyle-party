@@ -508,6 +508,7 @@ local function canServe(glass: Instance?): boolean
 	return glass ~= nil
 		and glass.Parent == items
 		and isMine(glass)
+		and not GlassRules.isSelfPoured(glass)
 		and glass:GetAttribute("Kind") ~= SHAKER
 		and #contents(glass) > 0
 end

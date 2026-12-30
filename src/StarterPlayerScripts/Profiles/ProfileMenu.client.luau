@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Pr
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local BlockedUsers = require(script.Parent:WaitForChild("BlockedUsers"))
+local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
 local Reports = require(ReplicatedStorage.Config:WaitForChild("Reports"))
 
 local SURE_TEXT = "Really?"
@@ -305,6 +306,7 @@ gui:GetAttributeChangedSignal("Viewing"):Connect(function()
 	setEditing(false)
 	commentBox.Text = ""
 	say(nil)
+	gui:SetAttribute("Open", id ~= nil)
 	panel.Visible = id ~= nil
 	if jarWatch then
 		jarWatch:Disconnect()
@@ -401,6 +403,7 @@ commentBox.FocusLost:Connect(function(entered)
 end)
 
 closeButton.Activated:Connect(close)
+MenuKit.closeForOthers(gui, close)
 toggle.Pressed:Connect(function()
 	if UserInputService:GetFocusedTextBox() or player:GetAttribute("CameraUp") then
 		return

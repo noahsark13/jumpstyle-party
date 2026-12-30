@@ -199,7 +199,7 @@ local function draw()
 				card.Prices.Cash.Text = owned
 				card.Prices.Cash.TextColor3 = AFFORD
 			elseif item.price then
-				card.Prices.Cash.Text = cashText(item)
+				card.Prices.Cash.Text = if robuxPrice(item) then Money.format(item.price()) else cashText(item)
 				card.Prices.Cash.TextColor3 = if balance() >= item.price() then AFFORD else TOO_MUCH
 			end
 			local robux = robuxPrice(item)

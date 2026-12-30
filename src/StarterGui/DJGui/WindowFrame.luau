@@ -62,11 +62,13 @@ end
 
 function WindowFrame.fitScale(self): number
 	local screen = Headset.room(self.gui)
-	return math.min(
-		1,
-		(screen.X - Config.Margin * 2) / self.minSize.X,
-		(screen.Y - Config.Margin - Config.TabSpace) / self.minSize.Y
-	)
+	local reserved = Config.Margin + Config.ButtonSpace
+	if screen.Y < Config.CompactBelowHeight then
+		reserved = Config.Margin + Config.TabSpace
+	elseif screen.X < Config.SideBySideWidth then
+		reserved = Config.LeaveSpace + Config.ButtonSpace
+	end
+	return math.min(1, (screen.X - Config.Margin * 2) / self.minSize.X, (screen.Y - reserved) / self.minSize.Y)
 end
 
 function WindowFrame.shownSize(self): Vector2

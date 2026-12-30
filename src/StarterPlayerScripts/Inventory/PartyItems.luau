@@ -36,7 +36,7 @@ local function itemFor(id: string, isOn: boolean, isFull: boolean)
 		tab = if info.Make == "Drink" then "Drinks" else "Party",
 		short = info.Short or info.Name,
 		name = info.Name,
-		about = if info.About then info.About else "",
+		about = info.About,
 		accent = info.Accent,
 		isOn = isOn,
 		state = if isOn then Inventory.OnText else Inventory.OffText,

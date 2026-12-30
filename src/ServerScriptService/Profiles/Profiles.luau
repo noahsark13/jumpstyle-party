@@ -121,10 +121,13 @@ local function claim(player: Player, force: boolean): (boolean, any)
 	return not busy, result
 end
 
+local writing = 0
+
 local function write(player: Player, session: Session, release: boolean): boolean
 	if not session.loaded then
 		return false
 	end
+	writing += 1
 	while session.saving do
 		task.wait()
 	end
@@ -142,6 +145,7 @@ local function write(player: Player, session: Session, release: boolean): boolea
 		end)
 	end)
 	session.saving = false
+	writing -= 1
 	if not ok then
 		warn(`[Profiles] Save failed for {player.UserId}: {saved}`)
 	end
@@ -354,16 +358,11 @@ function Profiles.start()
 		end
 	end)
 	game:BindToClose(function()
-		local waiting = 0
 		for player, session in table.clone(sessions) do
 			sessions[player] = nil
-			waiting += 1
-			task.spawn(function()
-				write(player, session, true)
-				waiting -= 1
-			end)
+			task.spawn(write, player, session, true)
 		end
-		while waiting > 0 do
+		while writing > 0 do
 			task.wait()
 		end
 	end)

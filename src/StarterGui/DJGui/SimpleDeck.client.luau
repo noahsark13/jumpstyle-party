@@ -157,7 +157,7 @@ bindButton(mixButton, "MixNow")
 bindButton(clearButton, "ClearQueue")
 bindButton(sound:WaitForChild("SweepBtn"), "Sweep")
 bindButton(sound:WaitForChild("EchoBtn"), "Echo")
-bindButton(frame:WaitForChild("TitleBar"):WaitForChild("ReleaseBtn"), "ReleaseBooth")
+bindButton(gui:WaitForChild("Top"):WaitForChild("Leave"), "ReleaseBooth")
 
 local function loadLibrary()
 	local encoded = stateSync:GetAttribute("Library")

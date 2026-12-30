@@ -9,6 +9,7 @@ local GameSounds = require(script.Parent.GameSounds)
 local Pointer = require(script.Parent.Pointer)
 local SoundConfig = require(ReplicatedStorage.Config.GameSounds).Pool
 local PoolSim = require(ReplicatedStorage.PitGames.PoolSim)
+local Tipsy = require(script.Parent.Tipsy)
 
 local P = Config.Pool
 local FOCUS_ATTRIBUTE = "GameFocus"
@@ -34,6 +35,7 @@ function PoolView.new(ctx)
 		guide = nil,
 		hidden = {},
 		cleared = nil,
+		tipsy = Tipsy.new(),
 	}, PoolView)
 	return self
 end
@@ -232,7 +234,15 @@ function PoolView:cueSpot(sim)
 	return if cue.on then Vector2.new(cue.x, cue.z) else nil
 end
 
-function PoolView:frame()
+function PoolView:unsteady(aim: Vector2): Vector2
+	local sway = self.tipsy:sway()
+	local angle = math.rad((sway.X + sway.Y) / 2 * P.AimSway)
+	local cos, sin = math.cos(angle), math.sin(angle)
+	return Vector2.new(aim.X * cos - aim.Y * sin, aim.X * sin + aim.Y * cos)
+end
+
+function PoolView:frame(dt: number)
+	self.tipsy:step(dt)
 	if not self:canAim() or not self:ensureProps() then
 		return
 	end
@@ -270,7 +280,8 @@ function PoolView:frame()
 		local pull = (mouse - self.pressAt).Magnitude
 		self.power = math.clamp(pull / P.PullForFullPower, 0, 1)
 	end
-	local aim = self.aim or Vector2.new(-1, 0)
+	local aim = self:unsteady(self.aim or Vector2.new(-1, 0))
+	self.shotAim = aim
 	self.ctx.hud:setPower(if self.pressing then self.power else nil)
 	sim.balls[0].on = false
 	local reach, hit = PoolSim.cast(sim, spot.X, spot.Y, aim.X, aim.Y)
@@ -325,13 +336,13 @@ function PoolView:input(kind: string, position: Vector2?)
 	elseif kind == "Release" and self.pressing then
 		self.pressing = false
 		self.ctx.hud:setPower(nil)
-		if self.power >= P.MinPower and self.aim then
+		if self.power >= P.MinPower and self.shotAim then
 			local spot = self.placed
 			self.sent = true
 			self:hideProps()
 			self.ctx.send("Shoot", {
-				dx = self.aim.X,
-				dz = self.aim.Y,
+				dx = self.shotAim.X,
+				dz = self.shotAim.Y,
 				power = self.power,
 				cx = spot and spot.X,
 				cz = spot and spot.Y,

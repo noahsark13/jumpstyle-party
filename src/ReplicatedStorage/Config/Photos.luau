@@ -2,6 +2,7 @@ return {
 	Permanent = {
 		PassId = 2133654258,
 		Name = "Instant Camera",
+		About = "A camera with every film that never runs out",
 		Tip = "Click to raise it",
 		PickupTag = "PhotoCameraPass",
 		PickupText = "Buy to keep",
@@ -33,7 +34,6 @@ return {
 		Narrow = { [11] = 1, [12] = 2, [13] = 2 },
 		Pitch = Vector2.new(1.13, 1.17),
 		Lowest = 13.3,
-		HoverScale = 1.18,
 		ClearGap = 0.4,
 		StartHeight = 18,
 		GapSeconds = 6,

@@ -1,7 +1,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Boards = require(ReplicatedStorage.PitGames.Boards)
 local Config = require(ReplicatedStorage.Config.PitGames)
+local Drunkenness = require(ServerScriptService.Bar.Drunkenness)
 local PongSim = require(ReplicatedStorage.PitGames.PongSim)
 
 local G = Config.Pong
@@ -148,13 +150,10 @@ function Pong.run(station)
 		end
 		local mine = viewer == thrower and station.waitFor ~= nil
 		local viewTeam = if table.find(members(team), viewer) then team else 3 - team
-		local playing = table.find(members(1), viewer) ~= nil or table.find(members(2), viewer) ~= nil
-		local myCups = count(TEAM_SIDE[viewTeam])
 		local mates = members(viewTeam)
 		local place = table.find(mates, viewer)
 		local callable = mine and calls[team] > 0 and count(-TEAM_SIDE[team]) > 1
 		return {
-			drunk = if playing then #Boards.cupSpots(TEAM_SIDE[viewTeam]) - myCups else 0,
 			cards = cards,
 			active = mine,
 			phase = if mine then "Throw" else "Watch",
@@ -162,10 +161,6 @@ function Pong.run(station)
 			stand = if #mates > 1 and place then (place * 2 - 3) * G.TeamSpread else 0,
 			rerack = if callable and Boards.rerack(-TEAM_SIDE[team], alive[-TEAM_SIDE[team]])
 				then `Re-rack ({calls[team]})`
-				else nil,
-			hint = if mine
-				then "Aim and click to throw · the power bar sets how far it goes"
-				elseif viewer ~= thrower then "Drag to look around · scroll to zoom"
 				else nil,
 		}
 	end
@@ -189,7 +184,7 @@ function Pong.run(station)
 	while true do
 		if #members(1) == 0 or #members(2) == 0 then
 			local stay = if #members(1) > 0 then 1 else 2
-			return "The other side left", members(stay)
+			return station:goneReason("The other side left"), members(stay)
 		end
 		local side = TEAM_SIDE[team]
 		local target = -side
@@ -276,6 +271,9 @@ function Pong.run(station)
 					spot = hitSpot,
 					drinker = if drinker then drinker.UserId else nil,
 				})
+				if drinker then
+					task.delay(G.SipSeconds, Drunkenness.cup, drinker, G.Cup.Drunk, G.Cup.HoldSeconds)
+				end
 				local cup = cupsFolder(station):FindFirstChild(`Cup{SIDES[target]}_{hitIndex}`)
 				if cup then
 					cup:Destroy()

@@ -9,7 +9,7 @@ return {
 	AskGap = 30,
 	OpenAfterSeconds = 2,
 	Text = {
-		Join = "Join Group",
+		Join = "Join the Community",
 		Joining = "Joining",
 	},
 }

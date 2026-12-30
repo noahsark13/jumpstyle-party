@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Settings"))
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
+local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
 local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitForChild("PlayerSettings"))
 
 local ON = Color3.fromRGB(88, 70, 190)
@@ -140,6 +141,7 @@ for index, item in Config.Items do
 end
 
 local function setOpen(open: boolean)
+	gui:SetAttribute("Open", open)
 	panel.Visible = open
 	local selected = GuiService.SelectedObject
 	if open and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
@@ -161,8 +163,12 @@ toggle.Pressed:Connect(function()
 		fitScreen()
 	end
 end)
-closeButton.Activated:Connect(function()
+
+local function close()
 	setOpen(false)
-end)
+end
+
+closeButton.Activated:Connect(close)
+MenuKit.closeForOthers(gui, close)
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
 setOpen(false)

@@ -15,12 +15,11 @@ local SUFFIXES = { "st", "nd", "rd" }
 local DRAW_SECONDS = 0.2
 local CURRENT_SPACE = 72
 local AD_SPACE = 76
-local CARD_TITLE_HIGH = UDim2.fromOffset(18, 11)
-local CARD_TITLE_MIDDLE = UDim2.fromOffset(18, 21)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local card = playerGui:WaitForChild("DJQueue"):WaitForChild("Card")
+local timer = playerGui:WaitForChild("DJGui"):WaitForChild("Top"):WaitForChild("Timer")
 local music = playerGui:WaitForChild("Music")
 local buttonLabel = music:WaitForChild("Open"):WaitForChild("Label")
 local panel = music:WaitForChild("Panel")
@@ -34,6 +33,7 @@ local rowTemplate = music:WaitForChild("Templates"):WaitForChild("Row")
 local shopGui = playerGui:WaitForChild("ShopMenu")
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_Queue") :: RemoteEvent
 
+local timerColor = timer.TextColor3
 local headerPlace = header.Position
 local emptyPlace = empty.Position
 local listPlace = list.Position
@@ -75,21 +75,29 @@ local function clock(moment: number): string
 	return string.format("%d:%02d", left // 60, left % 60)
 end
 
+local function benchedFor(): number
+	local ends = player:GetAttribute("DJBenchedUntil")
+	return if type(ends) == "number" then secondsTo(ends) else 0
+end
+
 local function drawCard()
 	local isCalled = isMe(state.called)
-	local isEnding = isMe(state.dj) and state.setEnds ~= nil and secondsTo(state.setEnds) <= Config.WarnSeconds
 	local isNext = isMe(state.line[1]) and state.setEnds ~= nil and secondsTo(state.setEnds) <= Config.WarnSeconds
-	card.Visible = isCalled or isEnding or isNext
-	card.Skip.Visible = isCalled or isNext
-	card.About.Visible = isEnding and not isCalled
-	card.Title.Position = if card.About.Visible then CARD_TITLE_HIGH else CARD_TITLE_MIDDLE
+	card.Visible = isCalled or isNext
 	if isCalled then
 		card.Title.Text = Config.CalledTitle
-	elseif isEnding then
-		card.Title.Text = string.format(Config.EndingTitle, clock(state.setEnds))
-		card.About.Text = string.format(Config.EndingText, state.line[1].name)
 	elseif isNext then
 		card.Title.Text = string.format(Config.NextTitle, clock(state.setEnds))
+	end
+end
+
+local function drawTimer()
+	timer.Visible = isMe(state.dj) and state.setEnds ~= nil
+	if timer.Visible then
+		timer.Text = string.format(Config.TimerText, clock(state.setEnds))
+		timer.TextColor3 = if secondsTo(state.setEnds) <= Config.WarnSeconds
+			then timer:GetAttribute("EndingColor")
+			else timerColor
 	end
 end
 
@@ -100,8 +108,6 @@ local function drawButton()
 		text = ordinal(place)
 	elseif isMe(state.called) then
 		text = clock(state.calledEnds)
-	elseif isMe(state.dj) and state.setEnds then
-		text = clock(state.setEnds)
 	end
 	buttonLabel.Text = text
 end
@@ -138,6 +144,7 @@ end
 
 local function drawClocks()
 	drawCard()
+	drawTimer()
 	drawButton()
 	drawCurrent()
 end
@@ -158,10 +165,7 @@ local function drawRows()
 	end
 end
 
-local function draw()
-	drawMode()
-	drawClocks()
-	drawRows()
+local function drawMain()
 	local text = if isFree() then Config.TakeText else Config.JoinText
 	if not mayDJ() then
 		text = Config.PassText
@@ -172,7 +176,18 @@ local function draw()
 	elseif myPlace() then
 		text = Config.LeaveText
 	end
-	MenuKit.setButton(mainButton, text, true)
+	local isBenched = mayDJ() and benchedFor() > 0
+	if isBenched then
+		text = string.format(Config.BenchedText, clock(player:GetAttribute("DJBenchedUntil")))
+	end
+	MenuKit.setButton(mainButton, text, not isBenched)
+end
+
+local function draw()
+	drawMode()
+	drawClocks()
+	drawRows()
+	drawMain()
 end
 
 local function openPass()
@@ -194,6 +209,8 @@ end
 mainButton.Activated:Connect(function()
 	if not mayDJ() then
 		openPass()
+	elseif benchedFor() > 0 then
+		return
 	elseif isMe(state.dj) then
 		remote:FireServer("Stop")
 	elseif isMe(state.called) or myPlace() then
@@ -206,6 +223,7 @@ card:WaitForChild("Skip").Activated:Connect(function()
 	remote:FireServer("Leave")
 end)
 player:GetAttributeChangedSignal("DJ"):Connect(draw)
+player:GetAttributeChangedSignal("DJBenchedUntil"):Connect(draw)
 ad.Picture.Image = Passes.DJ.Icon
 ad.Title.Text = string.format(Config.PassTitle, Passes.DJ.Name)
 ad.About.Text = Passes.DJ.About
@@ -216,5 +234,8 @@ while true do
 	task.wait(DRAW_SECONDS)
 	if state.setEnds or state.called then
 		drawClocks()
+	end
+	if player:GetAttribute("DJBenchedUntil") then
+		drawMain()
 	end
 end

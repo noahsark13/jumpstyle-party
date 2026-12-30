@@ -30,6 +30,12 @@ local function showPill()
 	pill.Visible = type(player:GetAttribute(BALANCE_ATTRIBUTE)) == "number" and not player:GetAttribute("BoothView")
 end
 
+local function place()
+	local side = if gui.AbsoluteSize.X >= Counter.TopRowFrom then "TopRow" else "Below"
+	pill.Position = pill:GetAttribute(side)
+	gain.Position = gain:GetAttribute(side)
+end
+
 local function roll()
 	local balance = player:GetAttribute(BALANCE_ATTRIBUTE)
 	if type(balance) ~= "number" then
@@ -100,5 +106,8 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+
+place()
 noteActive()
 roll()

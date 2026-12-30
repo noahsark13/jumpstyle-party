@@ -53,7 +53,7 @@ return {
 				},
 				{
 					Head = "Drinks",
-					Text = `Lose a cup and your side drinks it. After {Pong.Tipsy.FreeCups} it gets harder to aim.`,
+					Text = "Lose a cup and your side drinks it. The drunker you are, the harder it is to aim. Pass out and you lose.",
 				},
 				{ Head = "Clock", Text = `{Pong.TurnSeconds} seconds a throw.` },
 			},
@@ -67,7 +67,15 @@ return {
 					Text = "Move the mouse to aim. Hold to shrink the ring, let go to throw. The dart lands somewhere inside the ring.",
 					Touch = "Drag to aim. Holding shrinks the ring, letting go throws. The dart lands somewhere inside the ring.",
 				},
-				{ Head = "Stay steady", Text = "Hold too long or move too fast and the ring grows again." },
+				{
+					Head = "Stay steady",
+					Text = "Small nudges while you hold open the ring a little, quick moves blow it wide open. Hold too long and your hand starts to drift.",
+				},
+				{
+					Head = "Your mouse",
+					Text = "Right-click to get your mouse back, click to aim again.",
+					Touch = "Drag anywhere to aim.",
+				},
 				{
 					Head = "301 and 501",
 					Text = "Count down to exactly 0. Go past it and your turn ends, and you're back to the score you started it with.",

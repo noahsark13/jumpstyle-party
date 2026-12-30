@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Config.DJ)
 local CrateStore = require(script.Parent.CrateStore)
 local DJQueue = require(script.Parent.DJQueue)
 local DJSystem = require(script.Parent.DJSystem)
+local DJVote = require(script.Parent.DJVote)
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
 local LiveDeck = require(ReplicatedStorage.DJ.LiveDeck)
 local Mover = require(ServerScriptService.Admin.Mover)
@@ -37,7 +38,6 @@ local currentDJ: Player? = nil
 local awaySince: number? = nil
 local simple = false
 local liveDeck = 1
-local cameFrom: { [Player]: CFrame } = {}
 local groupRanks: { [Player]: number } = {}
 local lastCrateRequestAt = {}
 local lastQueueRequestAt = {}
@@ -151,6 +151,7 @@ end
 
 local function onPlayerAdded(player: Player)
 	task.spawn(groupRank, player)
+	DJVote.join(player)
 	CrateStore.Load(player.UserId)
 	if not player.Parent then
 		CrateStore.Unload(player.UserId)
@@ -182,11 +183,30 @@ local function isOnStage(player: Player): boolean
 	return offset.X <= reach.X and offset.Y <= reach.Y and offset.Z <= reach.Z
 end
 
-local function sendBack(player: Player)
-	local spot = cameFrom[player]
-	cameFrom[player] = nil
-	if spot and isOnStage(player) then
-		Mover.toPlace(player, { at = spot.Position, look = spot.Position + spot.LookVector }, 1)
+local function isClear(spot: Vector3, player: Player): boolean
+	for _, other in Players:GetPlayers() do
+		local root = if other == player then nil else Mover.rootOf(other)
+		if root and ((root.Position - spot) * FLAT).Magnitude < Config.Queue.SpotClearance then
+			return false
+		end
+	end
+	return true
+end
+
+local function firstClear(offsets: { Vector3 }, player: Player): Vector3
+	for _, offset in offsets do
+		local spot = boothPart.CFrame:PointToWorldSpace(offset)
+		if isClear(spot, player) then
+			return spot
+		end
+	end
+	return boothPart.CFrame:PointToWorldSpace(offsets[1])
+end
+
+local function sendToDanceFloor(player: Player)
+	if isOnStage(player) then
+		local spot = firstClear(Config.Queue.LeaveSpots, player)
+		Mover.toPlace(player, { at = spot, look = boothPart.Position }, 1)
 	end
 end
 
@@ -198,10 +218,11 @@ local function releaseBooth(player: Player)
 	awaySince = nil
 	DJSystem.SetBoothHolder(nil, false)
 	DJQueue.finish()
+	DJVote.setDJ(nil)
 	SongSuggestions.clear()
 	if player.Parent then
 		actionRemote:FireClient(player, { action = "BoothReleased" })
-		task.spawn(sendBack, player)
+		task.spawn(sendToDanceFloor, player)
 	end
 	if simple then
 		simple = false
@@ -218,13 +239,15 @@ end
 
 local function giveBooth(player: Player)
 	local full = hasFullDecks(player)
+	local noLimit = not RunService:IsStudio() and groupRank(player) >= Config.Queue.NoLimitRank
 	if not DJQueue.isFreeFor(player) or not player.Parent then
 		return
 	end
 	currentDJ = player
 	awaySince = nil
 	simple = not full
-	DJQueue.take(player)
+	DJQueue.take(player, noLimit)
+	DJVote.setDJ(player)
 	DJSystem.SetBoothHolder(player, full)
 	if SongRequests.close() then
 		AutoDJ.ClearQueue()
@@ -237,26 +260,6 @@ local function giveBooth(player: Player)
 	log(player.Name .. " took the booth.")
 end
 
-local function isClear(spot: Vector3, player: Player): boolean
-	for _, other in Players:GetPlayers() do
-		local root = if other == player then nil else Mover.rootOf(other)
-		if root and ((root.Position - spot) * FLAT).Magnitude < Config.Queue.SpotClearance then
-			return false
-		end
-	end
-	return true
-end
-
-local function standSpot(player: Player): Vector3
-	for _, offset in Config.Queue.StandSpots do
-		local spot = boothPart.CFrame:PointToWorldSpace(offset)
-		if isClear(spot, player) then
-			return spot
-		end
-	end
-	return boothPart.CFrame:PointToWorldSpace(Config.Queue.StandSpots[1])
-end
-
 local function bringToBooth(player: Player)
 	pcall(function()
 		player:RequestStreamAroundAsync(boothPart.Position, Config.Queue.StreamSeconds)
@@ -267,10 +270,8 @@ local function bringToBooth(player: Player)
 	local root = Mover.rootOf(player)
 	if not root then
 		return
-	elseif not isOnStage(player) then
-		cameFrom[player] = root.CFrame
 	end
-	local spot = standSpot(player)
+	local spot = firstClear(Config.Queue.StandSpots, player)
 	local problem = Mover.toPlace(player, { at = spot, look = spot + boothPart.CFrame.LookVector }, 1)
 	if not problem and DJQueue.called() == player then
 		giveBooth(player)
@@ -466,6 +467,8 @@ AutoDJ.OnPickPlayed = function(player, index)
 	end
 end
 
+DJVote.start(queueRemote, releaseBooth)
+
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayerAdded, player)
@@ -475,11 +478,11 @@ Players.PlayerRemoving:Connect(function(player)
 	DJQueue.leave(player)
 	releaseBooth(player)
 	SongSuggestions.leave(player)
+	DJVote.leave(player)
 	lastCrateRequestAt[player] = nil
 	lastQueueRequestAt[player] = nil
 	lastSongRequestAt[player] = nil
 	groupRanks[player] = nil
-	cameFrom[player] = nil
 	CrateStore.Unload(player.UserId)
 end)
 
@@ -493,12 +496,16 @@ queueRemote.OnServerEvent:Connect(function(player: Player, action: any)
 	if not passesSpamGuard(lastQueueRequestAt, player, Config.Queue.RequestGapSeconds) then
 		return
 	end
-	if action == "Join" and mayDJ(player) then
+	if action == "Join" and mayDJ(player) and not DJVote.isBenched(player) then
 		DJQueue.join(player, player:GetAttribute("Vip") == true)
 	elseif action == "Leave" then
 		DJQueue.leave(player)
 	elseif action == "Stop" then
 		releaseBooth(player)
+	elseif action == "StartVote" then
+		DJVote.open(player)
+	elseif action == "VoteOff" or action == "VoteKeep" then
+		DJVote.choose(player, action == "VoteOff")
 	end
 end)
 
@@ -539,6 +546,7 @@ RunService.Heartbeat:Connect(function(dt)
 			releaseBooth(currentDJ)
 		end
 		bringCalled()
+		DJVote.step()
 		SongRequests.update(currentDJ == nil, AutoDJ.GetStatus().current)
 		local state = {
 			deck1 = DJSystem.GetState(1),

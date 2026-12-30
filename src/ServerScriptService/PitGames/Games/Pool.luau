@@ -113,11 +113,6 @@ function Pool.run(station)
 			phase = if mine then "Shoot" else "Watch",
 			inHand = mine and inHand,
 			breaking = breaking,
-			hint = if mine
-				then (if inHand
-					then "Move the cue ball, click to set it, then drag back and let go"
-					else "Aim with the mouse, hold and drag back for power, let go to shoot")
-				else nil,
 		}
 	end
 
@@ -166,7 +161,7 @@ function Pool.run(station)
 
 	while true do
 		if station:short() then
-			return "Your opponent left", { station.players[1] }
+			return station:goneReason("Your opponent left"), { station.players[1] }
 		end
 		local index = turn
 		local shooter = order[index]

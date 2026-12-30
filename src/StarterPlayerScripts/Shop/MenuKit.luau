@@ -22,6 +22,9 @@ local BIG_MENUS = {
 	"Leaders",
 	"DailyReward",
 	"GroupReward",
+	"SettingsMenu",
+	"ProfileMenu",
+	"DanceMenu",
 }
 
 local player = Players.LocalPlayer

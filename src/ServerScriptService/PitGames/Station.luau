@@ -56,6 +56,7 @@ function Station.new(anchor: BasePart, model: Model, key: string, rules)
 		endsAt = nil,
 		length = nil,
 		nextPlay = 0,
+		fell = nil,
 	}, Station)
 	prompt.MaxActivationDistance = Config.PromptDistance
 	prompt.Triggered:Connect(function(player)
@@ -203,6 +204,7 @@ function Station:lobby()
 		table.insert(self.players, self.players[1])
 	end
 	self.state = "Play"
+	self.fell = nil
 	self:push()
 	local contested = differentPlayers(self.players) > 1
 	local ok, result, winners = pcall(self.runner, self)
@@ -257,6 +259,7 @@ function Station:leave(player: Player)
 			table.remove(self.players, index)
 		end
 	end
+	self.fell = nil
 	if self.model:GetAttribute("Thrower") == player.UserId then
 		self:arm(nil, false)
 	end
@@ -266,6 +269,24 @@ function Station:leave(player: Player)
 	if self.state == "Lobby" or self.state == "Play" then
 		self:push()
 	end
+end
+
+function Station:passOut(player: Player)
+	local losing = self.state == "Play" and self:has(player)
+	self:leave(player)
+	if not losing then
+		return
+	end
+	self.fell = player.DisplayName
+	self:call(function()
+		return { title = `{player.DisplayName} passed out!`, tone = "Bad" }
+	end)
+	local call = { title = "You passed out!", sub = "You lose", tone = "Bad" }
+	playRemote:FireClient(player, { kind = "Call", game = self.key, model = self.model.Name, call = call, out = true })
+end
+
+function Station:goneReason(left: string): string
+	return if self.fell then `{self.fell} passed out` else left
 end
 
 function Station:needed(): number

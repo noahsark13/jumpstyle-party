@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage.Config.Titles)
+local EarnedTitles = require(script.Parent.EarnedTitles)
 local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
@@ -44,9 +45,11 @@ local function add(player: Player)
 			update(player)
 		end)
 	end
+	task.spawn(EarnedTitles.checkOwner, player)
 	while player.Parent and not Profiles.isLoaded(player) do
 		task.wait(LOAD_STEP)
 	end
+	EarnedTitles.refresh(player)
 	update(player)
 	LoadGate.done(player, "Title")
 end

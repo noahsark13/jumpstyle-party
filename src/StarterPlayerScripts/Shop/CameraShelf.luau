@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ItemView = require(script.Parent.ItemView)
+local Party = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Party"))
 local PhotoLooks = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("PhotoLooks"))
 local Photos = require(ReplicatedStorage.Config:WaitForChild("Photos"))
 local ShopConfig = require(ReplicatedStorage.Config:WaitForChild("Shop"))
@@ -50,7 +51,7 @@ function CameraShelf.describe(id: string?)
 		return {
 			short = Photos.Permanent.Name,
 			name = Photos.Permanent.Name,
-			about = "Every film, never runs out",
+			about = `{Photos.Permanent.About}\n{Party.KeepText}`,
 			accent = ShopConfig.Accents.Permanent,
 			show = function(view: ViewportFrame): ItemView.Shot
 				return show(view, "Camera")
@@ -75,7 +76,7 @@ local function disposable(id: string)
 		id = id,
 		short = info.short,
 		name = info.name,
-		about = `{info.about}. {Photos.Disposable.Shots} photos`,
+		about = `{info.about}\n{Photos.Disposable.Shots} photos`,
 		accent = info.accent,
 		price = function(): number
 			return Photos.Disposable.Price

@@ -40,7 +40,7 @@ return {
 		Vesprain = { Id = 0, Planned = 89 },
 		CorvellePrestige = { Id = 0, Planned = 199 },
 	},
-	PlannedPasses = { Bartender = 349, Camera = 249, Vip = 499, DJ = 249, DoubleCash = 149, TipJar = 199 },
+	PlannedPasses = { Bartender = 199, Camera = 149, Vip = 299, DJ = 199, DoubleCash = 99, TipJar = 99 },
 	Receipts = { WaitSeconds = 45, StepSeconds = 0.5 },
 	Bartender = {
 		PriceShare = 0.5,

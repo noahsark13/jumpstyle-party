@@ -198,11 +198,6 @@ UIS.InputChanged:Connect(function(input)
 	fire({ action = "SetCrossfader", position = rel })
 end)
 
-root.TitleBar.ReleaseBtn.MouseButton1Click:Connect(function()
-	fire({ action = "ReleaseBooth" })
-	script.Parent.Enabled = false
-end)
-
 local seekDragging = { [1] = false, [2] = false }
 local volSetters = {}
 local volDragging = {}

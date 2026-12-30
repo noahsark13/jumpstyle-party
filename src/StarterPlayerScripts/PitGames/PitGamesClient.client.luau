@@ -72,8 +72,8 @@ end)
 
 playRemote.OnClientEvent:Connect(function(payload)
 	if payload.kind == "Call" then
-		if current and current.model == payload.model then
-			ctx.hud:announce(payload.call)
+		if payload.out or (current and current.model == payload.model) then
+			ctx.hud:announce(payload.call, payload.game)
 		end
 		return
 	end

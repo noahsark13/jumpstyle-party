@@ -5,27 +5,13 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("MenuMouse"))
+local OpenMenus = require(script.Parent:WaitForChild("OpenMenus"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local free = playerGui:WaitForChild("MenuMouse"):WaitForChild("Free") :: TextButton
 
 local leaving = false
-
-local function menuOpen(): boolean
-	for guiName, panels in Config.Panels do
-		local gui = playerGui:FindFirstChild(guiName)
-		if gui and gui.Enabled then
-			for _, name in panels do
-				local panel = gui:FindFirstChild(name)
-				if panel and panel.Visible then
-					return true
-				end
-			end
-		end
-	end
-	return false
-end
 
 local function distanceOut(): number
 	local camera = Workspace.CurrentCamera
@@ -53,7 +39,7 @@ local function leaveFirstPerson()
 end
 
 RunService.RenderStepped:Connect(function()
-	local wanted = UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default and menuOpen()
+	local wanted = UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default and OpenMenus.isAnyOpen()
 	if free.Visible ~= wanted then
 		free.Visible = wanted
 	end
@@ -63,7 +49,7 @@ UserInputService.InputChanged:Connect(function(input)
 	if input.UserInputType ~= Enum.UserInputType.MouseWheel or input.Position.Z >= 0 then
 		return
 	end
-	if canLeave() and menuOpen() then
+	if canLeave() and OpenMenus.isAnyOpen() then
 		leaveFirstPerson()
 	end
 end)

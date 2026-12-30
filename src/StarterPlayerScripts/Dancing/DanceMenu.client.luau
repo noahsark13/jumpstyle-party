@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Dances"))
 local Dancer = require(script.Parent.Dancer)
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
+local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
 
 local IDLE = Color3.fromRGB(38, 38, 44)
 local CHOSEN = Color3.fromRGB(88, 70, 190)
@@ -27,6 +28,7 @@ local toggle = gui:WaitForChild("DanceControls"):WaitForChild("Toggle")
 local buttons: { GuiButton } = {}
 
 local function setOpen(open: boolean)
+	gui:SetAttribute("Open", open)
 	panel.Visible = open
 	local selected = GuiService.SelectedObject
 	if open and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
@@ -67,9 +69,13 @@ end
 
 Dancer.Changed:Connect(draw)
 stopButton.Activated:Connect(Dancer.stop)
-closeButton.Activated:Connect(function()
+
+local function close()
 	setOpen(false)
-end)
+end
+
+closeButton.Activated:Connect(close)
+MenuKit.closeForOthers(gui, close)
 toggle.Pressed:Connect(function()
 	if
 		not UserInputService:GetFocusedTextBox()

@@ -143,7 +143,6 @@ function Darts.run(station)
 			thrower = thrower.UserId,
 			round = round,
 			dart = #thrown + 1,
-			hint = if mine then "Hold to focus · let go to throw inside the ring" else nil,
 		}
 	end
 
@@ -160,7 +159,7 @@ function Darts.run(station)
 
 	local function throwOnce(thrower: Player, dart: number, aim)
 		local angle = random:NextNumber(0, math.pi * 2)
-		local off = Boards.dartRing(aim.spread) * random:NextNumber()
+		local off = Boards.dartRing(aim.spread) * math.sqrt(random:NextNumber())
 		local right = aim.right + math.cos(angle) * off
 		local up = aim.up + math.sin(angle) * off
 		local hit = Boards.dartHit(right, up)
@@ -178,14 +177,17 @@ function Darts.run(station)
 
 	slate()
 	while true do
-		local playing = 0
+		local playing, last = 0, nil
 		for _, player in order do
 			if station:has(player) then
 				playing += 1
+				last = player
 			end
 		end
 		if playing == 0 then
 			return "Game over"
+		elseif playing == 1 and #order > 1 and station.fell then
+			return station:goneReason("Game over"), { last }
 		end
 		if not station:has(order[turn]) then
 			turn = turn % #order + 1

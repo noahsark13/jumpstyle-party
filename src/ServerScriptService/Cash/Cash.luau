@@ -64,10 +64,10 @@ function Cash.wonGame(player: Player)
 	lump(player, "Win", "Win")
 end
 
-function Cash.drinkFinished(makerId: number, drinker: Player, ounces: number)
+function Cash.drinkTaken(makerId: number, taker: Player, ounces: number)
 	local maker = Players:GetPlayerByUserId(makerId)
-	if maker and maker ~= drinker and ounces >= Config.Lumps.Drink.leastOunces then
-		lump(maker, "Drink", `Drink{drinker.UserId}`)
+	if maker and maker ~= taker and ounces >= Config.Lumps.Drink.leastOunces then
+		lump(maker, "Drink", `Drink{taker.UserId}`)
 	end
 end
 

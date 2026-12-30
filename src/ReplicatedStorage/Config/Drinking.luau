@@ -13,6 +13,7 @@ return {
 		perPureOunce = 17.5,
 		absorbPerSecond = 4,
 		fadePerSecond = 0.3,
+		fadeAfterSeconds = 20,
 		wakeLevel = 62,
 		outSeconds = 9,
 		full = 100,

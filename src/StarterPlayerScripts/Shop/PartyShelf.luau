@@ -52,7 +52,7 @@ local function itemFor(id: string)
 		id = id,
 		short = info.Short or info.Name,
 		name = info.Name,
-		about = if info.About then `{info.About}. {Party.KeepText}` else Party.KeepText,
+		about = `{info.About}\n{Party.KeepText}`,
 		accent = info.Accent,
 		price = function(): number
 			return info.Price

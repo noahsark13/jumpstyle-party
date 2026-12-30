@@ -8,6 +8,7 @@ local Stand = {}
 local latest = nil
 local startedAt = -math.huge
 local blocked: Humanoid? = nil
+local guard: RBXScriptConnection? = nil
 
 function Stand.go(humanoid: Humanoid, spot: Vector3, place: boolean)
 	local token = {}
@@ -56,11 +57,21 @@ function Stand.keep(humanoid: Humanoid?)
 	if blocked then
 		blocked:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
 	end
+	if guard then
+		guard:Disconnect()
+		guard = nil
+	end
 	blocked = humanoid
 	Players.LocalPlayer:SetAttribute("GameView", if humanoid then true else nil)
 	if humanoid then
 		humanoid:UnequipTools()
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+		local character = humanoid.Parent :: Model
+		guard = character.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") then
+				task.defer(humanoid.UnequipTools, humanoid)
+			end
+		end)
 	end
 end
 

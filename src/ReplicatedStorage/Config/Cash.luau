@@ -10,7 +10,7 @@ return {
 		Booth = 10,
 	},
 	Lumps = {
-		Drink = { amount = 15, text = "They finished your drink", gap = 120, leastOunces = 1 },
+		Drink = { amount = 15, text = "Drink served", gap = 180, leastOunces = 1 },
 		Win = { amount = 50, text = "Winner", gap = 180 },
 	},
 	Packs = {
@@ -20,7 +20,9 @@ return {
 		CashLarge = { Name = "Big Spender", Amount = 3000 },
 	},
 	PackText = "Cash pack",
+	PackAbout = "Cash to spend in the shop and at the bar",
 	Counter = {
+		TopRowFrom = 1100,
 		RollSeconds = 0.6,
 		GainSeconds = 2.6,
 		FadeSeconds = 0.3,

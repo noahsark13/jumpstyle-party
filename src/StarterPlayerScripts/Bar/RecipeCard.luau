@@ -138,7 +138,8 @@ function RecipeCard.showRecipe(self: any, recipe: any, glass: Instance?, shaker:
 	self.card.Visible = true
 	self.card.Stop.Visible = true
 	self.card.Title.Text = recipe.name
-	self.card.Next.Text = if nextStep then nextStep else "Serve it"
+	local lastStep = if glass and GlassRules.isSelfPoured(glass) then "Pick it up" else "Serve it"
+	self.card.Next.Text = nextStep or lastStep
 end
 
 return RecipeCard

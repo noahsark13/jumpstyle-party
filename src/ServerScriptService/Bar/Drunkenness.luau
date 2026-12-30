@@ -30,6 +30,7 @@ type State = {
 	restUntil: number,
 	effect: any?,
 	effectUntil: number,
+	fadeAt: number,
 }
 
 local freeRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Drunk_Wriggle") :: RemoteEvent
@@ -305,7 +306,7 @@ local function step(player: Player, state: State, dt: number, onPassOut: (Player
 		local taken = math.min(state.pending, Drunk.absorbPerSecond * dt)
 		state.pending -= taken
 		state.level = math.min(Drunk.full, state.level + taken)
-	elseif state.level > 0 then
+	elseif state.level > 0 and os.clock() >= state.fadeAt then
 		local sober = if state.effect and state.effect.sober then state.effect.sober else 1
 		state.level = math.max(0, state.level - Drunk.fadePerSecond * sober * dt)
 	end
@@ -340,12 +341,22 @@ function Drunkenness.drink(player: Player, taken: { Drinks.Layer })
 	local pure = DrinkEffects.strength(taken)
 	if pure > 0 then
 		state.pending += pure * Drunk.perPureOunce
+		state.fadeAt = math.max(state.fadeAt, os.clock() + Drunk.fadeAfterSeconds)
 		return
 	end
 	local sobering = DrinkEffects.sobering(taken)
 	local fromPending = math.min(state.pending, sobering)
 	state.pending -= fromPending
 	state.level = math.max(0, state.level - (sobering - fromPending))
+end
+
+function Drunkenness.cup(player: Player, amount: number, holdSeconds: number)
+	local state = states[player]
+	if not state or Drunkenness.isDown(player) or state.crashUntil > 0 then
+		return
+	end
+	state.pending += amount
+	state.fadeAt = math.max(state.fadeAt, os.clock() + holdSeconds)
 end
 
 function Drunkenness.give(player: Player, name: string, seconds: number)
@@ -416,6 +427,7 @@ local function add(player: Player)
 		restAt = 0,
 		restUntil = 0,
 		effectUntil = 0,
+		fadeAt = 0,
 	}
 	states[player] = state
 	player:SetAttribute("Drunk", 0)

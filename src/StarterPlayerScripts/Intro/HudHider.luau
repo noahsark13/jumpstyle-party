@@ -2,6 +2,10 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local StarterGui = game:GetService("StarterGui")
 
+local HIDDEN_ATTRIBUTE = "HudHidden"
+
+local player = Players.LocalPlayer
+
 local HudHider = {}
 
 function HudHider.start(keep: ScreenGui): () -> ()
@@ -25,11 +29,12 @@ function HudHider.start(keep: ScreenGui): () -> ()
 		)
 	end
 
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local playerGui = player:WaitForChild("PlayerGui")
 	table.insert(connections, playerGui.ChildAdded:Connect(hide))
 	for _, child in playerGui:GetChildren() do
 		hide(child)
 	end
+	player:SetAttribute(HIDDEN_ATTRIBUTE, true)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
 	ProximityPromptService.Enabled = false
 
@@ -41,6 +46,7 @@ function HudHider.start(keep: ScreenGui): () -> ()
 			gui.Enabled = enabled
 		end
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+		player:SetAttribute(HIDDEN_ATTRIBUTE, nil)
 		ProximityPromptService.Enabled = true
 	end
 end

@@ -8,7 +8,7 @@ local Passes = require(ReplicatedStorage.Config:WaitForChild("Passes"))
 
 local FROM = Vector3.new(-0.3, 0.22, -1)
 local OWNED = "Owned"
-local SEE = "See it in your inventory"
+local SEE = "Go to Inventory"
 local QUEUE = "Open the DJ queue"
 
 local player = Players.LocalPlayer

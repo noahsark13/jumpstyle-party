@@ -5,5 +5,5 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Do
 local PassDoor = require(script.Parent:WaitForChild("PassDoor"))
 local Passes = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Passes"))
 
-local door = Workspace:WaitForChild("Club"):WaitForChild("VipRedLounge"):WaitForChild("Door")
+local door = Workspace:WaitForChild("Club"):WaitForChild("VipRedLounge", math.huge):WaitForChild("Door", math.huge)
 PassDoor.bind(door, Config.RedLounge, "Vip", Passes.Vip.PassId)

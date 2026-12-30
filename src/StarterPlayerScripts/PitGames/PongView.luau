@@ -1,4 +1,3 @@
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -53,7 +52,6 @@ function PongView.new(ctx)
 		seat = nil,
 		seatFov = G.CameraFov,
 		seatAt = 0,
-		blur = Lighting:WaitForChild("PongBlur") :: BlurEffect,
 	}, PongView)
 end
 
@@ -120,8 +118,6 @@ function PongView:setView(view)
 		self:hideAim()
 	end
 	if not view then
-		self.blur.Size = 0
-		self.blur.Enabled = false
 		self.tipsy = Tipsy.new()
 		Pointer.hideCursor(false)
 		self.walked = nil
@@ -219,19 +215,11 @@ function PongView:aimPoint(): Vector2?
 		return nil
 	end
 	local here = pivot:PointToObjectSpace(hit)
-	return Vector2.new(here.X, here.Z) + self.tipsy:aim()
+	return Vector2.new(here.X, here.Z) + self.tipsy:sway() * G.AimSway
 end
 
 function PongView:power(): number
 	return if self.meterSince then Pointer.sweep(self.tipsy.phase, 1) ^ G.PowerCurve else 0
-end
-
-function PongView:ease(dt: number)
-	local view = self.view
-	self.tipsy:step(dt, if view and view.drunk then view.drunk else 0)
-	local blur = self.blur
-	blur.Size = self.tipsy:blur()
-	blur.Enabled = blur.Size > 0.05
 end
 
 function PongView:ensureAimProps(): boolean
@@ -254,7 +242,7 @@ function PongView:ensureAimProps(): boolean
 end
 
 function PongView:frame(dt: number)
-	self:ease(dt)
+	self.tipsy:step(dt)
 	local view = self.view
 	if view and view.side and self.model then
 		self:face(dt)
@@ -495,8 +483,6 @@ end
 
 function PongView:stop()
 	self:setView(nil)
-	self.blur.Size = 0
-	self.blur.Enabled = false
 	if self.marker then
 		self.marker:Destroy()
 		self.marker = nil

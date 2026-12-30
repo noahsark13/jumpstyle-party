@@ -14,6 +14,7 @@ local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitFo
 local Pointer = require(script.Parent.Pointer)
 local Stand = require(script.Parent.Stand)
 local ThrowBody = require(script.Parent.ThrowBody)
+local Tipsy = require(script.Parent.Tipsy)
 
 local D = Config.Darts
 local READING = require(ReplicatedStorage.Config.HowToPlay).ReadingAttribute
@@ -35,6 +36,7 @@ function DartsView.new(ctx)
 		freed = false,
 		holding = false,
 		sway = HandSway.new(),
+		tipsy = Tipsy.new(),
 		thrown = {},
 		walked = nil,
 		turning = false,
@@ -159,11 +161,11 @@ function DartsView:camera()
 end
 
 function DartsView:aimPoint(): Vector2
-	return self.look + self.sway:offset()
+	return self.look + self.sway:offset() + self.tipsy:sway() * D.AimSway
 end
 
-function DartsView:turn(moved: Vector2, perPixel: number)
-	self.moved += moved.Magnitude * perPixel
+function DartsView:turn(moved: Vector2, perPixel: number, travel: number)
+	self.moved += moved.Magnitude * perPixel / travel
 	self.look = Vector2.new(
 		math.clamp(self.look.X + moved.X * perPixel, -D.AimLimit, D.AimLimit),
 		math.clamp(self.look.Y - moved.Y * perPixel, -D.AimLimit, D.AimLimit)
@@ -177,7 +179,7 @@ function DartsView:lockMouse()
 	local lock = mine and not self.freed and not touch and not reading
 	if lock then
 		if self.locked then
-			self:turn(UserInputService:GetMouseDelta(), D.AimPerPixel * self:fov() / D.CameraFov)
+			self:turn(UserInputService:GetMouseDelta(), D.AimPerPixel * self:fov() / D.CameraFov, D.Sway.RushTravel)
 		end
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	elseif self.locked then
@@ -185,9 +187,6 @@ function DartsView:lockMouse()
 	end
 	self.locked = lock
 	Pointer.hideCursor(lock)
-	if mine and self.view.active and not touch then
-		self.ctx.hud:setHint(if lock then self.view.hint .. D.LockedHint else D.FreeHint)
-	end
 end
 
 function DartsView:face(dt: number)
@@ -222,6 +221,7 @@ function DartsView:watch(dt: number)
 end
 
 function DartsView:frame(dt: number)
+	self.tipsy:step(dt)
 	local view = self.view
 	if self.model and throwing(view) then
 		self.sway:step(dt, self.holding, self.moved)
@@ -264,7 +264,7 @@ function DartsView:input(kind: string, position: Vector2?)
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	if kind == "Move" then
 		if touch and self.dragFrom and position then
-			self:turn(position - self.dragFrom, D.AimPerPixelTouch)
+			self:turn(position - self.dragFrom, D.AimPerPixelTouch, D.Sway.RushTravelTouch)
 			self.dragFrom = position
 		end
 		return

@@ -1,7 +1,6 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
@@ -14,7 +13,6 @@ local SECTION_GAP = 8
 local player = Players.LocalPlayer
 local gui = script.Parent
 local tabs = gui:WaitForChild("Tabs")
-local tabRow = tabs:WaitForChild("UIListLayout")
 local root = gui:WaitForChild("Root")
 
 local function deckRules(): { WindowFrame.Rule }
@@ -55,6 +53,7 @@ local fullMiddle = lightsMiddle.Size
 local simpleFrame = gui:WaitForChild("SimpleWindow")
 local simpleSize = simple.minSize
 local meter = gui.Parent:WaitForChild("BarHud"):WaitForChild("DrunkMeter")
+local top = gui:WaitForChild("Top")
 local compactParts = {}
 for _, part in
 	{
@@ -63,6 +62,10 @@ for _, part in
 		simpleFrame:WaitForChild("Sound"),
 		simpleFrame:WaitForChild("TrackBrowser"),
 		tabs,
+		top,
+		top:WaitForChild("Leave"),
+		gui:WaitForChild("Camera"),
+		top:WaitForChild("Timer"),
 	}
 do
 	compactParts[part] = { position = part.Position, size = part.Size }
@@ -100,7 +103,6 @@ local function fitCompact()
 		part.Position = if compact then part:GetAttribute("CompactPosition") else wide.position
 		part.Size = if compact then part:GetAttribute("CompactSize") else wide.size
 	end
-	tabRow.HorizontalAlignment = if compact then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Left
 	simple:setLeast(if compact then simpleFrame:GetAttribute("CompactSize") else simpleSize)
 end
 
@@ -116,7 +118,6 @@ local function showBoothView()
 	player:SetAttribute("BoothView", if filled then true else nil)
 	meter.Visible = not filled
 	GuiService.TouchControlsEnabled = not filled
-	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, not filled)
 end
 
 local function placeDefault(): boolean

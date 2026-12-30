@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Go
 local DailyReward = require(script.Parent:WaitForChild("DailyReward"))
 local GoalPopup = require(script.Parent:WaitForChild("GoalPopup"))
 local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
+local Titles = require(ReplicatedStorage.Config:WaitForChild("Titles"))
 
 local DAY_SECONDS = 86400
 local DIM_TEXT = Color3.fromRGB(176, 172, 196)
@@ -186,6 +187,16 @@ for index = 1, Config.QuestsPerDay do
 		actionRemote:FireServer("Quest", index)
 	end)
 end
+local function aboutText(id: string): string
+	local about = Config.Achievements[id].About
+	for _, item in Titles.Items do
+		if item.Achievement == id then
+			return string.format(Titles.RowText, about, item.Name)
+		end
+	end
+	return about
+end
+
 for order, id in Config.Achievements.Order do
 	local info = Config.Achievements[id]
 	local row = makeRow(templates.Row, awardsPage, order, function()
@@ -193,7 +204,7 @@ for order, id in Config.Achievements.Order do
 	end)
 	row.Size -= UDim2.fromOffset(12, 0)
 	row.Title.Text = info.Name
-	row.About.Text = info.About
+	row.About.Text = aboutText(id)
 	for index in info.Tiers do
 		local pip = templates.Pip:Clone()
 		pip.Name = index

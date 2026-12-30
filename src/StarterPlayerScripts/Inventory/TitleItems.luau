@@ -1,7 +1,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Goals = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Goals"))
 local Inventory = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Inventory"))
+local TitleLook = require(script.Parent.Parent:WaitForChild("Passes"):WaitForChild("TitleLook"))
 local Titles = require(ReplicatedStorage.Config:WaitForChild("Titles"))
 
 local TITLE = "Title"
@@ -12,16 +14,25 @@ local toggleRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Tit
 
 local TitleItems = {}
 
+local function aboutText(info): string
+	if not info.Achievement then
+		return info.About
+	end
+	local tiers = Goals.Achievements[info.Achievement].Tiers
+	return string.format(info.About, tiers[#tiers][1] / info.AboutUnit)
+end
+
 local function itemFor(id: string)
 	local info = Titles.Items[id]
 	local isOn = player:GetAttribute(TITLE) == id
 	local function show(view: ViewportFrame)
-		local label = tag[id]:Clone()
-		label.AnchorPoint = Vector2.one / 2
-		label.Position = UDim2.fromScale(0.5, 0.5)
-		label.Size = UDim2.fromScale(Titles.Preview.Wide, Titles.Preview.Tall)
-		label.Visible = true
-		label.Parent = view
+		local plate = tag:WaitForChild("Plate"):Clone()
+		plate.Destroying:Once(TitleLook.dress(plate, id))
+		plate.AnchorPoint = Vector2.one / 2
+		plate.Position = UDim2.fromScale(0.5, 0.5)
+		plate.Size = UDim2.fromScale(Titles.Preview.Wide, Titles.Preview.Tall * TitleLook.height(id))
+		plate.Visible = true
+		plate.Parent = view
 		return nil
 	end
 	return {
@@ -29,8 +40,8 @@ local function itemFor(id: string)
 		tab = "Titles",
 		short = info.Name,
 		name = info.Name,
-		about = "",
-		accent = info.Accent,
+		about = aboutText(info),
+		accent = TitleLook.accent(id),
 		isOn = isOn,
 		state = if isOn then Inventory.OnText else Inventory.OffText,
 		stamp = "",

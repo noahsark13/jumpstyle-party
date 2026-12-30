@@ -1,11 +1,11 @@
 return {
 	RackTag = "ShopClothes",
 	Items = {
-		{ Kind = "Shirt", Id = 17369006882, Sleeves = "Long" },
-		{ Kind = "Pants", Id = 78467755343561 },
-		{ Kind = "Shirt", Id = 14321823967, Sleeves = "Short" },
-		{ Kind = "Pants", Id = 84457740652136 },
-		{ Kind = "Shirt", Id = 11135809157, Sleeves = "Long" },
+		{ Kind = "Shirt", Id = 13501976729, Sleeves = "Long" },
+		{ Kind = "Pants", Id = 128704174360124 },
+		{ Kind = "Shirt", Id = 138361027165821, Sleeves = "Long" },
+		{ Kind = "Pants", Id = 92804777089848 },
+		{ Kind = "Shirt", Id = 80225685864817, Sleeves = "Long" },
 	},
 	LoadTries = 3,
 	RetrySeconds = 5,

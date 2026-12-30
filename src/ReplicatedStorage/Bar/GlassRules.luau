@@ -10,6 +10,7 @@ local GlassRules = {
 	SERVED = "Served",
 	TAKEN = "Taken",
 	OPEN = "Open",
+	SELF_POURED = "SelfPoured",
 }
 
 function GlassRules.isEmpty(glass: Instance): boolean
@@ -28,19 +29,28 @@ function GlassRules.takesExtra(kind: string, extra: string): boolean
 	return not (Config.Glasses[kind].shaker and Config.Extras[extra].fruit)
 end
 
+function GlassRules.isSelfPoured(glass: Instance): boolean
+	return glass:GetAttribute(GlassRules.SELF_POURED) == true
+end
+
+function GlassRules.isOwnDrink(player: Player, glass: Instance): boolean
+	return GlassRules.isSelfPoured(glass) and GlassRules.isMaker(player, glass) and not GlassRules.isEmpty(glass)
+end
+
 function GlassRules.canPour(player: Player, glass: Instance, source: Instance?): boolean
-	if GlassRules.isMaker(player, glass) then
+	local state = glass:GetAttribute("State")
+	local isDrinker = state == GlassRules.TAKEN and glass:GetAttribute("Drinker") == player.UserId
+	if GlassRules.isMaker(player, glass) or (isDrinker and GlassRules.isSelfPoured(glass)) then
 		return true
 	end
 	local carried = source ~= nil and source:GetAttribute("Carrier") == player.UserId
 	local id = source and source:GetAttribute(TableShare.ATTRIBUTE)
 	if not id and not carried then
 		return false
-	elseif glass:GetAttribute("State") == GlassRules.OPEN then
+	elseif state == GlassRules.OPEN then
 		return glass:GetAttribute(TableShare.ATTRIBUTE) == (id or TableShare.orderTableOf(player))
 	end
-	return GlassRules.isFinished(glass)
-		or (glass:GetAttribute("State") == GlassRules.TAKEN and glass:GetAttribute("Drinker") == player.UserId)
+	return GlassRules.isFinished(glass) or isDrinker
 end
 
 function GlassRules.canTake(player: Player, glass: Instance, staff: boolean): boolean

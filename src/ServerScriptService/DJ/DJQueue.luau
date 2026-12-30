@@ -10,7 +10,6 @@ local DJQueue = {}
 
 local line: { Entry } = {}
 local dj: Player? = nil
-local startedAt = 0
 local setEnds: number? = nil
 local called: Player? = nil
 local calledEnds: number? = nil
@@ -44,14 +43,6 @@ local function placeOf(player: Player): number?
 		end
 	end
 	return nil
-end
-
-local function timeSet()
-	if not dj or #line == 0 then
-		setEnds = nil
-	elseif not setEnds then
-		setEnds = math.max(startedAt + Config.SetSeconds, Workspace:GetServerTimeNow() + Config.LeastLeftSeconds)
-	end
 end
 
 local function callNext()
@@ -90,7 +81,6 @@ function DJQueue.join(player: Player, vip: boolean)
 	if not dj and not called then
 		callNext()
 	end
-	timeSet()
 	publish()
 end
 
@@ -98,7 +88,6 @@ function DJQueue.leave(player: Player)
 	local index = placeOf(player)
 	if index then
 		table.remove(line, index)
-		timeSet()
 	elseif called == player then
 		callNext()
 	else
@@ -107,7 +96,7 @@ function DJQueue.leave(player: Player)
 	publish()
 end
 
-function DJQueue.take(player: Player)
+function DJQueue.take(player: Player, noLimit: boolean)
 	local index = placeOf(player)
 	if index then
 		table.remove(line, index)
@@ -115,9 +104,7 @@ function DJQueue.take(player: Player)
 	called = nil
 	calledEnds = nil
 	dj = player
-	startedAt = Workspace:GetServerTimeNow()
-	setEnds = nil
-	timeSet()
+	setEnds = if noLimit then nil else Workspace:GetServerTimeNow() + Config.SetSeconds
 	publish()
 end
 

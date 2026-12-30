@@ -1,53 +1,73 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
-local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Passes")).Vip.Tag
-local Titles = require(ReplicatedStorage.Config:WaitForChild("Titles"))
+local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Titles")).Tag
+local TitleLook = require(script.Parent:WaitForChild("TitleLook"))
 
 local TITLE = "Title"
-local SWEEP_FROM = Vector2.new(-1, 0)
-local SWEEP_TO = Vector2.new(1, 0)
 
-type Worn = { tag: BillboardGui, character: Model, sweep: Tween }
+type Worn = { tag: BillboardGui, character: Model, title: string?, near: boolean, stop: (() -> ())? }
 
 local localPlayer = Players.LocalPlayer
 local template = ReplicatedStorage:WaitForChild("PartyProps"):WaitForChild("NameTag") :: BillboardGui
 local worn: { [Player]: Worn } = {}
-local hiddenNames: { [Humanoid]: Enum.HumanoidDisplayDistanceType } = {}
+
+local function still(entry: Worn)
+	if entry.stop then
+		entry.stop()
+		entry.stop = nil
+	end
+end
 
 local function takeOff(player: Player)
-	local tag = worn[player]
-	if not tag then
+	local entry = worn[player]
+	if not entry then
 		return
 	end
 	worn[player] = nil
-	tag.sweep:Cancel()
-	tag.tag:Destroy()
+	still(entry)
+	entry.tag:Destroy()
 end
 
 local function putOn(player: Player, character: Model, head: BasePart, humanoid: Humanoid): Worn
 	local tag = template:Clone()
 	tag.Adornee = head
-	tag.StudsOffsetWorldSpace = Vector3.yAxis * (if player == localPlayer then Config.OwnLift else Config.Lift)
+	tag.StudsOffsetWorldSpace = Vector3.yAxis * Config.Lift
 	tag.MaxDistance = humanoid.NameDisplayDistance
+	tag.Plate.Visible = false
+	tag.Player.Text = player.DisplayName
+	tag.Player.Visible = player ~= localPlayer
 	tag.Parent = character
-	local sweep = tag.Vip.Shine.UIGradient
-	sweep.Offset = SWEEP_FROM
-	local tween = TweenService:Create(
-		sweep,
-		TweenInfo.new(
-			Config.SweepSeconds,
-			Enum.EasingStyle.Sine,
-			Enum.EasingDirection.InOut,
-			-1,
-			false,
-			Config.SweepGap
-		),
-		{ Offset = SWEEP_TO }
-	)
-	tween:Play()
-	return { tag = tag, character = character, sweep = tween }
+	return { tag = tag, character = character, title = nil, near = true, stop = nil }
+end
+
+local function drawTitle(entry: Worn, title: string?)
+	if entry.title == title then
+		return
+	end
+	entry.title = title
+	still(entry)
+	local plate = entry.tag.Plate
+	plate.Visible = title ~= nil
+	if title then
+		plate.Size = UDim2.fromScale(1, TitleLook.height(title))
+		entry.stop = TitleLook.dress(plate, title)
+		entry.near = true
+	end
+end
+
+local function fadeTitle(entry: Worn, near: boolean)
+	if entry.near == near or not entry.title then
+		return
+	end
+	entry.near = near
+	TitleLook.fade(entry.tag.Plate, entry.title, near)
+end
+
+local function isNear(head: BasePart): boolean
+	local camera = Workspace.CurrentCamera
+	return (camera.CFrame.Position - head.Position).Magnitude <= Config.TitleStuds
 end
 
 local function isShown(player: Player, head: BasePart): boolean
@@ -59,47 +79,27 @@ end
 
 local function update(player: Player)
 	local character = player.Character
-	local head = character and character:FindFirstChild("Head")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local title = player:GetAttribute(TITLE)
-	if not (title and head and humanoid and character.Parent) then
+	if humanoid and humanoid.DisplayDistanceType ~= Enum.HumanoidDisplayDistanceType.None then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	end
+	local head = character and character:FindFirstChild("Head")
+	if not (head and humanoid and character.Parent) then
 		takeOff(player)
 		return
 	end
-	if worn[player] and (worn[player].character ~= character or worn[player].tag.Adornee ~= head) then
+	local entry = worn[player]
+	if entry and (entry.character ~= character or entry.tag.Adornee ~= head) then
 		takeOff(player)
 	end
-	worn[player] = worn[player] or putOn(player, character, head, humanoid)
-	local tag = worn[player].tag
-	for _, id in Titles.Order do
-		tag[id].Visible = id == title
-	end
-	tag.Enabled = isShown(player, head)
-end
-
-local function hideNames()
-	for _, player in Players:GetPlayers() do
-		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid and not hiddenNames[humanoid] then
-			hiddenNames[humanoid] = humanoid.DisplayDistanceType
-			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		end
-	end
-end
-
-local function showNames()
-	for humanoid, displayType in hiddenNames do
-		humanoid.DisplayDistanceType = displayType
-	end
-	table.clear(hiddenNames)
+	entry = worn[player] or putOn(player, character, head, humanoid)
+	worn[player] = entry
+	drawTitle(entry, player:GetAttribute(TITLE))
+	fadeTitle(entry, isNear(head))
+	entry.tag.Enabled = isShown(player, head)
 end
 
 local function updateAll()
-	if localPlayer:GetAttribute("CameraUp") then
-		hideNames()
-	else
-		showNames()
-	end
 	for _, player in Players:GetPlayers() do
 		update(player)
 	end
