@@ -1,4 +1,3 @@
-local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,22 +10,7 @@ local actionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Par
 
 local PartyItems = {}
 
-local function owned(): { [string]: boolean }
-	local text = player:GetAttribute("PartyOwned")
-	return if text then HttpService:JSONDecode(text) else {}
-end
-
-function PartyItems.equipped(): number
-	local count = 0
-	for _, isOn in owned() do
-		if isOn then
-			count += 1
-		end
-	end
-	return count
-end
-
-local function itemFor(id: string, isOn: boolean, isFull: boolean)
+local function itemFor(id: string, isOn: boolean)
 	local info = Party.Items[id]
 	local function show(view: ViewportFrame)
 		return PartyShelf.show(id, view)
@@ -41,7 +25,6 @@ local function itemFor(id: string, isOn: boolean, isFull: boolean)
 		isOn = isOn,
 		state = if isOn then Inventory.OnText else Inventory.OffText,
 		stamp = "",
-		blocked = if isFull and not isOn then string.format(Inventory.BagFullText, Party.MostPacked) else nil,
 		draw = show,
 		show = show,
 		toggle = function()
@@ -51,12 +34,11 @@ local function itemFor(id: string, isOn: boolean, isFull: boolean)
 end
 
 function PartyItems.items(): { any }
-	local mine = owned()
-	local isFull = PartyItems.equipped() >= Party.MostPacked
+	local mine = PartyShelf.owned()
 	local items = {}
 	for _, id in Party.Order do
 		if mine[id] ~= nil then
-			table.insert(items, itemFor(id, mine[id], isFull))
+			table.insert(items, itemFor(id, mine[id]))
 		end
 	end
 	return items

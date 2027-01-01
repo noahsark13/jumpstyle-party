@@ -1,17 +1,17 @@
 return {
 	Items = {
 		{ key = "Music", name = "Music", kind = "slider", default = 1 },
-		{ key = "Effects", name = "Sound effects", kind = "slider", default = 1 },
+		{ key = "Effects", name = "Sound Effects", kind = "slider", default = 1 },
 		{
 			key = "FlashingLights",
-			name = "Flashing lights",
+			name = "Flashing Lights",
 			kind = "switch",
 			default = true,
 			vr = false,
 		},
 		{
 			key = "FlashingLightsVr",
-			name = "Flashing lights",
+			name = "Flashing Lights",
 			kind = "switch",
 			default = false,
 			vr = true,
@@ -26,11 +26,13 @@ return {
 		},
 		{
 			key = "SongBanner",
-			name = "Song banner",
+			name = "Song Banner",
 			kind = "switch",
 			default = true,
 		},
 		{ key = "IntroSeen2", kind = "flag", default = false },
+		{ key = "FavoriteDances", kind = "dances", default = "" },
+		{ key = "Hotbar", kind = "hotbar", default = "" },
 	},
 	VrKeys = { FlashingLights = "FlashingLightsVr" },
 	VrOff = { CameraMovement = true },

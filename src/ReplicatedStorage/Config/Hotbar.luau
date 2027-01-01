@@ -1,0 +1,15 @@
+return {
+	BagKey = Enum.KeyCode.Tab,
+	MostSlots = 10,
+	LeastSlots = 4,
+	SlotPitch = 64,
+	SideRoom = 480,
+	LastSlot = 200,
+	DragStart = 8,
+	BagRows = 4,
+	BagHeader = 48,
+	BagEdge = 14,
+	BagTopRoom = 96,
+	EmptyFill = 0.72,
+	FullFill = 0.3,
+}

@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Ca
 local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 
 local BALANCE_ATTRIBUTE = "Cash"
+local SHOP_TAB = "Cash"
 local STICKS = { [Enum.KeyCode.Thumbstick1] = true, [Enum.KeyCode.Thumbstick2] = true }
 local Counter = Config.Counter
 local FADE = TweenInfo.new(Counter.FadeSeconds)
@@ -17,6 +18,7 @@ local gui = player:WaitForChild("PlayerGui"):WaitForChild("CashGui")
 local pill = gui:WaitForChild("Pill")
 local balanceLabel = pill:WaitForChild("Balance")
 local gain = gui:WaitForChild("Gain")
+local openShop = player.PlayerGui:WaitForChild("ShopMenu"):WaitForChild("OpenAt") :: BindableEvent
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local changedRemote = remotes:WaitForChild("Cash_Changed") :: RemoteEvent
 local activeRemote = remotes:WaitForChild("Cash_Active") :: RemoteEvent
@@ -51,7 +53,7 @@ local function roll()
 	local function step()
 		local share = math.min(1, (os.clock() - started) / Counter.RollSeconds)
 		shown = from + (balance - from) * TweenService:GetValue(share, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		balanceLabel.Text = Money.format(math.round(shown :: number))
+		balanceLabel.Text = Money.plain(math.round(shown :: number))
 		if share >= 1 and rolling then
 			rolling:Disconnect()
 			rolling = nil
@@ -96,6 +98,9 @@ local function noteActive()
 	end
 end
 
+pill.Activated:Connect(function()
+	openShop:Fire(SHOP_TAB)
+end)
 changedRemote.OnClientEvent:Connect(showGain)
 player:GetAttributeChangedSignal(BALANCE_ATTRIBUTE):Connect(roll)
 player:GetAttributeChangedSignal("BoothView"):Connect(showPill)

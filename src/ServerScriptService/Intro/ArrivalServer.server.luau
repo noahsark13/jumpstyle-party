@@ -1,7 +1,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
+local Analytics = require(ServerScriptService.Profiles.Analytics)
 local Config = require(ReplicatedStorage.Config.Intro).Body
 
 local ARRIVE_AT = "ArriveAt"
@@ -59,7 +61,10 @@ local function welcome(player: Player)
 	hold(player, player.Character or player.CharacterAdded:Wait())
 end
 
-enterRemote.OnServerEvent:Connect(release)
+enterRemote.OnServerEvent:Connect(function(player: Player)
+	release(player)
+	Analytics.entered(player)
+end)
 Players.PlayerRemoving:Connect(function(player: Player)
 	waiting[player] = nil
 	inside[player] = nil

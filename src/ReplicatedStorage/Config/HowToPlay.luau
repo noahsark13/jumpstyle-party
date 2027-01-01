@@ -2,7 +2,7 @@ local Pit = require(script.Parent.PitGames)
 local Tables = require(script.Parent.TableGames)
 
 local Pool, Pong, Darts = Pit.Pool, Pit.Pong, Pit.Darts
-local Eights, TicTacToe = Tables.Eights, Tables.TicTacToe
+local Eights, TicTacToe, FourInARow = Tables.Eights, Tables.TicTacToe, Tables.FourInARow
 
 return {
 	ReadingAttribute = "ReadingRules",
@@ -105,7 +105,7 @@ return {
 				},
 				{ Head = "Answer", Text = "Go round the table, or pick who has to answer." },
 				{ Head = "Skip", Text = "Don't like one? Ask for another." },
-				{ Head = "Stop", Text = "Open Questions at the bottom of the screen and press Stop asking." },
+				{ Head = "Stop", Text = "Open Questions at the bottom of the screen and press Stop Asking." },
 			},
 		},
 		Bottle = {
@@ -119,7 +119,7 @@ return {
 				},
 				{ Head = "Who it picks", Text = "Anyone sitting at the table, and that includes you." },
 				{ Head = "Then what", Text = "That's up to your table. Agree on the rules before the first spin." },
-				{ Head = "Stop", Text = "Open Spin the Bottle at the bottom of the screen and press Put it away." },
+				{ Head = "Stop", Text = "Open Spin the Bottle at the bottom of the screen and press Put It Away." },
 			},
 		},
 		TicTacToe = {
@@ -137,6 +137,23 @@ return {
 					Text = "The loser goes to the back of the line and the next person plays. Two players just go again.",
 				},
 				{ Head = "Clock", Text = `{TicTacToe.TurnSeconds} seconds a turn. Run out and you lose the round.` },
+			},
+		},
+		FourInARow = {
+			Title = Tables.Games.FourInARow.Name,
+			Goal = "Line up four of your discs before the other player does.",
+			Rows = {
+				{
+					Head = "Your turn",
+					Text = "Click a column on the floating board. Your disc drops to the lowest empty spot.",
+					Touch = "Tap a column on the floating board. Your disc drops to the lowest empty spot.",
+				},
+				{ Head = "Four in a row", Text = "Across, up and down or diagonal." },
+				{
+					Head = "Winner stays on",
+					Text = "The loser goes to the back of the line and the next person plays. Two players just go again.",
+				},
+				{ Head = "Clock", Text = `{FourInARow.TurnSeconds} seconds a turn. Run out and you lose the round.` },
 			},
 		},
 		Eights = {

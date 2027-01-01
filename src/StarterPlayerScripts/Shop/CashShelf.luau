@@ -24,7 +24,7 @@ local function itemFor(id: string)
 		staysOpen = true,
 		show = function(view: ViewportFrame)
 			local label = art:Clone()
-			label.Text = Money.format(pack.Amount)
+			label.Text = Money.plain(pack.Amount)
 			label.Visible = true
 			label.Parent = view
 			return nil

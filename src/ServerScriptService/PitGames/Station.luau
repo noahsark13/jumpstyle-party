@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
+local Analytics = require(ServerScriptService.Profiles.Analytics)
 local Carry = require(ServerScriptService.Bar.Carry)
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.PitGames)
@@ -167,10 +168,12 @@ function Station:join(player: Player)
 	if self.state == "Idle" then
 		self.state = "Lobby"
 		self.players = { player }
+		Analytics.begin(player, "Games", self.key)
 		self:push()
 		self.thread = task.spawn(self.lobby, self)
 	elseif self.state == "Lobby" and #self.players < self.info.MaxPlayers then
 		table.insert(self.players, player)
+		Analytics.begin(player, "Games", self.key)
 		self:push()
 	end
 end
@@ -204,13 +207,21 @@ function Station:lobby()
 		table.insert(self.players, self.players[1])
 	end
 	self.state = "Play"
+	for _, player in self.players do
+		Analytics.step(player, "Games", "Game Started")
+	end
 	self.fell = nil
 	self:push()
 	local contested = differentPlayers(self.players) > 1
 	local ok, result, winners = pcall(self.runner, self)
 	if not ok then
 		warn(`[PitGames] {self.key} stopped: {result}`)
-	elseif contested then
+	else
+		for _, player in self.players do
+			Analytics.step(player, "Games", "Game Finished")
+		end
+	end
+	if ok and contested then
 		local counted = {}
 		for _, player in self.players do
 			if not counted[player] then

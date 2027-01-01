@@ -5,6 +5,7 @@ local Closet = require(script.Parent.Parent:WaitForChild("Party"):WaitForChild("
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Wear"))
 local Design = require(ReplicatedStorage:WaitForChild("Wear"):WaitForChild("Design"))
 local GiftPicker = require(script.Parent.GiftPicker)
+local Inventory = require(ReplicatedStorage.Config:WaitForChild("Inventory"))
 local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 local WearPreview = require(script.Parent.WearPreview)
 
@@ -13,17 +14,13 @@ local LIGHT_INK = Color3.fromRGB(245, 245, 247)
 local BAD = Color3.fromRGB(255, 120, 130)
 local CARD_SHADE = Color3.fromRGB(26, 24, 34)
 local CARD_TINT = 0.5
-local WEAR_TAB = "Wear"
 local BRIGHT = 0.5
-
-local inventory = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("InventoryMenu")
 
 local WearShelf = {}
 
 local design = Design.starter(Config.Order[1])
 local note: string? = nil
 local noteIsBad = false
-local hasBought = false
 local confirming: string? = nil
 local confirmingAt = 0
 local giftTo: Player? = nil
@@ -42,15 +39,27 @@ local function tidied(): Design.Design
 	return Design.clean(design) :: Design.Design
 end
 
+local function ownedPiece(): (number?, any)
+	local wanted = tidied()
+	local found, rank = nil, 0
+	for index, piece in Closet.pieces() do
+		if Design.same(piece, wanted) then
+			local score = if piece.at == wanted.at then 3 elseif piece.at == "" then 2 else 1
+			if score > rank then
+				found, rank = index, score
+			end
+		end
+	end
+	return found, if found then Closet.pieces()[found] else nil
+end
+
 local function look(): ({ Design.Design }, string)
 	local wanted = tidied()
-	if wanted.at == "" then
-		wanted.at = Config.Defaults[design.kind].at
-	end
 	local designs = { wanted }
 	local layered = Config.Places[kindOf().Place].Room == 1
+	local _, mine = ownedPiece()
 	for _, piece in Closet.pieces() do
-		if piece.at ~= "" and not (layered and piece.at == wanted.at) then
+		if piece ~= mine and piece.at ~= "" and not (layered and piece.at == wanted.at) then
 			table.insert(designs, piece)
 		end
 	end
@@ -105,7 +114,6 @@ end
 
 local function edited()
 	confirming = nil
-	hasBought = false
 	say(nil, false)
 	update(true)
 end
@@ -227,7 +235,7 @@ end
 
 local function addPlaces(order: number)
 	local place = Config.Places[kindOf().Place]
-	local row = addRow(order, "Wear it")
+	local row = addRow(order, "Wear It")
 	local function choose(at: string)
 		design.at = at
 		edited()
@@ -241,13 +249,6 @@ local function addPlaces(order: number)
 			choose(at)
 		end)
 	end
-	addChip(row, #place.Order + 1, function()
-		return Config.OffName
-	end, function()
-		return design.at == ""
-	end, function()
-		choose("")
-	end)
 end
 
 local function buildOptions()
@@ -264,7 +265,7 @@ local function buildOptions()
 	end
 	addColors(2)
 	if kind.Make == "Kandi" then
-		addChoices(3, "Letter beads", Config.Cubes, "cube")
+		addChoices(3, "Letter Beads", Config.Cubes, "cube")
 		addChoices(4, "Charms", Config.Charms, "charm")
 	else
 		addChoices(3, "Glow", Config.Styles, "style")
@@ -284,7 +285,6 @@ end
 function WearShelf.opened()
 	GiftPicker.close()
 	confirming = nil
-	hasBought = false
 	WearPreview.reset()
 	update(true)
 end
@@ -308,8 +308,6 @@ end
 function item.blocked(): string?
 	if Closet.isSending() then
 		return Config.Messages.Busy
-	elseif not giftTo and #Closet.pieces() >= Config.MostOwned then
-		return "Your collection is full"
 	end
 	return nil
 end
@@ -343,7 +341,11 @@ function item.equipText(): string?
 	if confirming then
 		return Config.BackText
 	end
-	return if hasBought then Config.SeeText else nil
+	local _, mine = ownedPiece()
+	if giftTo or not mine then
+		return nil
+	end
+	return if mine.at == design.at then Inventory.UnequipText else Inventory.EquipText
 end
 
 function item.giftText(): string?
@@ -359,8 +361,11 @@ local function pressEquip()
 	if confirming then
 		confirming = nil
 		update(false)
-	elseif hasBought then
-		inventory.OpenAt:Fire(WEAR_TAB)
+		return
+	end
+	local index, mine = ownedPiece()
+	if index and not giftTo then
+		request("Place", if mine.at == design.at then "" else design.at, index)
 	end
 end
 
@@ -419,8 +424,7 @@ function WearShelf.start(frame: Frame, parts: Folder, giftButton: TextButton, pe
 			giftTo = nil
 			say(message, false)
 		elseif newest and not newest.from then
-			hasBought = true
-			say(if newest.at ~= "" then Config.Messages.Bought else Config.Messages.BoughtOff, false)
+			say(Config.Messages.Bought, false)
 		end
 		update(true)
 	end)

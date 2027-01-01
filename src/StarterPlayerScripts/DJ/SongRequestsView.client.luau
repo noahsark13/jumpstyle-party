@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
 local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 local MusicConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("DJ"))
+local RobuxPrices = require(script.Parent.Parent.Shop:WaitForChild("RobuxPrices"))
 local TrackNames = require(ReplicatedStorage:WaitForChild("DJ"):WaitForChild("TrackNames"))
 
 local Config = MusicConfig.Requests
@@ -13,6 +14,10 @@ local ROW = "SongRow"
 local FIRST_ORDER = 100
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
 local CASH_TAB = "Cash"
+local CASH_COLOR = Color3.fromRGB(132, 230, 166)
+local CASH_FADE = 0.86
+local NARROW = UDim2.new(1, -200, 0, 0)
+local WIDE = UDim2.new(1, -120, 0, 0)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -33,6 +38,7 @@ local suggestedAt = -math.huge
 local titles: { [number]: string } = {}
 local artists: { [number]: string } = {}
 local buttons: { [number]: TextButton } = {}
+local buyButtons: { [number]: TextButton } = {}
 
 local function balance(): number
 	return player:GetAttribute("Cash") or 0
@@ -47,6 +53,18 @@ local function waitingSongs(): ({ [number]: boolean }, number)
 		end
 	end
 	return taken, mine
+end
+
+local function drawBuy(index: number, price: number?)
+	local buy = buyButtons[index]
+	local row = buy.Parent
+	local width = if price then NARROW else WIDE
+	buy.Visible = price ~= nil
+	row.Title.Size = width + UDim2.fromOffset(0, row.Title.Size.Y.Offset)
+	row.Artist.Size = width + UDim2.fromOffset(0, row.Artist.Size.Y.Offset)
+	if price then
+		MenuKit.setButton(buy, RobuxPrices.format(price), true)
+	end
 end
 
 local function drawSuggestButtons()
@@ -68,6 +86,7 @@ local function drawSuggestButtons()
 		button.Visible = gui:GetAttribute("IsDJ") ~= true
 		button.Interactable = canAsk
 		MenuKit.setButton(button, text, canAsk)
+		drawBuy(index, nil)
 	end
 end
 
@@ -77,6 +96,7 @@ local function drawButtons()
 		return
 	end
 	local taken, mine = waitingSongs()
+	local robux = RobuxPrices.product(Config.Product)
 	for index, button in buttons do
 		local text = Money.format(Config.Price)
 		local canAsk = false
@@ -84,6 +104,8 @@ local function drawButtons()
 			text = Config.PlayingText
 		elseif taken[index] then
 			text = Config.WaitingText
+		elseif state.djNext then
+			text = Config.DJNextText
 		elseif #state.line >= Config.MostWaiting then
 			text = Config.FullText
 		elseif mine >= Config.MostEach then
@@ -94,6 +116,11 @@ local function drawButtons()
 		button.Visible = true
 		button.Interactable = canAsk
 		MenuKit.setButton(button, text, canAsk and balance() >= Config.Price)
+		if canAsk and robux then
+			button.Fill.BackgroundTransparency = CASH_FADE
+			button.Label.TextColor3 = CASH_COLOR
+		end
+		drawBuy(index, if canAsk then robux else nil)
 	end
 end
 
@@ -146,7 +173,7 @@ local function readLibrary()
 	for _, button in buttons do
 		button.Parent:Destroy()
 	end
-	titles, artists, buttons = {}, {}, {}
+	titles, artists, buttons, buyButtons = {}, {}, {}, {}
 	for index, track in HttpService:JSONDecode(encoded) do
 		local title, artist = TrackNames.split(track.name or "")
 		local row = templates.Song:Clone()
@@ -158,8 +185,12 @@ local function readLibrary()
 		titles[index] = title
 		artists[index] = artist
 		buttons[index] = row.Ask
+		buyButtons[index] = row.Buy
 		row.Ask.Activated:Connect(function()
 			ask(index)
+		end)
+		row.Buy.Activated:Connect(function()
+			remote:FireServer(index, true)
 		end)
 	end
 	draw()
@@ -187,6 +218,7 @@ remote:GetAttributeChangedSignal("State"):Connect(readState)
 suggestRemote:GetAttributeChangedSignal("State"):Connect(readSuggested)
 gui:GetAttributeChangedSignal("HasDJ"):Connect(draw)
 gui:GetAttributeChangedSignal("IsDJ"):Connect(drawButtons)
+RobuxPrices.watch(drawButtons)
 readSuggested()
 readState()
 readLibrary()

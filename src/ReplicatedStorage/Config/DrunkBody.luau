@@ -91,8 +91,8 @@ return {
 	},
 	Carry = {
 		Name = "CarryPrompt",
-		PickUpText = "Pick up",
-		PutDownText = "Put down",
+		PickUpText = "Pick Up",
+		PutDownText = "Put Down",
 		Distance = 7,
 		ReachSlack = 4,
 		Key = Enum.KeyCode.E,

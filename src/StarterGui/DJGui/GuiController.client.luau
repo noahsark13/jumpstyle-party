@@ -526,7 +526,7 @@ local function updateDeckDisplay(panel, deckIdx, s)
 	deckState[deckIdx] = s
 	local info = panel:FindFirstChild("TrackInfo")
 	if info then
-		info.TrackName.Text = s.trackName or "No track"
+		info.TrackName.Text = s.trackName or "No Track"
 		local metaParts = {}
 		if s.bpm then
 			table.insert(metaParts, formatBpm(s.bpm))

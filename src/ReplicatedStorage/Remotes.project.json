@@ -42,6 +42,8 @@
     "Report_Request": { "$className": "RemoteFunction" },
     "Intro_Enter": { "$className": "RemoteEvent" },
     "Title_Toggle": { "$className": "RemoteEvent" },
+    "Shop_Bought": { "$className": "RemoteEvent" },
+    "Shop_Seen": { "$className": "RemoteEvent" },
     "Vip_Buy": { "$className": "RemoteEvent" },
     "DJPass_Buy": { "$className": "RemoteEvent" },
     "DJ_Queue": { "$className": "RemoteEvent" },

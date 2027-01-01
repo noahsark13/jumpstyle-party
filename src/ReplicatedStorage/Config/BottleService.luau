@@ -52,7 +52,7 @@ return {
 		{
 			id = "Mixers",
 			price = 100,
-			name = "Juice and cola",
+			name = "Juice and Cola",
 			about = "Orange juice, cranberry juice and cola",
 			bottles = { "OrangeJuice", "Cranberry", "Cola" },
 			glass = "Highball",
@@ -226,7 +226,6 @@ return {
 	SpiritOunces = 24,
 	MixerOunces = 40,
 	MaxBottlesPerTable = 6,
-	CarryMost = 3,
 	CarryTips = { sealed = "Shake it, pop it", open = "Pour it into a glass" },
 	GlassPick = { least = 1, most = 6, start = 2 },
 	SetSpread = 2.2,

@@ -14,7 +14,7 @@ local buyRemote = remotes:WaitForChild("Cash_Buy") :: RemoteEvent
 
 for _, id in Config.Packs.Order do
 	Purchases.onBought(id, function(player: Player): boolean
-		return Cash.bought(player, Config.Packs[id].Amount)
+		return Cash.bought(player, Config.Packs[id].Amount, id)
 	end)
 end
 

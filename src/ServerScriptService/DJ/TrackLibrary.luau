@@ -194,13 +194,6 @@ return {
 	{ id = "rbxassetid://7028919492", name = "SMLE - Found A Reason", label = "Monstercat", bpm = 145, key = "5B" },
 	{ id = "rbxassetid://7028548115", name = "Rogue - Move Me", label = "Monstercat", bpm = 128, key = "1B" },
 	{ id = "rbxassetid://7023445033", name = "Aiobahn & Vin - About U", label = "Monstercat", bpm = 126, key = "10B" },
-	{
-		id = "rbxassetid://7023861220",
-		name = "Half an Orange - Video Games",
-		label = "Monstercat",
-		bpm = 126,
-		key = "8B",
-	},
 	{ id = "rbxassetid://7024143472", name = "Koven - All for Nothing", label = "Monstercat", bpm = 174, key = "7A" },
 	{ id = "rbxassetid://5410082805", name = "Tony Romera - I Can't", label = "Monstercat", bpm = 126, key = "8A" },
 	{

@@ -28,7 +28,7 @@ local deckPlayers = {
 local gui = script.Parent
 local card = gui:WaitForChild("Card")
 local scale = card:WaitForChild("UIScale")
-local danceButton = gui.Parent:WaitForChild("DanceMenu"):WaitForChild("Open")
+local inviteButton = gui.Parent:WaitForChild("InviteGui"):WaitForChild("Open")
 local djBlock = card:WaitForChild("DJ")
 local divider = card:WaitForChild("Divider")
 local headshot = djBlock:WaitForChild("Headshot")
@@ -81,7 +81,7 @@ local function placeCard()
 	local fullScale = if GuiService.ViewportDisplaySize == Enum.DisplaySize.Small then Config.SmallScreenScale else 1
 	local free = GuiService.TopbarInset
 	local middle = Headset.room(gui).X / 2
-	local rightEdge = math.min(free.Max.X, danceButton.AbsolutePosition.X)
+	local rightEdge = math.min(free.Max.X, inviteButton.AbsolutePosition.X)
 	local width = card.AbsoluteSize.X / scale.Scale
 	local fitScale = (rightEdge - free.Min.X - CARD_GAP * 2) / math.max(width, 1)
 	local fits = fitScale >= Config.LeastScale
@@ -133,6 +133,6 @@ end)
 placeCard()
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCard)
 card:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCard)
-danceButton:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeCard)
+inviteButton:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeCard)
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeCard)
 GuiService:GetPropertyChangedSignal("ViewportDisplaySize"):Connect(placeCard)

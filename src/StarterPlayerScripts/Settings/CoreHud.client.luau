@@ -1,7 +1,9 @@
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
+local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 local OpenMenus = require(script.Parent:WaitForChild("OpenMenus"))
 
 local player = Players.LocalPlayer
@@ -17,6 +19,6 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 	local inGame = player:GetAttribute("GameView") == true
-	show(Enum.CoreGuiType.Backpack, not inGame and not player:GetAttribute("BoothView"))
-	show(Enum.CoreGuiType.PlayerList, not inGame and not OpenMenus.isAnyOpen())
+	show(Enum.CoreGuiType.Backpack, Headset.on() and not inGame and not player:GetAttribute("BoothView"))
+	show(Enum.CoreGuiType.PlayerList, not inGame and not OpenMenus.isAnyOpen("Hotbar"))
 end)

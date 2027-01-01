@@ -33,6 +33,7 @@ local FIRST_HEIGHT = 48
 local SECOND_HEIGHT = 38
 local FIRST_TEXT = 15
 local SECOND_TEXT = 13
+local OLD_PRICE_FADE = 0.55
 local SECOND_FADE = 0.86
 
 local SHELVES = {
@@ -58,6 +59,7 @@ local designer = panel.Middle:WaitForChild("Designer")
 local detail = panel:WaitForChild("Detail")
 local stage = detail:WaitForChild("Stage")
 local actions = detail:WaitForChild("Actions")
+local seenRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Shop_Seen")
 local cashButton = actions:WaitForChild("Cash")
 local robuxButton = actions:WaitForChild("Robux")
 local equipButton = actions:WaitForChild("Equip")
@@ -94,8 +96,10 @@ end
 
 local function cashText(item): string
 	local price = item.price()
-	local text = Money.format(price)
-	return if price < item.fullPrice then `<s>{Money.format(item.fullPrice)}</s> {text}` else text
+	local text = Money.plain(price)
+	return if price < item.fullPrice
+		then `<font transparency="{OLD_PRICE_FADE}"><s>{Money.plain(item.fullPrice)}</s></font> {text}`
+		else text
 end
 
 local function setSecond(button: TextButton, isSecond: boolean)
@@ -147,16 +151,12 @@ local function drawDetail(item)
 	local robux = robuxPrice(item)
 	cashButton.Visible = item.price ~= nil and not owned
 	if item.price then
-		local short = item.price() - balance()
 		if blocked then
 			MenuKit.setButton(cashButton, blocked, false)
-		elseif short > 0 and CashShelf.isOnSale() then
-			MenuKit.setButton(cashButton, `{Money.format(short)} short. Get Cash`, true)
-		elseif short > 0 then
-			MenuKit.setButton(cashButton, `{Money.format(short)} short of {Money.format(item.price())}`, false)
 		else
-			local text = cashText(item)
-			MenuKit.setButton(cashButton, if item.label then item.label(text) else `Buy for {text}`, true)
+			local text = Money.format(item.price())
+			local label = if item.label then item.label(text) else `Buy for {text}`
+			MenuKit.setButton(cashButton, label, balance() >= item.price())
 		end
 		setSecond(cashButton, robux ~= nil and not blocked)
 	end
@@ -180,7 +180,7 @@ local function offersPass(): boolean
 end
 
 local function draw()
-	side.Cash.Balance.Text = Money.format(balance())
+	side.Cash.Balance.Text = Money.plain(balance())
 	offer.Visible = offersPass()
 	if offer.Visible then
 		offer.Get.Label.Text = RobuxPrices.format(RobuxPrices.pass("Bartender") :: number)
@@ -195,11 +195,12 @@ local function draw()
 			card.Fill.Ring.Enabled = item == shelf.chosen
 			local owned = ownedText(item)
 			card.Prices.Cash.Visible = item.price ~= nil or owned ~= nil
+			card.Prices.Icon.Visible = item.price ~= nil and not owned
 			if owned then
 				card.Prices.Cash.Text = owned
 				card.Prices.Cash.TextColor3 = AFFORD
 			elseif item.price then
-				card.Prices.Cash.Text = if robuxPrice(item) then Money.format(item.price()) else cashText(item)
+				card.Prices.Cash.Text = if robuxPrice(item) then Money.plain(item.price()) else cashText(item)
 				card.Prices.Cash.TextColor3 = if balance() >= item.price() then AFFORD else TOO_MUCH
 			end
 			local robux = robuxPrice(item)
@@ -226,6 +227,10 @@ local function choose(name: string, id: string?)
 	end
 end
 
+local function note(step: string)
+	seenRemote:FireServer(step, tab)
+end
+
 local function setTab(name: string)
 	tab = name
 	cards.CanvasPosition = Vector2.zero
@@ -236,7 +241,11 @@ local function setTab(name: string)
 end
 
 local function setOpen(value: boolean)
+	local was = open
 	open = value and MenuKit.isReady()
+	if open and not was then
+		note("Opened")
+	end
 	gui:SetAttribute("Open", open)
 	panel.Visible = open
 	local selected = GuiService.SelectedObject
@@ -267,6 +276,7 @@ local function addCard(shelf, order: number, item)
 	card.Activated:Connect(function()
 		shelf.chosen = item
 		draw()
+		note("Browsed")
 	end)
 	card.Parent = cards
 	shelf.cards[item] = card
@@ -282,6 +292,7 @@ for index, name in Config.Tabs do
 	button.Visible = true
 	button.Activated:Connect(function()
 		setTab(name)
+		note("Browsed")
 	end)
 	button.Parent = side.Tabs
 	local items = SHELVES[name].items(name)
@@ -303,10 +314,12 @@ cashButton.Activated:Connect(function()
 	if not item.price or blockedText(item) or ownedText(item) then
 		return
 	elseif balance() < item.price() then
+		note("Short")
 		if CashShelf.isOnSale() then
 			setTab(CASH_TAB)
 		end
 	else
+		note("Tried")
 		item.buy()
 		if not item.staysOpen then
 			close()
@@ -316,6 +329,7 @@ end)
 robuxButton.Activated:Connect(function()
 	local item = shelves[tab].chosen
 	if robuxPrice(item) and not blockedText(item) and not ownedText(item) then
+		note("Tried")
 		item.buyRobux()
 		if not item.staysOpen then
 			close()
@@ -342,7 +356,7 @@ toggle.Pressed:Connect(function()
 		setOpen(not open)
 	end
 end)
-for _, name in { "Cash", "Bartender", "PartyOwned", "Cameras", "Vip", "DJ", "DoubleCash", "TipJar" } do
+for _, name in { "Cash", "Bartender", "PartyOwned", "Cameras", "Vip", "DJ", "DoubleCash", "TipJar", "Title" } do
 	player:GetAttributeChangedSignal(name):Connect(redraw)
 end
 
@@ -361,7 +375,8 @@ for _, prompt in CollectionService:GetTagged(Config.PromptTag) do
 end
 
 gui:WaitForChild("OpenAt").Event:Connect(function(name: string, id: string?)
-	local known = if SHELVES[name] then name else Config.Tabs[1]
+	local isShown = SHELVES[name] ~= nil and (name ~= CASH_TAB or CashShelf.isOnSale())
+	local known = if isShown then name else Config.Tabs[1]
 	choose(known, id)
 	setTab(known)
 	setOpen(true)

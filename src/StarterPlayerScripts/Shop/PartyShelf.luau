@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GlowSticks = require(script.Parent.Parent:WaitForChild("Party"):WaitForChild("GlowSticks"))
 local HandDrinks = require(script.Parent.Parent.Party:WaitForChild("HandDrinks"))
+local Inventory = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Inventory"))
 local ItemView = require(script.Parent.ItemView)
 local Party = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Party"))
 local Signs = require(script.Parent.Parent.Party:WaitForChild("Signs"))
@@ -11,20 +12,18 @@ local Sparkler = require(script.Parent.Parent.Party:WaitForChild("Sparkler"))
 local Throwables = require(script.Parent.Parent.Party:WaitForChild("Throwables"))
 
 local DRINKS_TAB = "Drinks"
-local PARTY_TAB = "Party"
 local FROM = Vector3.new(-0.35, 0.12, -1)
 local STRAIGHT = Vector3.new(0, 0, -1)
 local LEAN = CFrame.Angles(0, 0, math.rad(-14))
 
 local player = Players.LocalPlayer
-local inventory = player:WaitForChild("PlayerGui"):WaitForChild("InventoryMenu")
 local actionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Party_Action")
 
 local PartyShelf = {}
 
-local function packed(id: string): boolean?
-	local owned = player:GetAttribute("PartyOwned")
-	return if owned then HttpService:JSONDecode(owned)[id] else nil
+function PartyShelf.owned(): { [string]: boolean }
+	local text = player:GetAttribute("PartyOwned")
+	return if text then HttpService:JSONDecode(text) else {}
 end
 
 function PartyShelf.show(id: string, view: ViewportFrame): ItemView.Shot?
@@ -63,14 +62,19 @@ local function itemFor(id: string)
 			return PartyShelf.show(id, view)
 		end,
 		owned = function(): string?
-			return if packed(id) == nil then nil else Party.Shelf.owned
+			return if PartyShelf.owned()[id] == nil then nil else Party.OwnedText
 		end,
 		equipText = function(): string?
-			return if packed(id) == nil then nil else Party.Shelf.see
+			local isOn = PartyShelf.owned()[id]
+			if isOn == nil then
+				return nil
+			end
+			return if isOn then Inventory.UnequipText else Inventory.EquipText
 		end,
 		equip = function()
-			inventory.OpenAt:Fire(if info.Make == "Drink" then DRINKS_TAB else PARTY_TAB, id)
+			actionRemote:FireServer("Pack", id)
 		end,
+		staysOpen = true,
 		buy = function()
 			actionRemote:FireServer("Buy", id)
 		end,

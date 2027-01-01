@@ -3,17 +3,19 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Bar = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Bar"))
+local Inventory = require(ReplicatedStorage.Config:WaitForChild("Inventory"))
 local ItemView = require(script.Parent.ItemView)
 local Passes = require(ReplicatedStorage.Config:WaitForChild("Passes"))
 
 local FROM = Vector3.new(-0.3, 0.22, -1)
 local OWNED = "Owned"
-local SEE = "Go to Inventory"
-local QUEUE = "Open the DJ queue"
+local TITLE_ON = "Equip Title"
+local TITLE_OFF = "Unequip Title"
+local QUEUE = "Open the DJ Queue"
 
 local player = Players.LocalPlayer
-local inventory = player:WaitForChild("PlayerGui"):WaitForChild("InventoryMenu")
-local art = player.PlayerGui:WaitForChild("ShopMenu"):WaitForChild("Templates"):WaitForChild("PassArt") :: ImageLabel
+local art =
+	player:WaitForChild("PlayerGui"):WaitForChild("ShopMenu"):WaitForChild("Templates"):WaitForChild("PassArt") :: ImageLabel
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local PassShelf = {}
@@ -54,6 +56,7 @@ local function itemFor(id: string, isOwned: () -> boolean, buy: () -> ())
 			return if isOwned() then OWNED else nil
 		end,
 		buyRobux = buy,
+		staysOpen = true,
 	}
 end
 
@@ -63,6 +66,15 @@ function PassShelf.items()
 	end, function()
 		remotes.Vip_Buy:FireServer()
 	end)
+	vip.equipText = function(): string?
+		if not player:GetAttribute("Vip") then
+			return nil
+		end
+		return if player:GetAttribute("Title") == "Vip" then TITLE_OFF else TITLE_ON
+	end
+	vip.equip = function()
+		remotes.Title_Toggle:FireServer("Vip")
+	end
 	local dj = itemFor("DJ", function(): boolean
 		return player:GetAttribute("DJ") == true
 	end, function()
@@ -92,10 +104,14 @@ function PassShelf.items()
 		remotes.TipJar_Action:FireServer("Buy")
 	end)
 	jar.equipText = function(): string?
-		return if player:GetAttribute("TipJar") ~= nil then SEE else nil
+		local isOn = player:GetAttribute("TipJar")
+		if isOn == nil then
+			return nil
+		end
+		return if isOn then Inventory.UnequipText else Inventory.EquipText
 	end
 	jar.equip = function()
-		inventory.OpenAt:Fire("Party", "TipJar")
+		remotes.TipJar_Action:FireServer("Pack")
 	end
 	return { vip, dj, double, bartender, jar }
 end

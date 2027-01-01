@@ -430,7 +430,7 @@ function CrateBrowser.new(browser: Frame, bindRow: BindRow)
 	openCratePicker = function(trackIdx)
 		pickerTrackIdx = trackIdx
 		local t = trackLibrary[trackIdx]
-		pickerHeader.Text = "Add to crate: " .. ((t and t.name) or "track")
+		pickerHeader.Text = "Add to Crate: " .. ((t and t.name) or "track")
 		pickerNameBox.Text = ""
 		rebuildPickerOptions()
 		cratePicker.Visible = true

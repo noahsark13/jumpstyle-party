@@ -1,6 +1,6 @@
 return {
-	OnText = "Turn on",
-	OffText = "Turn off",
+	OnText = "Turn On",
+	OffText = "Turn Off",
 	ReachSlack = 4,
 	RunSeconds = 30,
 	TurnDegrees = 165,

@@ -11,7 +11,9 @@ local SongRequests = {}
 
 local waiting: { Request } = {}
 local isOpen = false
+local isDJNext = false
 local playing: number? = nil
+local requested: number? = nil
 local remote: RemoteEvent
 
 local function publish()
@@ -23,14 +25,15 @@ local function publish()
 		"State",
 		HttpService:JSONEncode({
 			open = isOpen,
+			djNext = isDJNext,
 			playing = playing,
 			line = line,
 		})
 	)
 end
 
-local function mayAdd(player: Player, index: number): boolean
-	if not isOpen or index == playing or #waiting >= Config.MostWaiting then
+function SongRequests.mayAdd(player: Player, index: number): boolean
+	if not isOpen or isDJNext or index == playing or #waiting >= Config.MostWaiting then
 		return false
 	end
 	local mine = 0
@@ -49,16 +52,31 @@ function SongRequests.start(requestsRemote: RemoteEvent)
 	publish()
 end
 
-function SongRequests.update(open: boolean, playingIndex: number?)
-	if open ~= isOpen or playingIndex ~= playing then
-		isOpen = open
-		playing = playingIndex
-		publish()
+function SongRequests.update(open: boolean, playingIndex: number?, djNext: boolean): boolean
+	if playingIndex ~= requested then
+		requested = nil
 	end
+	if open == isOpen and playingIndex == playing and djNext == isDJNext then
+		return false
+	end
+	local reopened = open and not isOpen
+	isOpen = open
+	playing = playingIndex
+	isDJNext = djNext
+	publish()
+	return reopened and #waiting > 0
+end
+
+function SongRequests.isPlaying(): boolean
+	return requested ~= nil
+end
+
+function SongRequests.isBusy(): boolean
+	return requested ~= nil or #waiting > 0
 end
 
 function SongRequests.add(player: Player, index: number): boolean
-	if not mayAdd(player, index) or not Cash.spend(player, Config.Price) then
+	if not SongRequests.mayAdd(player, index) or not Cash.spend(player, Config.Price, Config.Product) then
 		return false
 	end
 	table.insert(waiting, { player = player, index = index })
@@ -66,9 +84,14 @@ function SongRequests.add(player: Player, index: number): boolean
 	return true
 end
 
+function SongRequests.addPaid(player: Player, index: number)
+	table.insert(waiting, { player = player, index = index })
+	publish()
+end
+
 function SongRequests.first(): (number?, Player?)
 	local request = waiting[1]
-	if request then
+	if request and isOpen then
 		return request.index, request.player
 	end
 	return nil, nil
@@ -80,21 +103,9 @@ function SongRequests.started(index: number): boolean
 		return false
 	end
 	table.remove(waiting, 1)
+	requested = index
 	publish()
 	return true
-end
-
-function SongRequests.close(): boolean
-	local refunds = waiting
-	waiting = {}
-	isOpen = false
-	for _, request in refunds do
-		if request.player.Parent then
-			Cash.adjust(request.player, Config.Price, Config.RefundText)
-		end
-	end
-	publish()
-	return #refunds > 0
 end
 
 return SongRequests

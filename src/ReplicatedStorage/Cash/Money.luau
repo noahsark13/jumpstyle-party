@@ -4,9 +4,13 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Ca
 
 local Money = {}
 
-function Money.format(amount: number): string
+function Money.plain(amount: number): string
 	local grouped = string.reverse((string.gsub(string.reverse(tostring(amount)), "(%d%d%d)", "%1,")))
-	return Config.Sign .. (string.gsub(grouped, "^,", ""))
+	return (string.gsub(grouped, "^,", ""))
+end
+
+function Money.format(amount: number): string
+	return Config.Sign .. Money.plain(amount)
 end
 
 return Money

@@ -26,7 +26,7 @@ local watched = {}
 local function sitsAt(marker: Instance): boolean
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local seat = humanoid and humanoid.SeatPart
-	return seat ~= nil and string.match(seat.Name, "^(.*)_%d+$") == marker.Name
+	return seat ~= nil and TableLayout.hasSeat(marker, seat)
 end
 
 local function startSpin(view)

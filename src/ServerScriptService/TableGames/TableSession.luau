@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
+local Analytics = require(ServerScriptService.Profiles.Analytics)
 local Config = require(ReplicatedStorage.Config.TableGames)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 local games = {
@@ -10,6 +11,7 @@ local games = {
 	Bottle = require(script.Parent.Games.Bottle),
 	Eights = require(script.Parent.Games.Eights),
 	TicTacToe = require(script.Parent.Games.TicTacToe),
+	FourInARow = require(script.Parent.Games.FourInARow),
 }
 
 local stateRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TG_State")
@@ -112,6 +114,7 @@ function TableSession:playView(player: Player)
 		options = if asked then view.options else nil,
 		tints = view.tints,
 		board = view.board,
+		columns = view.columns,
 		call = self.callFor and self.callFor(player),
 		active = asked and not view.answers[player],
 		choice = view.answers[player],
@@ -269,12 +272,16 @@ function TableSession:run()
 	end
 	self.state = "Play"
 	self.marker:SetAttribute("Game", self.game)
+	for _, player in self.players do
+		Analytics.step(player, "Games", "Game Started")
+	end
 	local ok, message = pcall(games[self.game], self)
 	if not ok then
 		warn(`[TableGames] {self.game} stopped: {message}`)
 	elseif #self.players > 1 then
 		for _, player in self.players do
 			Profiles.add(player, "GamesPlayed", 1)
+			Analytics.step(player, "Games", "Game Finished")
 		end
 	end
 	self:close(if ok then "Good game" else nil)
@@ -289,12 +296,14 @@ function TableSession:start(player: Player, key: unknown)
 		self.state = "Open"
 		self.marker:SetAttribute("Game", key)
 		games[key].open(self)
+		Analytics.event(player, "OpenGamePicked", 1, key)
 		self:push()
 		return
 	end
 	self.state = "Lobby"
 	self.players = { player }
 	self.replies = { [player] = true }
+	Analytics.begin(player, "Games", key)
 	self:push()
 	self.thread = task.defer(self.run, self)
 end
@@ -305,6 +314,10 @@ function TableSession:join(player: Player)
 	end
 	self.replies[player] = true
 	table.insert(self.players, player)
+	Analytics.begin(player, "Games", self.game)
+	if self.state == "Play" then
+		Analytics.step(player, "Games", "Game Started")
+	end
 	self:push()
 end
 

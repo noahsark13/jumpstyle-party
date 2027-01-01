@@ -1,6 +1,6 @@
 local MINUTE = 60
 local HOUR = 3600
-local GAME_WINS = { "PoolWins", "PongWins", "DartsWins", "EightsWins", "TicTacToeWins" }
+local GAME_WINS = { "PoolWins", "PongWins", "DartsWins", "EightsWins", "TicTacToeWins", "FourInARowWins" }
 
 return {
 	Key = Enum.KeyCode.L,
@@ -21,6 +21,9 @@ return {
 		QuestDone = "Quest done",
 		AchievementDone = "Achievement",
 		Finished = "Done",
+		Got = "✓ ",
+		Title = "Title",
+		WithTitle = "%s + %s Title",
 	},
 	Login = { 100, 120, 140, 160, 180, 200, 500 },
 	QuestsPerDay = 3,
@@ -65,6 +68,7 @@ return {
 		Win1 = { Kind = "Win", Name = "Win a game", Stats = GAME_WINS, Goal = 1, Cash = 125 },
 	},
 	Achievements = {
+		All = { Name = "Completionist", About = "Achievements finished" },
 		Order = {
 			"Regular",
 			"ClosingTime",
@@ -160,8 +164,8 @@ return {
 		},
 		CardTable = {
 			Name = "Table Manners",
-			About = "Crazy Eights and Tic Tac Toe wins",
-			Stats = { "EightsWins", "TicTacToeWins" },
+			About = "Card and board game wins",
+			Stats = { "EightsWins", "TicTacToeWins", "FourInARowWins" },
 			Tiers = { { 1, 75 }, { 10, 300 }, { 50, 1000 } },
 		},
 		FoodFight = {

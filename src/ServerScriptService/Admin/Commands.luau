@@ -99,7 +99,7 @@ function Run.cash(_, targets, text)
 		return reply(false, `The most at once is {Money.format(Config.MostCash)}`)
 	end
 	return each(targets, function(target)
-		if not Cash.adjust(target, amount, Config.CashText) then
+		if not Cash.adjust(target, amount, Config.CashText, "Admin", "Admin") then
 			return `{target.DisplayName}'s save hasn't loaded`
 		end
 		task.spawn(Profiles.save, target)

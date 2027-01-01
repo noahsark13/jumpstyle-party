@@ -385,17 +385,6 @@ return {
 		{ at = 80.2, mood = "drop" },
 		{ at = 171.4, mood = "calm" },
 	},
-	["rbxassetid://7023861220"] = {
-		{ at = 0, mood = "calm" },
-		{ at = 30.4, mood = "drop" },
-		{ at = 61, mood = "groove" },
-		{ at = 74.3, mood = "drop" },
-		{ at = 91.4, mood = "groove" },
-		{ at = 106.7, mood = "drop" },
-		{ at = 121.9, mood = "groove" },
-		{ at = 137.1, mood = "drop" },
-		{ at = 182.9, mood = "calm" },
-	},
 	["rbxassetid://7024143472"] = {
 		{ at = 0, mood = "calm" },
 		{ at = 46.9, mood = "groove" },

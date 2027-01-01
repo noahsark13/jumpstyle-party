@@ -7,10 +7,10 @@ local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local OpenMenus = {}
 
-function OpenMenus.isAnyOpen(): boolean
+function OpenMenus.isAnyOpen(except: string?): boolean
 	for guiName, panels in Config.Panels do
 		local gui = playerGui:FindFirstChild(guiName)
-		if gui and gui.Enabled then
+		if gui and gui.Enabled and guiName ~= except then
 			for _, name in panels do
 				local panel = gui:FindFirstChild(name)
 				if panel and panel.Visible then

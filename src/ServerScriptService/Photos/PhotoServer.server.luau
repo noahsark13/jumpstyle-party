@@ -148,22 +148,20 @@ local function hasPermanent(bag: Bag): boolean
 	return false
 end
 
-local function own(player: Player)
+local function own(player: Player, isNew: boolean?)
 	local bag = bags[player]
 	if bag and not hasPermanent(bag) then
 		local party = Profiles.partyOf(player)
+		if isNew and party then
+			party.away[PERMANENT_KEY] = true
+		end
 		addCamera(bag, "Permanent", nil, nil, party and party.away[PERMANENT_KEY])
 		pack(player)
 	end
 end
 
 local function whyNot(bag: Bag): string?
-	if hasPermanent(bag) then
-		return "hasFilm"
-	elseif #bag.cameras >= Disposable.MostCarried then
-		return "camerasFull"
-	end
-	return nil
+	return if hasPermanent(bag) then "hasFilm" else nil
 end
 
 local function saveCameras(player: Player, bag: Bag)
@@ -179,8 +177,8 @@ local function saveCameras(player: Player, bag: Bag)
 	Profiles.setCameras(player, saved)
 end
 
-local function handOver(player: Player, bag: Bag, look: string)
-	addCamera(bag, "Disposable", look, Disposable.Shots)
+local function handOver(player: Player, bag: Bag, look: string, away: boolean?)
+	addCamera(bag, "Disposable", look, Disposable.Shots, away)
 	pack(player)
 	saveCameras(player, bag)
 end
@@ -203,10 +201,10 @@ local function buyDisposable(player: Player, bag: Bag, look: any)
 	local problem = whyNot(bag)
 	if problem then
 		notify(player, problem)
-	elseif not Cash.canAfford(player, Disposable.Price) or not Cash.spend(player, Disposable.Price) then
+	elseif not Cash.canAfford(player, Disposable.Price) or not Cash.spend(player, Disposable.Price, CAMERA_PRODUCT) then
 		notify(player, "cantAfford")
 	else
-		handOver(player, bag, look)
+		handOver(player, bag, look, true)
 		notify(player, "took")
 	end
 end
@@ -229,7 +227,7 @@ local function deliverDisposable(player: Player): boolean
 	if not bag or not bag.loaded then
 		return false
 	end
-	handOver(player, bag, bag.wantedLook or PhotoLooks.Starter)
+	handOver(player, bag, bag.wantedLook or PhotoLooks.Starter, true)
 	notify(player, "took")
 	return true
 end
@@ -297,7 +295,7 @@ local function buyPermanent(player: Player)
 	elseif hasPermanent(bag) then
 		notify(player, "owned")
 	elseif Permanent.PassId == 0 and RunService:IsStudio() then
-		own(player)
+		own(player, true)
 	elseif Permanent.PassId == 0 then
 		notify(player, "notOnSale")
 	else
@@ -693,9 +691,9 @@ for _, choice in PhotoLooks.Disposable do
 			if not bag or not bag.loaded then
 				return false, `{player.DisplayName}'s save hasn't loaded`
 			elseif whyNot(bag) then
-				return false, `{player.DisplayName} can't carry another camera`
+				return false, `{player.DisplayName} already has that film`
 			end
-			handOver(player, bag, look)
+			handOver(player, bag, look, true)
 			return true, nil
 		end
 	)
@@ -705,7 +703,7 @@ Grants.add("Permanent", Permanent.Name, function(player: Player): (boolean, stri
 	if not bag or hasPermanent(bag) then
 		return false, `{player.DisplayName} already has that`
 	end
-	own(player)
+	own(player, true)
 	return true, nil
 end)
 Players.PlayerAdded:Connect(join)
@@ -715,7 +713,7 @@ end
 
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
 	if purchased and passId == Permanent.PassId then
-		own(player)
+		own(player, true)
 	end
 end)
 

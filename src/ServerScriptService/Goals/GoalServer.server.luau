@@ -18,6 +18,11 @@ local CLAIMS = {
 	Quest = GoalBook.claimQuest,
 	Achievement = GoalBook.claimAchievement,
 }
+local KINDS = {
+	Login = Enum.AnalyticsEconomyTransactionType.TimedReward.Name,
+	Quest = Enum.AnalyticsEconomyTransactionType.Gameplay.Name,
+	Achievement = Enum.AnalyticsEconomyTransactionType.Gameplay.Name,
+}
 
 local sent: { [Player]: string } = {}
 local actedAt: { [Player]: number } = {}
@@ -44,7 +49,7 @@ actionRemote.OnServerEvent:Connect(function(player: Player, action: any, which: 
 	actedAt[player] = now
 	local cash, reason = claim(player, which)
 	if cash and reason then
-		Cash.adjust(player, cash, reason)
+		Cash.adjust(player, cash, reason, KINDS[action], action)
 		EarnedTitles.refresh(player)
 	end
 	push(player)

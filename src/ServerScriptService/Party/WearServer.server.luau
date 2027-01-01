@@ -103,9 +103,8 @@ local function grant(player: Player, closet: Closet, design: Design.Design): str
 	piece.at = ""
 	table.insert(closet.wear.pieces, piece)
 	closet.approved[piece] = true
-	putAt(closet, piece, design.at)
 	publish(player, closet)
-	return if piece.at ~= "" then Messages.Bought else Messages.BoughtOff
+	return Messages.Bought
 end
 
 local function receiverFor(player: Player, to: any): (Player?, string?)
@@ -114,8 +113,6 @@ local function receiverFor(player: Player, to: any): (Player?, string?)
 	local closet = receiver and closets[receiver]
 	if not receiver or not closet or (isGift and receiver == player and not RunService:IsStudio()) then
 		return nil, Messages.GiftGone
-	elseif #closet.wear.pieces >= Config.MostOwned then
-		return nil, if isGift then Messages.GiftFull else Messages.Full
 	end
 	return receiver, nil
 end
@@ -153,7 +150,7 @@ function Verbs.Buy(player: Player, closet: Closet, raw: any, to: any): (boolean,
 	receiver, trouble = receiverFor(player, to)
 	if not receiver then
 		return false, trouble
-	elseif closets[player] ~= closet or not Cash.spend(player, price) then
+	elseif closets[player] ~= closet or not Cash.spend(player, price, Design.product(design)) then
 		return false, Messages.Broke
 	end
 	return true, if to ~= nil then give(player, receiver, design) else grant(player, closet, design)
@@ -205,14 +202,6 @@ function Verbs.Place(player: Player, closet: Closet, at: any, index: any): (bool
 	end
 	if not closet.approved[piece] and at ~= "" then
 		closet.approved[piece] = isAllowed(player, piece.text)
-	end
-	publish(player, closet)
-	return true, nil
-end
-
-function Verbs.TakeOff(player: Player, closet: Closet): (boolean, string?)
-	for _, piece in closet.wear.pieces do
-		piece.at = ""
 	end
 	publish(player, closet)
 	return true, nil
@@ -295,7 +284,6 @@ local function deliver(player: Player, key: string, kind: string): boolean
 		changedRemote:FireClient(player, closet.wear, message)
 		task.spawn(Profiles.save, receiver)
 	else
-		design.at = ""
 		grant(player, closet, design)
 		changedRemote:FireClient(player, closet.wear, Messages.GiftKept)
 	end
@@ -315,8 +303,6 @@ for _, kind in Config.Order do
 		local closet = closets[player]
 		if not closet then
 			return false, `{player.DisplayName}'s save hasn't loaded`
-		elseif #closet.wear.pieces >= Config.MostOwned then
-			return false, `{player.DisplayName} can't own any more wearables`
 		end
 		grant(player, closet, Design.starter(id))
 		return true, nil

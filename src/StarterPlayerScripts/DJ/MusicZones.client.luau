@@ -10,30 +10,40 @@ local PlayerSettings = require(ReplicatedStorage:WaitForChild("Settings"):WaitFo
 local Config = DJConfig.MusicZones
 
 local CLEAR_ZONE_TAG = "MusicClearZone"
+local QUIET_ZONE_TAG = "MusicQuietZone"
 local OPEN_HZ = 20000
 local APPLY_EPSILON = 0.002
 local MUFFLE_ATTRIBUTE = "MusicMuffle"
+local QUIET_ATTRIBUTE = "MusicQuiet"
 
 local player = Players.LocalPlayer
 local audioFolder = Workspace:WaitForChild("DJAudio")
 local roomFilter = audioFolder:WaitForChild("DJ_RoomFilter") :: AudioFilter
 local roomFader = audioFolder:WaitForChild("DJ_RoomFader") :: AudioFader
 
-local zones: { BasePart } = {}
+local clearZones: { BasePart } = {}
+local quietZones: { BasePart } = {}
 local blend = 0
-local applied = -1
+local quiet = 0
+local appliedBlend = -1
+local appliedQuiet = -1
 
-local function addZone(instance: Instance)
-	if instance:IsA("BasePart") and not table.find(zones, instance) then
-		table.insert(zones, instance)
+local function track(tag: string, zones: { BasePart })
+	local function add(instance: Instance)
+		if instance:IsA("BasePart") and not table.find(zones, instance) then
+			table.insert(zones, instance)
+		end
 	end
-end
-
-local function removeZone(instance: Instance)
-	local index = table.find(zones, instance :: BasePart)
-	if index then
-		table.remove(zones, index)
+	for _, instance in CollectionService:GetTagged(tag) do
+		add(instance)
 	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(add)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(instance)
+		local index = table.find(zones, instance :: BasePart)
+		if index then
+			table.remove(zones, index)
+		end
+	end)
 end
 
 local function listenerPosition(): Vector3
@@ -45,10 +55,7 @@ local function listenerPosition(): Vector3
 	return Workspace.CurrentCamera.CFrame.Position
 end
 
-local function targetBlend(position: Vector3): number
-	if #zones == 0 then
-		return 0
-	end
+local function outsideOf(zones: { BasePart }, position: Vector3): number
 	local nearest = 1
 	for _, zone in zones do
 		local offset = zone.CFrame:PointToObjectSpace(position)
@@ -64,32 +71,42 @@ local function targetBlend(position: Vector3): number
 	return nearest
 end
 
-local function apply()
-	applied = blend
-	local muffle = player:GetAttribute(MUFFLE_ATTRIBUTE) or 0
-	roomFilter.Bypass = blend <= APPLY_EPSILON and muffle <= APPLY_EPSILON
-	local roomHz = OPEN_HZ * (Config.DistantCutoffHz / OPEN_HZ) ^ blend
-	roomFilter.Frequency = roomHz * (Config.MuffledCutoffHz / roomHz) ^ muffle
-	local distance = (1 + (Config.DistantVolume - 1) * blend) * (1 + (Config.MuffledVolume - 1) * muffle)
-	roomFader.Volume = DJConfig.MusicVolume * PlayerSettings.volume("Music") * distance
+local function eased(value: number, target: number, deltaTime: number): number
+	value += (target - value) * (1 - math.exp(-deltaTime / Config.SmoothingSeconds))
+	return if math.abs(target - value) < APPLY_EPSILON then target else value
 end
 
-for _, instance in CollectionService:GetTagged(CLEAR_ZONE_TAG) do
-	addZone(instance)
+local function stale(value: number, applied: number, target: number): boolean
+	return value ~= applied and (value == target or math.abs(value - applied) >= APPLY_EPSILON)
 end
-CollectionService:GetInstanceAddedSignal(CLEAR_ZONE_TAG):Connect(addZone)
-CollectionService:GetInstanceRemovedSignal(CLEAR_ZONE_TAG):Connect(removeZone)
+
+local function apply()
+	appliedBlend = blend
+	appliedQuiet = quiet
+	player:SetAttribute(QUIET_ATTRIBUTE, quiet)
+	local muffle = player:GetAttribute(MUFFLE_ATTRIBUTE) or 0
+	roomFilter.Bypass = math.max(blend, quiet, muffle) <= APPLY_EPSILON
+	local roomHz = OPEN_HZ * (Config.DistantCutoffHz / OPEN_HZ) ^ blend
+	roomHz *= (Config.QuietCutoffHz / roomHz) ^ quiet
+	roomFilter.Frequency = roomHz * (Config.MuffledCutoffHz / roomHz) ^ muffle
+	local distance = (1 + (Config.DistantVolume - 1) * blend) * (1 + (Config.MuffledVolume - 1) * muffle)
+	local hush = 1 + (Config.QuietVolume - 1) * quiet
+	roomFader.Volume = DJConfig.MusicVolume * PlayerSettings.volume("Music") * distance * hush
+end
+
+track(CLEAR_ZONE_TAG, clearZones)
+track(QUIET_ZONE_TAG, quietZones)
 
 PlayerSettings.observe("Music", apply)
 player:GetAttributeChangedSignal(MUFFLE_ATTRIBUTE):Connect(apply)
 
 RunService.Heartbeat:Connect(function(deltaTime: number)
-	local target = targetBlend(listenerPosition())
-	blend += (target - blend) * (1 - math.exp(-deltaTime / Config.SmoothingSeconds))
-	if math.abs(target - blend) < APPLY_EPSILON then
-		blend = target
-	end
-	if blend ~= applied and (blend == target or math.abs(blend - applied) >= APPLY_EPSILON) then
+	local position = listenerPosition()
+	local blendTarget = if #clearZones == 0 then 0 else outsideOf(clearZones, position)
+	local quietTarget = 1 - outsideOf(quietZones, position)
+	blend = eased(blend, blendTarget, deltaTime)
+	quiet = eased(quiet, quietTarget, deltaTime)
+	if stale(blend, appliedBlend, blendTarget) or stale(quiet, appliedQuiet, quietTarget) then
 		apply()
 	end
 end)

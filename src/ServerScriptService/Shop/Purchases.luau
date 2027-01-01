@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local BoughtNews = require(script.Parent.BoughtNews)
 local Config = require(ReplicatedStorage.Config.Shop)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
 
@@ -41,6 +42,7 @@ local function settle(receipt, deliver: Deliver): Enum.ReceiptDecision
 		if not delivered then
 			return Enum.ReceiptDecision.NotProcessedYet
 		end
+		BoughtNews.tell(player)
 	end
 	if not Profiles.addReceipt(player, SPENT_STAT, receipt.CurrencySpent, receipt.PurchaseId) then
 		return Enum.ReceiptDecision.NotProcessedYet
@@ -63,7 +65,9 @@ function Purchases.prompt(player: Player, key: string)
 	if id ~= 0 then
 		MarketplaceService:PromptProductPurchase(player, id)
 	elseif RunService:IsStudio() then
-		deliveries[key](player)
+		if deliveries[key](player) then
+			BoughtNews.tell(player)
+		end
 	end
 end
 

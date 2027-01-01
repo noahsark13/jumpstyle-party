@@ -99,7 +99,7 @@ end
 local function draw()
 	local staff = gui:GetAttribute("Staff") == true
 	local active = player:GetAttribute(if staff then "Recipe" else "Order")
-	header.Title.Text = if staff then "Pick a drink to make" else "Order a drink"
+	header.Title.Text = if staff then "Pick a Drink to Make" else "Order a Drink"
 	for recipe, button in buttons do
 		button.BackgroundColor3 = if recipe == chosen then CHOSEN else IDLE
 		button.Tag.Visible = recipe.name == active
@@ -107,8 +107,8 @@ local function draw()
 	end
 	local isActive = chosen.name == active
 	sendButton.Text = if staff
-		then if isActive then "Stop making" else "Make this"
-		elseif isActive then "Cancel order"
+		then if isActive then "Stop Making" else "Make This"
+		elseif isActive then "Cancel Order"
 		else "Order"
 	sendButton.BackgroundColor3 = if isActive then IDLE else SEND
 	sendButton.TextColor3 = if isActive then SEND else SEND_TEXT

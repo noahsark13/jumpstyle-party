@@ -51,6 +51,7 @@ local controls = hud:WaitForChild("BarControls")
 local drinkMeter = hud:WaitForChild("DrinkMeter")
 local drinkFill = drinkMeter:WaitForChild("Fill")
 local menu = player:WaitForChild("PlayerGui"):WaitForChild("DrinkMenu")
+local hotbarBag = player.PlayerGui:WaitForChild("Hotbar"):WaitForChild("Bag")
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local actionRemote = remotes:WaitForChild("Bar_Action")
@@ -235,7 +236,7 @@ local function glassIntent(target: Instance, held: Instance?, staff: boolean)
 				then Config.Notices.PourFirst
 				else Config.Notices[TableShare.shareNotice(target)]
 		elseif GlassRules.canTake(player, target, staff) then
-			intent.hint = if finished then "Pick up to refill" else "Pick up"
+			intent.hint = if finished then "Pick up to refill" else "Pick Up"
 			intent.action, intent.argument = "Take", target
 		else
 			intent.hint = if target:GetAttribute("State") == PREPARING
@@ -301,7 +302,7 @@ local function stockIntent(target: Instance, held: Instance?, staff: boolean)
 		else Config.Ingredients[ingredient].name
 	local intent = { title = title, model = if target:IsA("Model") then target else nil }
 	if not heldGlass then
-		intent.hint = "Pick up"
+		intent.hint = "Pick Up"
 		intent.action, intent.argument = "Take", target
 	end
 	return intent
@@ -422,7 +423,7 @@ local function findIntent(root: BasePart, held: Instance?, resting: { Instance }
 		elseif spot and not offTable then
 			return {
 				title = Config.Ingredients[held:GetAttribute("Ingredient")].name,
-				hint = if clear then "Set down" else Config.Notices.NoRoom,
+				hint = if clear then "Set Down" else Config.Notices.NoRoom,
 				action = if clear then "Set" else nil,
 				argument = spot,
 			},
@@ -451,7 +452,7 @@ local function findIntent(root: BasePart, held: Instance?, resting: { Instance }
 				then Config.Notices.NoRoom
 				elseif canDrink(held) then "Set down, or hold to chug"
 				elseif canShake(held) then "Set down, or hold to shake"
-				else "Set down",
+				else "Set Down",
 			action = if clear then "Set" else nil,
 			argument = spot,
 			glass = held,
@@ -547,7 +548,7 @@ end
 local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vector3?, clear: boolean)
 	if held and held:GetAttribute("Sealed") then
 		return {
-			label = if (held:GetAttribute("Pressure") or 0) > 0 then "Shake more" else "Shake",
+			label = if (held:GetAttribute("Pressure") or 0) > 0 then "Shake More" else "Shake",
 			action = "Shake",
 			hold = true,
 		}
@@ -555,13 +556,13 @@ local function findSecondary(root: BasePart, held: Instance?, intent, spot: Vect
 		if not canShake(held) then
 			return nil
 		end
-		return { label = if held:GetAttribute("Shaken") then "Shake again" else "Shake", action = "Shake", hold = true }
+		return { label = if held:GetAttribute("Shaken") then "Shake Again" else "Shake", action = "Shake", hold = true }
 	elseif held and held:GetAttribute("State") == TAKEN then
-		return if canDrink(held) then { label = "Sip, hold to chug", action = "Sip" } else nil
+		return if canDrink(held) then { label = "Drink", action = "Sip" } else nil
 	elseif held and canServe(held) then
 		if spot and clear then
 			return {
-				label = "Serve here",
+				label = "Serve Here",
 				glass = held,
 				at = spot,
 				run = function()
@@ -775,7 +776,7 @@ local function drawServe()
 	servePrompt.Key.Visible = kind ~= "Touch"
 	servePrompt.Key.Text = if kind == "Gamepad" then KEY_NAMES.Action.pad else KEY_NAMES.Action.key
 	servePrompt.BackgroundColor3 = if ready then Prompt.readyColor else Prompt.quietColor
-	servePrompt.Words.Title.Text = if ready then secondary.label else "Serve as it is"
+	servePrompt.Words.Title.Text = if ready then secondary.label else "Serve as It Is"
 	servePrompt.Words.Title.TextColor3 = if ready then Prompt.readyText else Prompt.quietText
 	servePrompt.Words.Detail.Text = if customer then `{name} for {customer.DisplayName}` else name
 	servePrompt.Words.Detail.TextColor3 = if ready then Prompt.readyDetail else Prompt.quietDetail
@@ -801,11 +802,11 @@ end
 
 local function putAwayLabel(held: Instance?): string
 	if isCarried(held) then
-		return "Put away"
+		return "Put Away"
 	elseif held and not held:GetAttribute("Kind") then
-		return "Put back"
+		return "Put Back"
 	end
-	return if canDrink(held) then "Put away" else "Throw out"
+	return if canDrink(held) then "Put Away" else "Throw Out"
 end
 
 local function drawTip(intent)
@@ -828,6 +829,9 @@ end
 
 local function placeStack()
 	local bottom = if hotbarShown() then Config.HotbarClearance else Config.BottomGap
+	if hotbarBag.Visible then
+		bottom += hotbarBag.AbsoluteSize.Y + Config.StackGap
+	end
 	actions.Position = UDim2.new(actionsHome.X, UDim.new(actionsHome.Y.Scale, -bottom))
 	if actions.Visible and actions.AbsoluteSize.Y > 0 then
 		bottom += actions.AbsoluteSize.Y + Config.StackGap
@@ -918,14 +922,19 @@ local function step(dt: number)
 	local active = staff or held ~= nil
 	actions.Visible = not open and (active or atBar or secondary ~= nil)
 	local serving = secondary ~= nil and secondary.at ~= nil
-	setButton(actions.Action, secondary ~= nil and not serving, if secondary then secondary.label else nil)
+	local clickDrinks = secondary ~= nil and secondary.action == "Sip" and spot == nil and inputKind() == "Mouse"
+	setButton(
+		actions.Action,
+		secondary ~= nil and not serving and not clickDrinks,
+		if secondary then secondary.label else nil
+	)
 	setButton(actions.PutAway, canPutBack(held), putAwayLabel(held))
 	drawServe()
 	local ordered = player:GetAttribute("Order")
 	setButton(
 		actions.Recipes,
 		atBar,
-		if staff then "Recipes" elseif ordered then `Ordered: {ordered}` else "Order a drink"
+		if staff then "Recipes" elseif ordered then `Ordered: {ordered}` else "Order a Drink"
 	)
 	side.Visible = staff and not open
 	if staff then

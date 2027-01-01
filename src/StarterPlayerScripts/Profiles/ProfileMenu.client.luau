@@ -4,16 +4,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Profiles"))
+local Give = require(ReplicatedStorage.Config:WaitForChild("Cash")).Give
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
 
 local BlockedUsers = require(script.Parent:WaitForChild("BlockedUsers"))
 local MenuKit = require(script.Parent.Parent:WaitForChild("Shop"):WaitForChild("MenuKit"))
+local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 local Reports = require(ReplicatedStorage.Config:WaitForChild("Reports"))
 
 local SURE_TEXT = "Really?"
 local IDLE = Color3.fromRGB(30, 30, 38)
 local LIKED = Color3.fromRGB(178, 120, 30)
-local DISLIKED = Color3.fromRGB(150, 44, 60)
 local FULL_SIZE = Vector2.new(884, 534)
 local LARGEST = 1.25
 local NOTICE_SECONDS = 4
@@ -32,13 +33,14 @@ local pass = panel:WaitForChild("Pass")
 local receipt = panel:WaitForChild("Receipt"):WaitForChild("Lines")
 local tipTotals = panel.Receipt:WaitForChild("Tips")
 local tipButton = pass:WaitForChild("Tip")
+local giveButton = pass:WaitForChild("Give")
 local tipAmounts = pass:WaitForChild("Amounts")
+local giveAmounts = pass:WaitForChild("GiveAmounts")
 local barcode = pass:WaitForChild("Barcode")
 local commentsCard = panel:WaitForChild("Comments")
 local closeButton = commentsCard:WaitForChild("Close")
 local bio = pass:WaitForChild("Bio"):WaitForChild("Text") :: TextBox
 local likeButton = pass:WaitForChild("Like")
-local dislikeButton = pass:WaitForChild("Dislike")
 local editButton = pass:WaitForChild("Edit")
 local commentBox = commentsCard:WaitForChild("Write"):WaitForChild("Box") :: TextBox
 local postButton = commentsCard.Write:WaitForChild("Post")
@@ -56,8 +58,7 @@ local shown = nil
 local editing = false
 local sending = false
 local noticeId = 0
-local choosingTip = false
-local jarWatch: RBXScriptConnection? = nil
+local choosing: string? = nil
 
 local function viewing(): number?
 	return gui:GetAttribute("Viewing") :: number?
@@ -194,13 +195,14 @@ end
 local function drawPassFoot()
 	local other = shown ~= nil and shown.userId ~= player.UserId
 	local owner = if other then Players:GetPlayerByUserId(shown.userId) else nil
-	local canTip = owner ~= nil and owner:GetAttribute(Config.Tips.JarAttribute) ~= nil
-	tipButton.Visible = canTip and not choosingTip
-	tipAmounts.Visible = canTip and choosingTip
-	barcode.Visible = not canTip
-	if canTip and choosingTip then
-		pass.Since.Text = "NEEDS ROBLOX PLUS. THEY GET 90%"
-	elseif shown then
+	local tipping = owner ~= nil and choosing == "Robux"
+	local giving = owner ~= nil and choosing == "Cash"
+	tipButton.Visible = owner ~= nil and not tipping and not giving
+	tipAmounts.Visible = tipping
+	giveButton.Visible = tipButton.Visible
+	giveAmounts.Visible = giving
+	barcode.Visible = owner == nil
+	if shown then
 		pass.Since.Text = `MEMBER SINCE {string.upper(os.date("%b %Y", shown.since) :: string)}`
 	else
 		pass.Since.Text = "MEMBER SINCE"
@@ -214,11 +216,8 @@ local function draw(profile)
 	tipTotals.Tipped.Value.Text = robux(profile.stats.Tipped or 0)
 	tipTotals.Received.Value.Text = robux(profile.stats.TipsReceived or 0)
 	likeButton.Text = `Likes  {profile.likes}`
-	dislikeButton.Text = `Dislikes  {profile.dislikes}`
 	likeButton.AutoButtonColor = not own
-	dislikeButton.AutoButtonColor = not own
-	likeButton.BackgroundColor3 = if profile.vote == 1 then LIKED else IDLE
-	dislikeButton.BackgroundColor3 = if profile.vote == -1 then DISLIKED else IDLE
+	likeButton.BackgroundColor3 = if profile.liked then LIKED else IDLE
 	editButton.Visible = own
 	if not editing then
 		bio.Text = profile.bio
@@ -279,14 +278,12 @@ local function blank(id: number)
 	pass.Face.Image = string.format(PHOTO, id)
 	pass.Title.Text = if owner then owner.DisplayName else ""
 	pass.Handle.Text = if owner then `@{owner.Name}` else ""
-	choosingTip = false
+	choosing = nil
 	drawPassFoot()
 	tipTotals.Tipped.Value.Text = ""
 	tipTotals.Received.Value.Text = ""
 	likeButton.Text = "Likes"
-	dislikeButton.Text = "Dislikes"
 	likeButton.BackgroundColor3 = IDLE
-	dislikeButton.BackgroundColor3 = IDLE
 	bio.Text = ""
 	bio.PlaceholderText = ""
 	editButton.Visible = false
@@ -308,14 +305,6 @@ gui:GetAttributeChangedSignal("Viewing"):Connect(function()
 	say(nil)
 	gui:SetAttribute("Open", id ~= nil)
 	panel.Visible = id ~= nil
-	if jarWatch then
-		jarWatch:Disconnect()
-		jarWatch = nil
-	end
-	local owner = if id then Players:GetPlayerByUserId(id) else nil
-	if owner then
-		jarWatch = owner:GetAttributeChangedSignal(Config.Tips.JarAttribute):Connect(drawPassFoot)
-	end
 	local selected = GuiService.SelectedObject
 	if id then
 		blank(id)
@@ -337,23 +326,44 @@ changedRemote.OnClientEvent:Connect(function(profile)
 	end
 end)
 
-local function vote(value: number)
-	if shown and shown.userId ~= player.UserId then
-		request("Vote", value)
-	end
-end
-tipButton.Activated:Connect(function()
-	choosingTip = true
+local function choose(kind: string?)
+	choosing = kind
 	drawPassFoot()
+end
+
+local function addBack(list: Frame, order: number)
+	local back = templates:WaitForChild("Back"):Clone()
+	back.LayoutOrder = order
+	back.Activated:Connect(function()
+		choose(nil)
+	end)
+	back.Parent = list
+end
+
+tipButton.Activated:Connect(function()
+	choose("Robux")
 end)
+giveButton.Activated:Connect(function()
+	choose("Cash")
+end)
+for index, amount in Give.Amounts do
+	local button = templates:WaitForChild("GiveAmount"):Clone()
+	button.LayoutOrder = index
+	button.Text = Money.plain(amount)
+	button.Activated:Connect(function()
+		choose(nil)
+		request("Give", amount)
+	end)
+	button.Parent = giveAmounts
+end
+addBack(giveAmounts, #Give.Amounts + 1)
 for index, amount in Config.Tips.Amounts do
 	local button = templates:WaitForChild("Amount"):Clone()
 	button.LayoutOrder = index
 	button.Text = robux(amount)
 	button.Activated:Connect(function()
 		local id = viewing()
-		choosingTip = false
-		drawPassFoot()
+		choose(nil)
 		local ok, reply = pcall(function()
 			return requestRemote:InvokeServer("Tip", id, amount)
 		end)
@@ -363,11 +373,11 @@ for index, amount in Config.Tips.Amounts do
 	end)
 	button.Parent = tipAmounts
 end
+addBack(tipAmounts, #Config.Tips.Amounts + 1)
 likeButton.Activated:Connect(function()
-	vote(1)
-end)
-dislikeButton.Activated:Connect(function()
-	vote(-1)
+	if shown and shown.userId ~= player.UserId then
+		request("Like")
+	end
 end)
 editButton.Activated:Connect(function()
 	if not editing then

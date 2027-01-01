@@ -15,7 +15,9 @@ local DAY_SECONDS = 86400
 local DIM_TEXT = Color3.fromRGB(176, 172, 196)
 local WHITE = Color3.fromRGB(245, 245, 247)
 local IDLE_TAB = 0.88
-local EMPTY_PIP = 0.8
+local PAID = Color3.fromRGB(132, 230, 166)
+local NEXT_CHIP = 0.84
+local IDLE_CHIP = 0.94
 local Text = Config.Text
 
 local player = Players.LocalPlayer
@@ -35,10 +37,20 @@ local page = "Daily"
 local state: any = nil
 local quests: { Frame } = {}
 local awards: { [string]: Frame } = {}
+local allRow: any = nil
 local tabs = {
 	Daily = { button = panel:WaitForChild("Daily"), page = dailyPage },
 	Awards = { button = panel:WaitForChild("Awards"), page = awardsPage },
 }
+
+local function titleFor(id: string): any
+	for _, item in Titles.Items do
+		if item.Achievement == id then
+			return item
+		end
+	end
+	return nil
+end
 
 local function tierOf(id: string): (any, boolean)
 	local info = Config.Achievements[id]
@@ -97,15 +109,50 @@ local function drawQuests()
 	end
 end
 
+local function drawReward(chip, got: boolean, isNext: boolean)
+	chip.BackgroundColor3 = if got then PAID else WHITE
+	chip.BackgroundTransparency = if got or isNext then NEXT_CHIP else IDLE_CHIP
+	chip.UIStroke.Enabled = isNext
+end
+
+local function drawTitle(row, got: boolean, isNext: boolean)
+	local chip = row.Rewards:FindFirstChild("Title")
+	if chip then
+		drawReward(chip, got, isNext)
+		chip.Kind.Text = `{if got then Text.Got else ""}{Text.Title}`
+		chip.Kind.TextColor3 = if got then PAID else DIM_TEXT
+	end
+end
+
+local function drawAll()
+	local done = 0
+	for _, id in Config.Achievements.Order do
+		local _, finished = tierOf(id)
+		done += if finished then 1 else 0
+	end
+	local goal = #Config.Achievements.Order
+	allRow.Track.Fill.Size = UDim2.fromScale(done / goal, 1)
+	allRow.Count.Text = `{done} / {goal}`
+	drawTitle(allRow, done == goal, done < goal)
+end
+
 local function drawAwards()
+	drawAll()
 	for id, row in awards do
 		local info = Config.Achievements[id]
 		local mine = state.achievements[id]
 		local tier, finished = tierOf(id)
 		drawRow(row, mine.have, tier[1], info.Show, tier[2], finished, finished)
-		for index in info.Tiers do
-			row.Pips[index].BackgroundTransparency = if index <= mine.claimed then 0 else EMPTY_PIP
+		row.Claim.Visible = not finished and mine.have >= tier[1]
+		for index, step in info.Tiers do
+			local chip = row.Rewards[index]
+			local got = index <= mine.claimed
+			local isNext = index == mine.claimed + 1
+			drawReward(chip, got, isNext)
+			chip.Amount.Text = `{if got then Text.Got else ""}{Amounts.format(step[2], "Cash")}`
+			chip.Amount.TextColor3 = if got then PAID elseif isNext then WHITE else DIM_TEXT
 		end
+		drawTitle(row, finished, mine.claimed == #info.Tiers - 1)
 	end
 end
 
@@ -164,7 +211,12 @@ local function announce(before: any)
 		local tier, finished = tierOf(id)
 		local info = Config.Achievements[id]
 		if not finished and before.achievements[id].have < tier[1] and state.achievements[id].have >= tier[1] then
-			task.spawn(GoalPopup.add, Text.AchievementDone, info.Name, Amounts.format(tier[2], "Cash"))
+			local reward = Amounts.format(tier[2], "Cash")
+			local title = if tier == info.Tiers[#info.Tiers] then titleFor(id) else nil
+			if title then
+				reward = string.format(Text.WithTitle, reward, title.Name)
+			end
+			task.spawn(GoalPopup.add, Text.AchievementDone, info.Name, reward)
 		end
 	end
 end
@@ -187,30 +239,53 @@ for index = 1, Config.QuestsPerDay do
 		actionRemote:FireServer("Quest", index)
 	end)
 end
-local function aboutText(id: string): string
-	local about = Config.Achievements[id].About
-	for _, item in Titles.Items do
-		if item.Achievement == id then
-			return string.format(Titles.RowText, about, item.Name)
-		end
-	end
-	return about
+
+local function addReward(row, name: string | number, order: number)
+	local chip = templates.Reward:Clone()
+	chip.Name = name
+	chip.LayoutOrder = order
+	chip.Visible = true
+	chip.Parent = row.Rewards
+	return chip
 end
+
+local function addTitle(row, item, order: number)
+	local chip = addReward(row, "Title", order)
+	chip.Kind.Visible = true
+	chip.Amount.Text = item.Text
+	chip.Amount.FontFace = item.Font
+	chip.Amount.TextColor3 = item.Color
+	if item.Fill then
+		local fill = Instance.new("UIGradient")
+		fill.Color = item.Fill
+		fill.Rotation = 90
+		fill.Parent = chip.Amount
+	end
+end
+
+local function makeAward(order: number, info, claim: () -> ()): Frame
+	local row = makeRow(templates.Row, awardsPage, order, claim)
+	row.Size -= UDim2.fromOffset(12, 0)
+	row.Title.Text = info.Name
+	row.About.Text = info.About
+	return row
+end
+
+allRow = makeAward(0, Config.Achievements.All, function() end)
+allRow.Claim.Visible = false
+addTitle(allRow, Titles.Items.Legend, 1)
 
 for order, id in Config.Achievements.Order do
 	local info = Config.Achievements[id]
-	local row = makeRow(templates.Row, awardsPage, order, function()
+	local row = makeAward(order, info, function()
 		actionRemote:FireServer("Achievement", id)
 	end)
-	row.Size -= UDim2.fromOffset(12, 0)
-	row.Title.Text = info.Name
-	row.About.Text = aboutText(id)
 	for index in info.Tiers do
-		local pip = templates.Pip:Clone()
-		pip.Name = index
-		pip.LayoutOrder = index
-		pip.Visible = true
-		pip.Parent = row.Pips
+		addReward(row, index, index)
+	end
+	local title = titleFor(id)
+	if title then
+		addTitle(row, title, #info.Tiers + 1)
 	end
 	awards[id] = row
 end

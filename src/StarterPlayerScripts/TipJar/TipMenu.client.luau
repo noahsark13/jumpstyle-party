@@ -32,11 +32,17 @@ local function close()
 	end
 end
 
+local function say(problem: string?)
+	note.Text = problem or ""
+	note.Visible = problem ~= nil
+	panel.Size = panel:GetAttribute(if problem then "Tall" else "Short")
+end
+
 local function open(model: Model)
 	jar = model
 	panel.Title.Text = string.format(Config.MenuTitle, model:GetAttribute("OwnerName"))
 	panel.Picture.Image = string.format(HEADSHOT, model:GetAttribute("Owner"))
-	note.Text = Config.MenuNote
+	say(nil)
 	panel.Visible = true
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = amounts:FindFirstChildWhichIsA("GuiButton")
@@ -58,7 +64,7 @@ local function send(amount: number)
 	elseif ok and reply.ok then
 		close()
 	else
-		note.Text = if ok and reply.message then reply.message else FAILED
+		say(if ok and reply.message then reply.message else FAILED)
 	end
 end
 

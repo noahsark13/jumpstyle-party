@@ -4,9 +4,7 @@ return {
 	EquipText = "Equip",
 	UnequipText = "Unequip",
 	OnText = "Equipped",
-	OffText = "Not equipped",
+	OffText = "Not Equipped",
 	EmptyText = "Nothing here yet",
-	BagText = "%d of %d",
-	BagFullText = "%d is the most. Unequip one first",
 	ShotsText = "%d left",
 }

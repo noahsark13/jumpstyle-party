@@ -131,19 +131,6 @@ function WearItems.items(): { any }
 	return items
 end
 
-function WearItems.isWearing(): boolean
-	for _, piece in Closet.pieces() do
-		if piece.at ~= "" then
-			return true
-		end
-	end
-	return false
-end
-
-function WearItems.takeOff()
-	request("TakeOff")
-end
-
 function WearItems.start(changed: () -> (), speak: (message: string?, isBad: boolean) -> ())
 	say = speak
 	Closet.onChanged(changed)

@@ -13,6 +13,7 @@ local TipNews = { Tipped = tipped.Event }
 
 local requests: { [string]: Request } = {}
 local settled: { [string]: number } = {}
+local cashAt: { [Player]: number } = {}
 
 local function person(player: Player): Person
 	return { userId = player.UserId, name = player.DisplayName }
@@ -46,7 +47,17 @@ function TipNews.gifted(from: Player, to: Player, gift: string)
 	tippedRemote:FireAllClients({ from = person(from), to = person(to), gift = gift })
 end
 
+function TipNews.gaveCash(from: Player, to: Player, amount: number)
+	local now = os.clock()
+	local isLarge = amount >= Config.Popup.CashFrom
+	if isLarge and now - (cashAt[from] or -math.huge) >= Config.Popup.CashGapSeconds then
+		cashAt[from] = now
+		tippedRemote:FireAllClients({ from = person(from), to = person(to), cash = amount })
+	end
+end
+
 function TipNews.forget(player: Player)
+	cashAt[player] = nil
 	for id, request in requests do
 		if request.from.userId == player.UserId then
 			requests[id] = nil

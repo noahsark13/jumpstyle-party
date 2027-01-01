@@ -17,21 +17,24 @@ local function seatNumber(seat: Seat): number
 	return tonumber(string.match(seat.Name, "%d+$")) :: number
 end
 
-local function seatsOf(booth: string): { Seat }
+local function seatsOf(marker: BasePart): { Seat }
 	local list = {}
 	for _, seat in clubSeats:GetChildren() do
-		if seat:IsA("Seat") and string.match(seat.Name, "^(.*)_%d+$") == booth then
+		if seat:IsA("Seat") and TableLayout.hasSeat(marker, seat) then
 			table.insert(list, seat)
 		end
 	end
 	table.sort(list, function(a, b)
+		if seatNumber(a) == seatNumber(b) then
+			return a.Name < b.Name
+		end
 		return seatNumber(a) < seatNumber(b)
 	end)
 	return list
 end
 
 for _, marker in TableLayout.tables() do
-	table.insert(sessions, TableSession.new(marker, seatsOf(marker.Name)))
+	table.insert(sessions, TableSession.new(marker, seatsOf(marker)))
 end
 
 local handlers = {

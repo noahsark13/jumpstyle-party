@@ -40,11 +40,8 @@ local function setBPM(newBPM)
 
 	local now = workspace:GetServerTimeNow()
 
-	local oldBeatLength = 60 / currentBPM
-	local phase = ((now - beatAnchor) % oldBeatLength) / oldBeatLength
-
-	local newBeatLength = 60 / newBPM
-	beatAnchor = now - phase * newBeatLength
+	local beats = (now - beatAnchor) * currentBPM / 60
+	beatAnchor = now - beats * 60 / newBPM
 	currentBPM = newBPM
 end
 

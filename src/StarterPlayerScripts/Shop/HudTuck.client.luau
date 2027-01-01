@@ -8,7 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Hu
 local MenuKit = require(script.Parent:WaitForChild("MenuKit"))
 
 local SLIDE = TweenInfo.new(Config.TuckSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local BADGED_MENUS = { "Goals", "DailyReward", "PhotoAlbum" }
+local BADGED_MENUS = { "Goals", "DailyReward", "PhotoAlbum", "InventoryMenu" }
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")

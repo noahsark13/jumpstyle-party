@@ -229,6 +229,5 @@ return {
 			Glow = glow(rgb(134, 156, 122), 3.2, Enum.EasingStyle.Sine, true, 0),
 		},
 	},
-	RowText = "%s  ·  %s title",
 	Preview = { Wide = 0.8, Tall = 0.8, TopDim = 0.8, BottomDim = 0.9 },
 }

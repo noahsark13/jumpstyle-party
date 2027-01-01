@@ -363,7 +363,7 @@ function Eights:draw(player: Player)
 	if card and self.misses[player] == 0 and self:inGame(player) then
 		local choice = self:ask(player, Config.TurnSeconds, {
 			text = `You drew {nameOf(card)}`,
-			options = { "Keep it" },
+			options = { "Keep It" },
 			cards = { card },
 			prompt = "Play it or keep it",
 		})

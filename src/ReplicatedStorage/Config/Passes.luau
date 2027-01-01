@@ -33,7 +33,7 @@ return {
 		PassId = 2133678548,
 		Icon = "rbxassetid://84072351597182",
 		Name = "Tip Jar",
-		About = "A jar people can tip you Robux in. They need Roblox Plus, and you get 90%",
+		About = "A jar with your name on it. Set it on a table or the bar so people can walk up and tip you",
 		Accent = { rgb(132, 230, 166), rgb(168, 122, 62) },
 		View = { tall = 1.45, focus = Vector3.new(0, 0.5, 0) },
 	},

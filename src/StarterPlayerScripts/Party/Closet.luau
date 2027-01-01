@@ -17,6 +17,10 @@ function Closet.pieces(): { any }
 	return pieces
 end
 
+function Closet.isLoaded(): boolean
+	return loaded
+end
+
 function Closet.isSending(): boolean
 	return sending
 end

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Headset = require(ReplicatedStorage:WaitForChild("Vr"):WaitForChild("Headset"))
+local Money = require(ReplicatedStorage:WaitForChild("Cash"):WaitForChild("Money"))
 local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Profiles")).Tips.Popup
 
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
@@ -23,6 +24,7 @@ local toName = names:WaitForChild("To")
 local captionLabel = info:WaitForChild("Caption")
 local amountLabel = card:WaitForChild("Amount")
 local currencyLabel = card:WaitForChild("Currency")
+local bill = card:WaitForChild("Bill")
 
 local waiting = {}
 local running = false
@@ -74,10 +76,15 @@ local function show(tip)
 	toName.Text = nameOf(tip.to)
 	local isGift = tip.gift ~= nil
 	amountLabel.Visible = not isGift
-	currencyLabel.Visible = not isGift
+	currencyLabel.Visible = not isGift and not tip.cash
+	bill.Visible = tip.cash ~= nil
 	if isGift then
 		captionLabel.Text = giftCaption(tip)
 		captionLabel.TextColor3 = Config.GiftColor
+	elseif tip.cash then
+		captionLabel.Text = Config.CashText
+		captionLabel.TextColor3 = Config.CashColor
+		amountLabel.Text = Money.plain(tip.cash)
 	else
 		local caption = captionFor(tip.amount)
 		captionLabel.Text = caption.text
@@ -106,9 +113,19 @@ local function show(tip)
 	card.Visible = false
 end
 
+local function makeRoom()
+	for index, tip in waiting do
+		if tip.cash then
+			table.remove(waiting, index)
+			return
+		end
+	end
+	table.remove(waiting, 1)
+end
+
 tippedRemote.OnClientEvent:Connect(function(tip)
 	if #waiting >= Config.MostWaiting then
-		table.remove(waiting, 1)
+		makeRoom()
 	end
 	table.insert(waiting, tip)
 	if running then

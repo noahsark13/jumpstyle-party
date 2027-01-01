@@ -5,7 +5,7 @@ return {
 	Prompt = {
 		Name = "JarPrompt",
 		TipText = "Tip",
-		PickUpText = "Pick up",
+		PickUpText = "Pick Up",
 		Key = Enum.KeyCode.G,
 		Gamepad = Enum.KeyCode.ButtonY,
 		Distance = 7,
@@ -13,10 +13,9 @@ return {
 	},
 	Stages = { 0, 50, 250 },
 	TagTitle = "TIPS",
-	NameText = "%s's tip jar",
+	NameText = "%s's Tip Jar",
 	TotalText = "%s tonight",
 	ToolTip = "Click a table or bar top to set it down",
 	MenuTitle = "Tip %s",
-	MenuNote = "They get 90%. Sending tips needs Roblox Plus",
 	LeaveDistance = 14,
 }

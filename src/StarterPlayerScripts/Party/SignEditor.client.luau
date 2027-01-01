@@ -14,6 +14,7 @@ local EDGE = 12
 local player = Players.LocalPlayer
 local gui = player:WaitForChild("PlayerGui"):WaitForChild("SignEditor")
 local photoViewer = player.PlayerGui:WaitForChild("PhotoGui"):WaitForChild("Viewer")
+local hotbarBag = player.PlayerGui:WaitForChild("Hotbar"):WaitForChild("Bag")
 local openButton = gui:WaitForChild("Open")
 local panel = gui:WaitForChild("Panel")
 local board = panel:WaitForChild("Board")
@@ -217,7 +218,11 @@ RunService.PreRender:Connect(function()
 	if editing and (editing ~= tool or isBusy()) then
 		close()
 	end
-	openButton.Visible = tool ~= nil and tool:GetAttribute("Words") ~= nil and not editing and not isBusy()
+	openButton.Visible = tool ~= nil
+		and tool:GetAttribute("Words") ~= nil
+		and not editing
+		and not isBusy()
+		and not hotbarBag.Visible
 	if editing then
 		editor.show(true)
 	end

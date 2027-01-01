@@ -113,10 +113,6 @@ local function pack(player: Player)
 	end
 end
 
-local function isFull(bag: Bag): boolean
-	return #bag.order >= Config.MostPacked
-end
-
 local function itemOf(bag: Bag, id: string): Item
 	local item: Item = bag.items[id] or { id = id }
 	bag.items[id] = item
@@ -155,16 +151,15 @@ end
 
 local function handOver(player: Player, bag: Bag, id: string)
 	local owned = Profiles.partyItemsOf(player)
-	if not owned then
+	local party = Profiles.partyOf(player)
+	if not owned or not party then
 		return
 	end
 	owned[id] = 1
-	if isFull(bag) then
-		putAway(player, bag, bag.order[1])
-	end
-	takeOut(player, bag, id)
+	party.away[id] = true
+	itemOf(bag, id)
 	publish(player, bag)
-	noticeRemote:FireClient(player, makeOf(id).boughtNotice)
+	noticeRemote:FireClient(player, "PartyBought")
 end
 
 local Actions = {}
@@ -173,7 +168,7 @@ function Actions.Buy(player: Player, bag: Bag, id: string)
 	local price = Config.Items[id].Price
 	if owns(player, id) then
 		noticeRemote:FireClient(player, "PartyOwned")
-	elseif not Cash.canAfford(player, price) or not Cash.spend(player, price) then
+	elseif not Cash.canAfford(player, price) or not Cash.spend(player, price, id) then
 		noticeRemote:FireClient(player, "CantAfford")
 	else
 		handOver(player, bag, id)
@@ -195,9 +190,6 @@ function Actions.Pack(player: Player, bag: Bag, id: string)
 		return
 	elseif table.find(bag.order, id) then
 		putAway(player, bag, id)
-	elseif isFull(bag) then
-		noticeRemote:FireClient(player, "PartyFull")
-		return
 	else
 		takeOut(player, bag, id)
 	end
@@ -232,7 +224,7 @@ local function load(player: Player, bag: Bag)
 	for _, id in Config.Order do
 		if owns(player, id) then
 			itemOf(bag, id)
-			if not party.away[id] and not isFull(bag) then
+			if not party.away[id] then
 				table.insert(bag.order, id)
 			end
 		end
@@ -291,7 +283,7 @@ for product, ids in sharing do
 			handOver(player, bag, id)
 			return true
 		end
-		return Cash.bought(player, Config.Items[ids[1]].Price)
+		return Cash.bought(player, Config.Items[ids[1]].Price, product)
 	end)
 end
 

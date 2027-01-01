@@ -3,13 +3,9 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Config.DJ).AutoDJ
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
+local SongPicker = require(script.Parent.SongPicker)
 
 local TRANSITION_SETTLE_SECONDS = 0.3
-local BPM_WEIGHT = 0.6
-local KEY_WEIGHT = 0.4
-local UNKNOWN_SCORE = 0.3
-local PICK_JITTER = 0.05
-local BPM_FALLOFF = 16
 
 local AutoDJ = {}
 
@@ -52,81 +48,31 @@ local function markPlayed(index: number?)
 	end
 end
 
-local function parseCamelot(key: any)
-	if type(key) ~= "string" then
-		return nil
-	end
-	local number, letter = string.match(key, "^(%d+)([ABab])$")
-	if not number then
-		return nil
-	end
-	return { number = tonumber(number), letter = string.upper(letter) }
-end
-
-local function keyScore(a, b): number
-	local keyA, keyB = parseCamelot(a), parseCamelot(b)
-	if not keyA or not keyB then
-		return UNKNOWN_SCORE
-	end
-	if keyA.number == keyB.number then
-		return if keyA.letter == keyB.letter then 1 else 0.8
-	end
-	local distance = math.abs(keyA.number - keyB.number)
-	distance = math.min(distance, 12 - distance)
-	if keyA.letter == keyB.letter then
-		if distance == 1 then
-			return 0.8
-		elseif distance == 2 then
-			return 0.4
+local function choices(library, allowRecent: boolean): { number }
+	local open = {}
+	for index in library do
+		if not state.played[index] and (allowRecent or not table.find(state.recent, index)) then
+			table.insert(open, index)
 		end
 	end
-	return 0.1
+	return open
 end
 
-local function bpmScore(a: number?, b: number?): number
-	if not a or not b or a <= 0 or b <= 0 then
-		return UNKNOWN_SCORE
-	end
-	local high, low = math.max(a, b), math.min(a, b)
-	while high / low > 1.5 do
-		high /= 2
-	end
-	return math.clamp(1 - math.abs(high - low) / BPM_FALLOFF, 0, 1)
-end
-
-local function similarity(candidate, reference): number
-	if not reference then
-		return math.random()
-	end
-	return bpmScore(candidate.bpm, reference.bpm) * BPM_WEIGHT + keyScore(candidate.key, reference.key) * KEY_WEIGHT
-end
-
-local function pickNext(reference)
+local function pickNext(playing)
 	local library = DJSystem.Library
-	local function best(excludeRecent: boolean)
-		local bestIndex, bestScore = nil, -math.huge
-		for index, track in library do
-			local eligible = not state.played[index] and not (excludeRecent and table.find(state.recent, index) ~= nil)
-			if eligible then
-				local score = similarity(track, reference) + math.random() * PICK_JITTER
-				if score > bestScore then
-					bestScore = score
-					bestIndex = index
-				end
-			end
-		end
-		return bestIndex
-	end
-
-	local index = best(true)
-	if not index then
+	local open = choices(library, false)
+	if #open == 0 then
 		state.played = {}
-		index = best(true)
+		open = choices(library, false)
 	end
-	if not index then
-		index = best(false)
+	if #open == 0 then
+		open = choices(library, true)
 	end
-	return index, if index then library[index] else nil
+	local lately = {}
+	for _, index in state.recent do
+		table.insert(lately, library[index])
+	end
+	return SongPicker.pick(library, open, playing, lately)
 end
 
 local function currentBpm(): number
@@ -309,7 +255,7 @@ function AutoDJ.Start(djSystem)
 	begin(djSystem)
 	state.activeDeck = 1
 	state.incomingDeck = 2
-	local index = if state.currentTrack then pickNext(state.currentTrack) else 1
+	local index = pickNext(state.currentTrack)
 	local track = library[index]
 	state.nextTrack = nil
 	state.nextIndex = nil

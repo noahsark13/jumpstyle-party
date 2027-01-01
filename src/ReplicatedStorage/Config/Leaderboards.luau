@@ -29,7 +29,7 @@ return {
 			"Donate5000",
 			"Donate10000",
 		},
-		SoonText = "Opening soon",
+		SoonText = "Opening Soon",
 		Gap = 1,
 	},
 }

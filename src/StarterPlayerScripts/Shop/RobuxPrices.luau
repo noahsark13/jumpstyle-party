@@ -22,6 +22,7 @@ local RobuxPrices = {}
 
 local products: { [string]: number } = {}
 local passes: { [string]: number } = {}
+local watchers: { () -> () } = {}
 
 local function fetch(into: { [string]: number }, key: string, id: number, kind: Enum.InfoType, onChanged: () -> ())
 	local ok, info = pcall(function()
@@ -47,21 +48,32 @@ function RobuxPrices.pass(key: string): number?
 	return passes[key]
 end
 
+function RobuxPrices.watch(onChanged: () -> ())
+	table.insert(watchers, onChanged)
+end
+
 function RobuxPrices.start(onChanged: () -> ())
+	RobuxPrices.watch(onChanged)
+	local function tellAll()
+		for _, watcher in watchers do
+			watcher()
+		end
+	end
 	for key, product in Shop.Products do
 		if product.Id ~= 0 then
-			task.spawn(fetch, products, key, product.Id, Enum.InfoType.Product, onChanged)
+			task.spawn(fetch, products, key, product.Id, Enum.InfoType.Product, tellAll)
 		elseif RunService:IsStudio() then
 			products[key] = product.Planned
 		end
 	end
 	for key, id in PASSES do
 		if id ~= 0 then
-			task.spawn(fetch, passes, key, id, Enum.InfoType.GamePass, onChanged)
+			task.spawn(fetch, passes, key, id, Enum.InfoType.GamePass, tellAll)
 		elseif RunService:IsStudio() then
 			passes[key] = Shop.PlannedPasses[key]
 		end
 	end
+	tellAll()
 end
 
 return RobuxPrices

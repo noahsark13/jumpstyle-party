@@ -15,6 +15,7 @@ local SUFFIXES = { "st", "nd", "rd" }
 local DRAW_SECONDS = 0.2
 local CURRENT_SPACE = 72
 local AD_SPACE = 76
+local AFTER_SONGS = 1000
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -58,7 +59,7 @@ local function myPlace(): number?
 end
 
 local function isFree(): boolean
-	return not state.dj and (not state.called or isMe(state.called))
+	return not state.dj and not state.held and (not state.called or isMe(state.called))
 end
 
 local function ordinal(place: number): string
@@ -154,7 +155,7 @@ local function drawRows()
 	for index, person in state.line do
 		local row = rowTemplate:Clone()
 		row.Name = ROW
-		row.LayoutOrder = index
+		row.LayoutOrder = AFTER_SONGS + index
 		row.Place.Text = tostring(index)
 		row.Picture.Image = string.format(HEADSHOT, person.id)
 		row.Person.Title.Text = if isMe(person) then Config.YouText else person.name

@@ -41,6 +41,7 @@ return {
 	},
 	LeftOut = {
 		IntroGui = true,
+		Hotbar = true,
 		Freecam = true,
 		PitGamesGui = true,
 		ChampagneGlow = true,

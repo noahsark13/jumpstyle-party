@@ -59,6 +59,8 @@ local menuOpen = false
 local shownKey = nil
 local handCards = {}
 local handKey = nil
+local handGap = 0
+local handGrowth = {}
 local noticeUntil = 0
 
 local function faceTheTable()
@@ -124,9 +126,43 @@ local function placeHand()
 	local width = size.X.Offset
 	local room = math.min(HAND_WIDTH, Headset.room(gui).X * HAND_SHARE / handScale.Scale)
 	local gap = if count > 1 then math.min(width + CARD_GAP, (room - width) / (count - 1)) else 0
+	handGap = gap
 	handTray.Size = UDim2.fromOffset(width + gap * (count - 1), size.Y.Offset + CARD_RAISE)
 	for index, card in handCards do
-		card.Position = UDim2.new(0, gap * (index - 1), 1, if card.Active then -CARD_RAISE else 0)
+		card.Position = UDim2.new(0, width / 2 + gap * (index - 1), 1, if card.Active then -CARD_RAISE else 0)
+	end
+end
+
+local function pointedCard(): number?
+	local count = #handCards
+	local input = UserInputService.PreferredInput
+	if count == 0 then
+		return nil
+	elseif input == Enum.PreferredInput.Gamepad then
+		return table.find(handCards, GuiService.SelectedObject)
+	elseif input ~= Enum.PreferredInput.KeyboardAndMouse then
+		return nil
+	end
+	local mouse = UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
+	local across = (mouse.X - handTray.AbsolutePosition.X) / handScale.Scale
+	if across < 0 or across > handTray.Size.X.Offset then
+		return nil
+	end
+	local index = if handGap > 0 then math.min(across // handGap + 1, count) else 1
+	local top = handCards[index].AbsolutePosition.Y
+	local bottom = handTray.AbsolutePosition.Y + handTray.AbsoluteSize.Y
+	return if mouse.Y >= top and mouse.Y <= bottom then index else nil
+end
+
+local function growHand(seconds: number)
+	local pointed = pointedCard()
+	local share = 1 - math.exp(-Config.Hand.HoverSpeed * seconds)
+	for index, card in handCards do
+		local growth = handGrowth[index] or 0
+		growth += ((if index == pointed then 1 else 0) - growth) * share
+		handGrowth[index] = growth
+		card.Grow.Scale = 1 + (Config.Hand.HoverScale - 1) * growth
+		card.ZIndex = if index == pointed then #handCards + 1 else index
 	end
 end
 
@@ -150,6 +186,7 @@ end
 local function showHand()
 	if not view.hand then
 		clearHand()
+		table.clear(handGrowth)
 		return
 	end
 	local key = `{view.id}/{view.active}/{#view.hand}`
@@ -164,6 +201,7 @@ local function showHand()
 	end
 	handTray.Visible = true
 	placeHand()
+	growHand(0)
 	if view.active and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		for _, card in handCards do
 			if card.Active then
@@ -209,7 +247,7 @@ local function showMenu()
 		})
 	end
 	build("menu", entries)
-	write({ title = "Play a game", status = "Everyone at the table gets asked" })
+	write({ title = "Play a Game", status = "Everyone at the table gets asked" })
 end
 
 local function showQuestionMenu()
@@ -225,7 +263,7 @@ local function showQuestionMenu()
 		})
 	end
 	table.insert(entries, {
-		text = "Stop asking",
+		text = "Stop Asking",
 		press = function()
 			actionRemote:FireServer("PutAway")
 			closeMenu()
@@ -245,7 +283,7 @@ local function showBottleMenu()
 			end,
 		},
 		{
-			text = "Put it away",
+			text = "Put It Away",
 			press = function()
 				actionRemote:FireServer("PutAway")
 				closeMenu()
@@ -264,7 +302,7 @@ local function showInvite()
 			end,
 		},
 		{
-			text = "Not now",
+			text = "Not Now",
 			press = function()
 				actionRemote:FireServer("Leave")
 			end,
@@ -288,10 +326,27 @@ local function addCells(entries)
 	end
 end
 
+local function addColumns(entries)
+	for column = 1, view.columns do
+		table.insert(entries, {
+			text = tostring(column),
+			press = function()
+				if view and view.active then
+					actionRemote:FireServer("Choose", view.id, column)
+				end
+			end,
+		})
+	end
+end
+
 local function showPlay()
 	local entries = {}
-	if view.board and view.active and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		addCells(entries)
+	if view.active and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		if view.board then
+			addCells(entries)
+		elseif view.columns then
+			addColumns(entries)
+		end
 	end
 	for index, text in view.options or {} do
 		table.insert(entries, {
@@ -334,7 +389,7 @@ function render()
 			then view.notice
 			elseif view.joinable then `Join {view.joinable}`
 			elseif mode == "open" then view.title
-			else "Play a game"
+			else "Play a Game"
 	end
 	if not panel.Visible then
 		shownKey = nil
@@ -394,7 +449,8 @@ leave.Activated:Connect(function()
 	end
 end)
 
-RunService.PreRender:Connect(function()
+RunService.PreRender:Connect(function(seconds: number)
+	growHand(seconds)
 	if not view then
 		return
 	end

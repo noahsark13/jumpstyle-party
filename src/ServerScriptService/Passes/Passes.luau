@@ -4,9 +4,10 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local BoughtNews = require(ServerScriptService.Shop.BoughtNews)
 local LoadGate = require(ServerScriptService.Profiles.LoadGate)
 
-type Give = (Player) -> ()
+type Give = (player: Player, isNew: boolean?) -> ()
 
 local Passes = {}
 
@@ -44,14 +45,19 @@ function Passes.prompt(player: Player, id: number, give: Give)
 	if id ~= 0 then
 		MarketplaceService:PromptGamePassPurchase(player, id)
 	elseif RunService:IsStudio() then
-		give(player)
+		give(player, true)
+		BoughtNews.tell(player)
 	end
 end
 
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, id: number, purchased: boolean)
+	if not purchased then
+		return
+	end
+	BoughtNews.tell(player)
 	local give = gives[id]
-	if purchased and give then
-		give(player)
+	if give then
+		give(player, true)
 	end
 end)
 

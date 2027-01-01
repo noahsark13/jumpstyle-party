@@ -6,6 +6,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("Ti
 local TitleLook = require(script.Parent:WaitForChild("TitleLook"))
 
 local TITLE = "Title"
+local TAG_LIFT = "TagLift"
 
 type Worn = { tag: BillboardGui, character: Model, title: string?, near: boolean, stop: (() -> ())? }
 
@@ -33,7 +34,14 @@ end
 local function putOn(player: Player, character: Model, head: BasePart, humanoid: Humanoid): Worn
 	local tag = template:Clone()
 	tag.Adornee = head
-	tag.StudsOffsetWorldSpace = Vector3.yAxis * Config.Lift
+	local function lift()
+		tag.StudsOffsetWorldSpace = Vector3.yAxis * (Config.Lift + (character:GetAttribute(TAG_LIFT) or 0))
+	end
+	lift()
+	local lifting = character:GetAttributeChangedSignal(TAG_LIFT):Connect(lift)
+	tag.Destroying:Once(function()
+		lifting:Disconnect()
+	end)
 	tag.MaxDistance = humanoid.NameDisplayDistance
 	tag.Plate.Visible = false
 	tag.Player.Text = player.DisplayName

@@ -17,7 +17,9 @@ local LiveDeck = require(ReplicatedStorage.DJ.LiveDeck)
 local Mover = require(ServerScriptService.Admin.Mover)
 local Passes = require(ReplicatedStorage.Config.Passes)
 local Profiles = require(ServerScriptService.Profiles.Profiles)
+local Purchases = require(ServerScriptService.Shop.Purchases)
 local SimpleDJ = require(script.Parent.SimpleDJ)
+local SkipVote = require(script.Parent.SkipVote)
 local SongRequests = require(script.Parent.SongRequests)
 local SongSuggestions = require(script.Parent.SongSuggestions)
 
@@ -240,7 +242,7 @@ end
 local function giveBooth(player: Player)
 	local full = hasFullDecks(player)
 	local noLimit = not RunService:IsStudio() and groupRank(player) >= Config.Queue.NoLimitRank
-	if not DJQueue.isFreeFor(player) or not player.Parent then
+	if not DJQueue.isFreeFor(player) or SongRequests.isBusy() or not player.Parent then
 		return
 	end
 	currentDJ = player
@@ -249,9 +251,6 @@ local function giveBooth(player: Player)
 	DJQueue.take(player, noLimit)
 	DJVote.setDJ(player)
 	DJSystem.SetBoothHolder(player, full)
-	if SongRequests.close() then
-		AutoDJ.ClearQueue()
-	end
 	if full then
 		AutoDJ.Stop()
 	end
@@ -468,6 +467,7 @@ AutoDJ.OnPickPlayed = function(player, index)
 end
 
 DJVote.start(queueRemote, releaseBooth)
+SkipVote.start(queueRemote)
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do
@@ -479,6 +479,7 @@ Players.PlayerRemoving:Connect(function(player)
 	releaseBooth(player)
 	SongSuggestions.leave(player)
 	DJVote.leave(player)
+	SkipVote.leave(player)
 	lastCrateRequestAt[player] = nil
 	lastQueueRequestAt[player] = nil
 	lastSongRequestAt[player] = nil
@@ -502,6 +503,8 @@ queueRemote.OnServerEvent:Connect(function(player: Player, action: any)
 		DJQueue.leave(player)
 	elseif action == "Stop" then
 		releaseBooth(player)
+	elseif action == "Skip" then
+		SkipVote.add(player)
 	elseif action == "StartVote" then
 		DJVote.open(player)
 	elseif action == "VoteOff" or action == "VoteKeep" then
@@ -509,12 +512,36 @@ queueRemote.OnServerEvent:Connect(function(player: Player, action: any)
 	end
 end)
 
-requestsRemote.OnServerEvent:Connect(function(player: Player, index: any)
-	if
-		isTrackIndex(index)
-		and passesSpamGuard(lastSongRequestAt, player, Config.Requests.RequestGapSeconds)
-		and SongRequests.add(player, index)
-	then
+local function buyRequest(player: Player, index: number)
+	local party = Profiles.partyOf(player)
+	if party and SongRequests.mayAdd(player, index) then
+		party.wanted[Config.Requests.Product] = DJSystem.Library[index].id
+		Purchases.prompt(player, Config.Requests.Product)
+	end
+end
+
+Purchases.onBought(Config.Requests.Product, function(player: Player): boolean
+	local party = Profiles.partyOf(player)
+	if not party then
+		return false
+	end
+	local wanted = party.wanted[Config.Requests.Product]
+	local index = if wanted then DJSystem.IndexForAsset(wanted) else nil
+	if not index then
+		return Cash.bought(player, Config.Requests.Price, Config.Requests.Product)
+	end
+	party.wanted[Config.Requests.Product] = nil
+	SongRequests.addPaid(player, index)
+	AutoDJ.CueRequest()
+	return true
+end)
+
+requestsRemote.OnServerEvent:Connect(function(player: Player, index: any, withRobux: any)
+	if not isTrackIndex(index) or not passesSpamGuard(lastSongRequestAt, player, Config.Requests.RequestGapSeconds) then
+		return
+	elseif withRobux == true then
+		buyRequest(player, index)
+	elseif SongRequests.add(player, index) then
 		AutoDJ.CueRequest()
 	end
 end)
@@ -545,9 +572,16 @@ RunService.Heartbeat:Connect(function(dt)
 		if DJQueue.isSetOver() and currentDJ then
 			releaseBooth(currentDJ)
 		end
+		local auto = AutoDJ.GetStatus()
+		if SongRequests.update(currentDJ == nil, auto.current, DJQueue.isAnyoneNext()) then
+			AutoDJ.CueRequest()
+		end
+		DJQueue.setHeld(SongRequests.isBusy())
 		bringCalled()
 		DJVote.step()
-		SongRequests.update(currentDJ == nil, AutoDJ.GetStatus().current)
+		if SkipVote.step(currentDJ == nil and not auto.mixing, auto.current, SongRequests.isPlaying()) then
+			AutoDJ.MixNow(Config.Skip.LeastSongSeconds)
+		end
 		local state = {
 			deck1 = DJSystem.GetState(1),
 			deck2 = DJSystem.GetState(2),

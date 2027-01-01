@@ -13,6 +13,7 @@ local dj: Player? = nil
 local setEnds: number? = nil
 local called: Player? = nil
 local calledEnds: number? = nil
+local held = false
 local remote: RemoteEvent
 
 local function describe(player: Player?)
@@ -31,6 +32,7 @@ local function publish()
 			setEnds = setEnds,
 			called = describe(called),
 			calledEnds = calledEnds,
+			held = held,
 			line = waiting,
 		})
 	)
@@ -46,7 +48,7 @@ local function placeOf(player: Player): number?
 end
 
 local function callNext()
-	local entry = if dj then nil else table.remove(line, 1)
+	local entry = if dj or held then nil else table.remove(line, 1)
 	called = if entry then entry.player else nil
 	calledEnds = if entry then Workspace:GetServerTimeNow() + Config.CallSeconds else nil
 end
@@ -58,6 +60,25 @@ end
 
 function DJQueue.called(): Player?
 	return called
+end
+
+function DJQueue.isAnyoneNext(): boolean
+	return called ~= nil or #line > 0
+end
+
+function DJQueue.setHeld(value: boolean)
+	if value == held then
+		return
+	end
+	held = value
+	if held and called then
+		table.insert(line, 1, { player = called, vip = called:GetAttribute("Vip") == true, passed = Config.MostPassed })
+		called = nil
+		calledEnds = nil
+	elseif not held and not dj and not called then
+		callNext()
+	end
+	publish()
 end
 
 function DJQueue.isFreeFor(player: Player): boolean

@@ -8,9 +8,9 @@ return {
 	ResultSeconds = 7,
 	WatchSeconds = 1,
 	Games = {
-		Pool = { Name = "8-Ball", Sign = "Pool", Prompt = "Play pool", MinPlayers = 2, MaxPlayers = 2 },
-		Darts = { Name = "Darts", Sign = "Darts", Prompt = "Play darts", MinPlayers = 1, MaxPlayers = 4 },
-		Pong = { Name = "Pong", Sign = "Pong", Prompt = "Play pong", MinPlayers = 2, MaxPlayers = 4 },
+		Pool = { Name = "8-Ball", Sign = "Pool", Prompt = "Play Pool", MinPlayers = 2, MaxPlayers = 2 },
+		Darts = { Name = "Darts", Sign = "Darts", Prompt = "Play Darts", MinPlayers = 1, MaxPlayers = 4 },
+		Pong = { Name = "Pong", Sign = "Pong", Prompt = "Play Pong", MinPlayers = 2, MaxPlayers = 4 },
 	},
 	Tipsy = {
 		From = 30,

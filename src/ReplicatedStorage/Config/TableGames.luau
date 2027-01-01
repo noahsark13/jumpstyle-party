@@ -1,5 +1,5 @@
 return {
-	Order = { "Questions", "Bottle", "TicTacToe", "Eights" },
+	Order = { "Questions", "Bottle", "TicTacToe", "FourInARow", "Eights" },
 	Games = {
 		Questions = {
 			Name = "Questions",
@@ -19,6 +19,11 @@ return {
 		TicTacToe = {
 			Name = "Tic Tac Toe",
 			About = "Three in a row, winner stays on",
+			MinPlayers = 2,
+		},
+		FourInARow = {
+			Name = "Four in a Row",
+			About = "Drop discs, line up four, winner stays on",
 			MinPlayers = 2,
 		},
 	},
@@ -75,6 +80,27 @@ return {
 		Colors = { X = Color3.fromRGB(92, 226, 255), O = Color3.fromRGB(255, 108, 158) },
 		LoserFade = 0.7,
 		HoverFade = 0.8,
+	},
+	FourInARow = {
+		Columns = 7,
+		Rows = 6,
+		TurnSeconds = 25,
+		MissedTurns = 2,
+		ResultSeconds = 5,
+		Height = 3.1,
+		BobHeight = 0.05,
+		BobSeconds = 4,
+		Names = { "blue", "pink" },
+		Colors = { X = Color3.fromRGB(92, 226, 255), O = Color3.fromRGB(255, 108, 158) },
+		LoserFade = 0.75,
+		HoverFade = 0.85,
+		GhostFade = 0.6,
+		FallSeconds = 0.35,
+		FirstBounce = 0.36,
+	},
+	Hand = {
+		HoverScale = 1.35,
+		HoverSpeed = 22,
 	},
 	Fan = {
 		Offset = Vector3.new(0, 0.45, -1.5),

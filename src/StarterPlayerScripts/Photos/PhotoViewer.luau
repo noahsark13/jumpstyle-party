@@ -17,14 +17,14 @@ local PhotoShare = require(script.Parent.PhotoShare)
 local PhotoUploader = require(script.Parent.PhotoUploader)
 local Reports = require(ReplicatedStorage.Config:WaitForChild("Reports"))
 
-local BIN_TEXT = "Throw away"
-local DOWN_TEXT = "Take down"
+local BIN_TEXT = "Throw Away"
+local DOWN_TEXT = "Take Down"
 local REPORT_TEXT = "Report"
 local SURE_TEXT = "Really?"
-local PIN_TEXT = "Pin it"
-local SWAP_TEXT = "Replace mine"
+local PIN_TEXT = "Pin It"
+local SWAP_TEXT = "Replace Mine"
 local PINNING_TEXT = "Pinning..."
-local WRITE_TEXT = "Save writing"
+local WRITE_TEXT = "Save Writing"
 local WRITING_TEXT = "Saving..."
 
 export type Options = {

@@ -189,7 +189,7 @@ local function setAway(player: Player, jar: Jar, away: boolean)
 	publish(player, jar)
 end
 
-local function give(player: Player)
+local function give(player: Player, isNew: boolean?)
 	if jars[player] or joining[player] then
 		return
 	end
@@ -202,6 +202,9 @@ local function give(player: Player)
 		return
 	end
 	local party = Profiles.partyOf(player)
+	if isNew and party then
+		party.away[OWNED] = true
+	end
 	local jar: Jar = {
 		tool = nil,
 		model = nil,
@@ -253,7 +256,7 @@ Grants.add("TipJar", PassConfig.Name, function(player: Player): (boolean, string
 	if jars[player] then
 		return false, `{player.DisplayName} already has that`
 	end
-	give(player)
+	give(player, true)
 	return true, nil
 end)
 Players.PlayerRemoving:Connect(function(player: Player)

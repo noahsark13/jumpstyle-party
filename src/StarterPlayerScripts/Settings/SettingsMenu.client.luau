@@ -120,7 +120,7 @@ local function bindSwitch(row, key: string, inverted: boolean)
 end
 
 for index, item in Config.Items do
-	if item.kind == "flag" then
+	if not item.name then
 		continue
 	end
 	local row = templates:WaitForChild(if item.kind == "slider" then "Slider" else "Switch"):Clone()

@@ -71,7 +71,7 @@ return {
 			},
 		},
 		out = {
-			name = "Blacked out",
+			name = "Blacked Out",
 			face = "rbxassetid://139799443278064",
 			color = rgb(169, 164, 188),
 			tilt = 0,
@@ -172,18 +172,18 @@ return {
 	Orders = { counterReach = 8.5, endReach = 1, selfServeReach = 1, keepSeconds = 300, maxShown = 5 },
 	Effects = {
 		IceCold = {
-			name = "Ice cold",
+			name = "Ice Cold",
 			color = rgb(170, 222, 255),
 			sway = 0.5,
 			particles = { kind = "Smoke", on = "Head", colors = { rgb(200, 232, 255) }, rate = 7, size = 0.7 },
 		},
 		LightFeet = {
-			name = "Light feet",
+			name = "Light Feet",
 			color = rgb(150, 226, 220),
 			jump = 1.5,
 		},
 		Breeze = {
-			name = "Sea breeze",
+			name = "Sea Breeze",
 			color = rgb(214, 232, 240),
 			gravity = 0.3,
 		},
@@ -199,13 +199,13 @@ return {
 			},
 		},
 		FiredUp = {
-			name = "Fired up",
+			name = "Fired Up",
 			color = rgb(255, 92, 52),
 			walk = 1.2,
 			trail = { rgb(255, 120, 40), rgb(255, 40, 20) },
 		},
 		WarmGlow = {
-			name = "Warm glow",
+			name = "Warm Glow",
 			color = rgb(255, 176, 84),
 			light = { colors = { rgb(255, 160, 70) }, brightness = 1.6, range = 12 },
 		},
@@ -221,13 +221,13 @@ return {
 			},
 		},
 		WideAwake = {
-			name = "Wide awake",
+			name = "Wide Awake",
 			color = rgb(214, 168, 120),
 			sober = 2,
 			walk = 1.05,
 		},
 		WolfEyes = {
-			name = "Wolf eyes",
+			name = "Wolf Eyes",
 			color = rgb(150, 220, 130),
 			vision = 0.7,
 		},
@@ -271,7 +271,7 @@ return {
 			light = { colors = { rgb(110, 70, 255) }, brightness = 2.4, range = 14 },
 		},
 		IslandTime = {
-			name = "Island time",
+			name = "Island Time",
 			color = rgb(90, 220, 190),
 			gravity = 0.16,
 			trail = { rgb(60, 220, 200), rgb(60, 120, 255) },
@@ -283,7 +283,7 @@ return {
 			light = { colors = { rgb(255, 206, 80) }, brightness = 2, range = 14 },
 		},
 		PinkHaze = {
-			name = "Pink haze",
+			name = "Pink Haze",
 			color = rgb(255, 120, 170),
 			sway = 0.5,
 			particles = {
@@ -301,7 +301,7 @@ return {
 			trail = { rgb(255, 214, 70), rgb(255, 50, 60) },
 		},
 		FullSend = {
-			name = "Full send",
+			name = "Full Send",
 			color = rgb(255, 90, 220),
 			walk = 1.2,
 			jump = 1.4,
@@ -310,24 +310,24 @@ return {
 			trail = { rgb(255, 80, 200), rgb(80, 160, 255) },
 		},
 		Moonwalk = {
-			name = "Low tide",
+			name = "Low Tide",
 			color = rgb(120, 190, 255),
 			jump = 1.7,
 			gravity = 0.08,
 		},
 		MoonEyes = {
-			name = "Wolf moon",
+			name = "Wolf Moon",
 			color = rgb(180, 240, 160),
 			vision = 0.9,
 			jump = 1.7,
 		},
 		SecondWind = {
-			name = "Second wind",
+			name = "Second Wind",
 			color = rgb(206, 160, 110),
 			sober = 4,
 		},
 		SlowBurn = {
-			name = "Slow burn",
+			name = "Slow Burn",
 			color = rgb(255, 140, 50),
 			light = { colors = { rgb(255, 130, 40) }, brightness = 2.2, range = 15 },
 			particles = {
@@ -339,7 +339,7 @@ return {
 			},
 		},
 		SaltRush = {
-			name = "Salt rush",
+			name = "Salt Rush",
 			color = rgb(190, 240, 130),
 			walk = 1.4,
 			trail = { rgb(210, 255, 150), rgb(255, 255, 255) },
@@ -351,7 +351,7 @@ return {
 			gravity = 0.18,
 		},
 		MainCharacter = {
-			name = "Main character",
+			name = "Main Character",
 			color = rgb(255, 110, 180),
 			light = { colors = { rgb(255, 90, 170) }, brightness = 2.8, range = 16 },
 			particles = {

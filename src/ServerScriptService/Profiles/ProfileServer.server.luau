@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local UserService = game:GetService("UserService")
 
 local Cash = require(ServerScriptService.Cash.Cash)
+local CashConfig = require(ReplicatedStorage.Config.Cash)
 local Config = require(ReplicatedStorage.Config.Profiles)
 local Dances = require(ReplicatedStorage.Config.Dances)
 local PlayerText = require(script.Parent.PlayerText)
@@ -72,12 +73,10 @@ local function favorite(drinks: { [string]: number }): string?
 end
 
 local function viewFor(viewer: Player, owner: Player, data: Profiles.Data)
-	local likes, dislikes = 0, 0
+	local likes = 0
 	for _, vote in data.votes do
 		if vote > 0 then
 			likes += 1
-		else
-			dislikes += 1
 		end
 	end
 	local comments = {}
@@ -103,8 +102,7 @@ local function viewFor(viewer: Player, owner: Player, data: Profiles.Data)
 		favorite = favorite(data.drinks),
 		bio = data.bio,
 		likes = likes,
-		dislikes = dislikes,
-		vote = data.votes[tostring(viewer.UserId)] or 0,
+		liked = data.votes[tostring(viewer.UserId)] == 1,
 		comments = comments,
 		now = os.time(),
 	}
@@ -142,12 +140,12 @@ function actions.View(player: Player, owner: Player, data: Profiles.Data): strin
 	return nil
 end
 
-function actions.Vote(player: Player, owner: Player, data: Profiles.Data, value: unknown): string?
-	if owner == player or (value ~= 1 and value ~= -1) then
+function actions.Like(player: Player, owner: Player, data: Profiles.Data): string?
+	if owner == player then
 		return "You can't do that"
 	end
 	local key = tostring(player.UserId)
-	data.votes[key] = if data.votes[key] == value then nil else value :: number
+	data.votes[key] = if data.votes[key] == 1 then nil else 1
 	announce(owner, player)
 	return nil
 end
@@ -213,11 +211,20 @@ function actions.Remove(player: Player, owner: Player, data: Profiles.Data, valu
 	return "That comment is gone"
 end
 
+function actions.Give(player: Player, owner: Player, _data: Profiles.Data, value: unknown): string?
+	if owner == player or type(value) ~= "number" or not table.find(CashConfig.Give.Amounts, value) then
+		return "You can't do that"
+	end
+	local problem = Cash.give(player, owner, value)
+	if not problem then
+		TipNews.gaveCash(player, owner, value)
+	end
+	return problem
+end
+
 function actions.Tip(player: Player, owner: Player, _data: Profiles.Data, value: unknown): string?
 	if owner == player or type(value) ~= "number" or not table.find(Config.Tips.Amounts, value) then
 		return "You can't do that"
-	elseif owner:GetAttribute(Config.Tips.JarAttribute) == nil then
-		return Config.Tips.NoJarText
 	elseif tipping[player] then
 		return "You already have a tip open"
 	end

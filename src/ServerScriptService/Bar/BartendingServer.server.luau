@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local Analytics = require(ServerScriptService.Profiles.Analytics)
 local BarAreas = require(ReplicatedStorage.Bar.BarAreas)
 local BottleAim = require(ReplicatedStorage.Bar.BottleAim)
 local BottlePrice = require(ReplicatedStorage.Bar.BottlePrice)
@@ -45,6 +46,7 @@ type Glass = {
 	owner: number,
 	maker: number?,
 	touched: number,
+	placed: number?,
 	syncedAt: number,
 	tool: Tool?,
 }
@@ -142,7 +144,7 @@ local function sync(glass: Glass)
 	glass.model:SetAttribute("Layers", Drinks.encode(glass.layers))
 	glass.model:SetAttribute("Fullest", math.max(glass.model:GetAttribute("Fullest") or 0, Drinks.total(glass.layers)))
 	if glass.tool and Drinks.total(glass.layers) <= AMOUNT_EPSILON then
-		glass.tool.Name = "Empty glass"
+		glass.tool.Name = "Empty Glass"
 	end
 end
 
@@ -325,7 +327,7 @@ local function carry(player: Player, glass: Glass)
 		return
 	end
 	local tool = Instance.new("Tool")
-	tool.Name = if Drinks.total(glass.layers) > AMOUNT_EPSILON then glass.model:GetAttribute("Drink") else "Empty glass"
+	tool.Name = if Drinks.total(glass.layers) > AMOUNT_EPSILON then glass.model:GetAttribute("Drink") else "Empty Glass"
 	tool.ToolTip = "Click to sip, hold to chug"
 	tool.RequiresHandle = false
 	tool.CanBeDropped = false
@@ -375,16 +377,6 @@ local function carryBottle(player: Player, bottle: TableBottle, equip: boolean)
 	else
 		model.Parent = stowed
 	end
-end
-
-local function countBottles(player: Player): number
-	local count = 0
-	for _, bottle in tableBottles do
-		if bottle.tool and bottle.model:GetAttribute("Carrier") == player.UserId then
-			count += 1
-		end
-	end
-	return count
 end
 
 local function untouched(model: Instance): boolean
@@ -484,6 +476,7 @@ end
 
 local function countMade(player: Player, glass: Glass)
 	Profiles.add(player, "DrinksMade", 1)
+	Analytics.step(player, "Bartending", "Made The Drink")
 	if player:GetAttribute("Recipe") == glass.model:GetAttribute("Drink") then
 		player:SetAttribute("Recipe", nil)
 	end
@@ -543,6 +536,7 @@ local function takeStock(player: Player, root: BasePart, target: Instance): bool
 		markSelfPoured(player, root, glass)
 		hold(player, glass.model)
 		glass.model.Parent = items
+		Analytics.begin(player, "Bartending", source)
 		return true
 	elseif extra then
 		local model = templates.Extras[extra]:Clone()
@@ -577,8 +571,6 @@ local function takeTableBottle(player: Player, root: BasePart, bottle: TableBott
 	elseif bottle.model:GetAttribute("BuyerId") ~= player.UserId then
 		stow(player)
 		hold(player, bottle.model)
-	elseif countBottles(player) >= BottleService.CarryMost then
-		notify(player, "CarryFull")
 	else
 		stow(player)
 		carryBottle(player, bottle, true)
@@ -744,6 +736,27 @@ local function putAway(player: Player)
 	end
 end
 
+local function clearOldest(player: Player)
+	local placed = {}
+	for model, glass in glasses do
+		if
+			glass.placed
+			and not glass.tool
+			and model:GetAttribute("State") == TAKEN
+			and model:GetAttribute("Drinker") == player.UserId
+			and model:GetAttribute("Holder") == 0
+		then
+			table.insert(placed, glass)
+		end
+	end
+	table.sort(placed, function(first, second)
+		return first.placed < second.placed
+	end)
+	for index = 1, #placed - Config.MostPlacedEach do
+		destroyGlass(placed[index])
+	end
+end
+
 local function putDown(player: Player, root: BasePart, position: Vector3): boolean
 	local model = held[player]
 	if not model or not inReach(root, position, Config.Reach) then
@@ -778,7 +791,9 @@ local function putDown(player: Player, root: BasePart, position: Vector3): boole
 	glass.touched = os.clock()
 	glass.model:SetAttribute("Home", at)
 	glass.model:SetAttribute("Holder", 0)
+	glass.placed = glass.touched
 	reclaimIfFinished(player, root, glass)
+	clearOldest(player)
 	return true
 end
 
@@ -1267,10 +1282,6 @@ local function spotFor(player: Player)
 	return tableId and TableSpots.get(tableId)
 end
 
-local function canCarryMore(player: Player, choice): boolean
-	return countBottles(player) + #choice.bottles <= BottleService.CarryMost
-end
-
 local function orderBottle(player: Player, root: BasePart, request: unknown)
 	local now = os.clock()
 	if type(request) ~= "table" then
@@ -1283,10 +1294,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 	end
 	lastBottle[player] = now
 	local spot = spotFor(player)
-	if not spot and not canCarryMore(player, choice) then
-		notify(player, "CarryFull")
-		return
-	elseif (request :: any).robux == true then
+	if (request :: any).robux == true then
 		if ShopConfig.Products[choice.id] then
 			glassesWanted[player] = count
 			Purchases.prompt(player, choice.id)
@@ -1299,7 +1307,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 		return
 	end
 	if not spot then
-		Cash.spend(player, price)
+		Cash.spend(player, price, choice.id)
 		carryOrder(player, root, choice, count)
 		return
 	end
@@ -1308,7 +1316,7 @@ local function orderBottle(player: Player, root: BasePart, request: unknown)
 		notify(player, "TableFull")
 		return
 	end
-	Cash.spend(player, price)
+	Cash.spend(player, price, choice.id)
 	sendOrder(player, spot, choice, count, new)
 end
 
@@ -1338,8 +1346,6 @@ for _, choice in BottleService.Menu do
 		local root = rootOf(player)
 		if not root then
 			return false, `{player.DisplayName} has no character right now`
-		elseif not canCarryMore(player, choice) then
-			return false, `{player.DisplayName} can't carry more bottles`
 		end
 		carryOrder(player, root, choice, BottleService.GlassPick.start)
 		return true, nil
@@ -1455,6 +1461,7 @@ local function fill(player: Player, job: Work, glass: Glass, dt: number)
 			bottle.left -= amount
 		end
 		Drinks.add(glass.layers, ingredient, amount)
+		Analytics.step(player, "Bartending", "Poured")
 		if bottle and bottle.left <= AMOUNT_EPSILON then
 			bottle.left = 0
 			bottle.emptiedAt = os.clock()

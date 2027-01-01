@@ -7,6 +7,7 @@ return {
 		DrinkMenu = { "Panel" },
 		Goals = { "Panel" },
 		GroupReward = { "Panel" },
+		Hotbar = { "Bag" },
 		HowToPlayGui = { "Card" },
 		InventoryMenu = { "Panel" },
 		JuiceBarGui = { "LeverPanel", "BlendPanel" },

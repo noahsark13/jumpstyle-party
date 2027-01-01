@@ -8,9 +8,15 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("We
 local WearModel = require(script.Parent:WaitForChild("WearModel"))
 
 local Show = Config.Show
-local MEASURED = { "HumanoidRootPart", "UpperTorso", "LeftLowerArm", "RightLowerArm" }
+local NEEDED = {
+	{ part = "HumanoidRootPart", joints = {} },
+	{ part = "UpperTorso", joints = { "RightShoulderRigAttachment" } },
+	{ part = "LeftLowerArm", joints = { "LeftElbowRigAttachment", "LeftWristRigAttachment" } },
+	{ part = "RightLowerArm", joints = { "RightElbowRigAttachment", "RightWristRigAttachment" } },
+}
 
-type Body = { character: Model, wearing: string, sizes: { Vector3 }, inked: boolean, worn: WearModel.Worn }
+type Limb = { part: BasePart, size: Vector3, joints: number }
+type Body = { character: Model, wearing: string, limbs: { Limb }, inked: boolean, worn: WearModel.Worn, pieces: number }
 
 local bodies: { [Player]: Body } = {}
 local checkedAt = -math.huge
@@ -23,46 +29,60 @@ local function forget(player: Player)
 	end
 end
 
-local function measure(character: Model): { Vector3 }?
-	local sizes = {}
-	for _, name in MEASURED do
-		local part = character:FindFirstChild(name)
+local function measure(character: Model): { Limb }?
+	local limbs = {}
+	for _, need in NEEDED do
+		local part = character:FindFirstChild(need.part)
 		if not part or not part:IsA("BasePart") then
 			return nil
 		end
-		table.insert(sizes, part.Size)
+		local joints = 0
+		for _, joint in need.joints do
+			if part:FindFirstChild(joint) then
+				joints += 1
+			end
+		end
+		table.insert(limbs, { part = part, size = part.Size, joints = joints })
 	end
-	return sizes
+	return limbs
 end
 
-local function matches(body: Body, character: Model, wearing: string, sizes: { Vector3 }, inked: boolean): boolean
+local function matches(body: Body, character: Model, wearing: string, limbs: { Limb }, inked: boolean): boolean
 	if body.character ~= character or body.wearing ~= wearing or body.inked ~= inked or not body.worn.model.Parent then
 		return false
 	end
-	for index, size in sizes do
-		if body.sizes[index] ~= size then
+	for index, limb in limbs do
+		local before = body.limbs[index]
+		if before.part ~= limb.part or before.size ~= limb.size or before.joints ~= limb.joints then
 			return false
 		end
 	end
-	return true
+	return #body.worn.model:GetChildren() == body.pieces
 end
 
 local function dress(player: Player, inked: boolean): boolean
 	local character = player.Character
 	local wearing = player:GetAttribute("Wearing")
-	local sizes = character and measure(character)
-	if not character or not sizes then
+	local limbs = character and measure(character)
+	if not character or not limbs then
 		forget(player)
 		return false
 	end
 	local body = bodies[player]
-	if body and matches(body, character, wearing, sizes, inked) then
+	if body and matches(body, character, wearing, limbs, inked) then
 		return false
 	end
 	forget(player)
 	local worn = WearModel.dress(character, HttpService:JSONDecode(wearing), inked)
 	worn.model.Parent = character
-	bodies[player] = { character = character, wearing = wearing, sizes = sizes, inked = inked, worn = worn }
+	bodies[player] = {
+		character = character,
+		wearing = wearing,
+		limbs = limbs,
+		inked = inked,
+		worn = worn,
+		pieces = #worn.model:GetChildren(),
+	}
 	return true
 end
 

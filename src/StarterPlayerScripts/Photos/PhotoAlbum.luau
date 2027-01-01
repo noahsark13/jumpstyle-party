@@ -55,7 +55,7 @@ local function drawPicks()
 	badge.Text = tostring(unsaved)
 	hint.Visible = unsaved > 0
 	saveButton.Visible = unsaved > 0
-	saveButton.Text = if chosen > 0 then `Save {chosen}` else `Save all {unsaved}`
+	saveButton.Text = if chosen > 0 then `Save {chosen}` else `Save All {unsaved}`
 	for index, mount in mounts do
 		local id = shown[index]
 		mount.Pick.Visible = PhotoPaper.isUnsaved(id)
@@ -103,7 +103,7 @@ end
 
 local function draw()
 	spread = math.clamp(spread, 1, spreadCount())
-	book.Title.Text = if pinning then "Pick a photo to pin" else "Photo album"
+	book.Title.Text = if pinning then "Pick a Photo to Pin" else "Photo Album"
 	book.Count.Text = `{#ids} of {Config.Album.Most}`
 	book.Empty.Visible = #ids == 0
 	book.Previous.Visible = spread > 1

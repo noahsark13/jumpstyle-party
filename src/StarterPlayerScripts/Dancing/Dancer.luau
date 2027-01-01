@@ -101,13 +101,16 @@ function Dancer.align(playing: AnimationTrack, index: number): boolean
 	if speed < Config.SlowestSpeed or speed > Config.FastestSpeed then
 		return false
 	end
+	local CatchUp = Config.CatchUp
+	local share = beat / beats - playing.TimePosition / playing.Length
+	local behind = (share - math.round(share)) * beats
+	if math.abs(behind) > CatchUp.JumpBeats then
+		playing.TimePosition = beat % beats / beats * playing.Length
+	elseif math.abs(behind) * 60 / bpm > Config.SyncTolerance then
+		speed *= 1 + math.clamp(behind / CatchUp.Beats, -CatchUp.Most, CatchUp.Most)
+	end
 	if math.abs(playing.Speed - speed) > 0.001 then
 		playing:AdjustSpeed(speed)
-	end
-	local wanted = beat % beats / beats * playing.Length
-	local off = math.abs(playing.TimePosition - wanted)
-	if math.min(off, playing.Length - off) > Config.SyncTolerance then
-		playing.TimePosition = wanted
 	end
 	return true
 end

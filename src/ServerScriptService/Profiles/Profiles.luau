@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Analytics = require(script.Parent.Analytics)
 local Config = require(ReplicatedStorage.Config.Profiles)
 local LoadGate = require(script.Parent.LoadGate)
 
@@ -19,6 +20,7 @@ export type Wear = { pieces: { any }, waiting: { [string]: any }? }
 export type Party = { away: { [string]: boolean }, signs: { [string]: any }, wanted: { [string]: string } }
 export type Quest = { id: string, from: number, claimed: boolean }
 export type Goals = { day: number, quests: { Quest }, claimed: { [string]: number } }
+export type Gifts = { day: number, given: number, taken: number }
 export type Data = {
 	schemaVersion: number,
 	since: number,
@@ -39,6 +41,8 @@ export type Data = {
 	party: Party,
 	wear: Wear,
 	title: string,
+	invitedBy: number,
+	gifts: Gifts,
 }
 export type Session = {
 	data: Data,
@@ -78,6 +82,8 @@ local function blank(): Data
 		party = { away = {}, signs = {}, wanted = {} },
 		wear = { pieces = {}, waiting = {} },
 		title = "",
+		invitedBy = 0,
+		gifts = { day = 0, given = 0, taken = 0 },
 	}
 end
 
@@ -196,6 +202,7 @@ function Profiles.add(player: Player, stat: string, amount: number)
 	if session then
 		local stats = session.data.stats
 		stats[stat] = (stats[stat] or 0) + amount
+		Analytics.count(player, stat, amount)
 	end
 end
 
@@ -216,6 +223,14 @@ function Profiles.changeCash(player: Player, amount: number): number?
 	end
 	data.cash += amount
 	return data.cash
+end
+
+function Profiles.giftsOf(player: Player, day: number): Gifts?
+	local data = loadedData(player)
+	if data and data.gifts.day ~= day then
+		data.gifts = { day = day, given = 0, taken = 0 }
+	end
+	return data and data.gifts
 end
 
 function Profiles.loginOf(player: Player, day: number): (number?, boolean)
@@ -304,6 +319,15 @@ function Profiles.claimCameraGift(player: Player): boolean
 		return false
 	end
 	data.cameraGift = true
+	return true
+end
+
+function Profiles.markInvited(player: Player, inviterId: number): boolean
+	local data = loadedData(player)
+	if not data or data.invitedBy ~= 0 then
+		return false
+	end
+	data.invitedBy = inviterId
 	return true
 end
 
