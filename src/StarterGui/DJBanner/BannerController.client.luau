@@ -16,6 +16,7 @@ local Waveforms = require(ReplicatedStorage:WaitForChild("DJ"):WaitForChild("Wav
 
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
 local CARD_GAP = 8
+local SCALE_STEP = 0.01
 local TEXT_FADE = TweenInfo.new(Config.TextFadeSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local stateSync = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DJ_StateSync")
@@ -85,7 +86,10 @@ local function placeCard()
 	local width = card.AbsoluteSize.X / scale.Scale
 	local fitScale = (rightEdge - free.Min.X - CARD_GAP * 2) / math.max(width, 1)
 	local fits = fitScale >= Config.LeastScale
-	scale.Scale = if fits then math.min(fullScale, fitScale) else fullScale
+	local wanted = if fits then math.min(fullScale, fitScale) else fullScale
+	if math.abs(wanted - scale.Scale) >= SCALE_STEP then
+		scale.Scale = wanted
+	end
 	local half = width * scale.Scale / 2 + CARD_GAP
 	local first = free.Min.X + half
 	local last = math.max(first, rightEdge - half)

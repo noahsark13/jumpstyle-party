@@ -64,6 +64,7 @@ for _, part in
 		tabs,
 		top,
 		top:WaitForChild("Leave"),
+		top:WaitForChild("Mic"),
 		gui:WaitForChild("Camera"),
 		top:WaitForChild("Timer"),
 	}

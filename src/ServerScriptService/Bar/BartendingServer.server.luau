@@ -1112,8 +1112,9 @@ local function chug(player: Player)
 end
 
 local function order(player: Player, root: BasePart, name: unknown)
-	if not DrinkEffects.atBar(staffArea, root.Position) then
-		notify(player, "TooFarToOrder")
+	local cancelling = name ~= nil and player:GetAttribute("Order") == name
+	if not DrinkEffects.onBarStool(player) and not (cancelling and DrinkEffects.atBar(staffArea, root.Position)) then
+		notify(player, "TakeStool")
 	elseif Orders.place(player, name) then
 		notify(player, "Ordered")
 	end

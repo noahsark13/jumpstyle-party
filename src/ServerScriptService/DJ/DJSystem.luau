@@ -2,6 +2,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DJConfig = require(ReplicatedStorage.Config.DJ)
+local DJMic = require(script.Parent.DJMic)
 local DebugConfig = require(ReplicatedStorage.Config.Debug)
 
 local Config = DJConfig.Deck
@@ -253,7 +254,11 @@ function DJSystem.Init(parent: Instance)
 	wire(parent, roomFilter, "Output", roomFader, "Input")
 	wire(parent, roomFader, "Output", output, "Input")
 	local masterBus = create("AudioFader", "DJ_MasterBus", parent, { Volume = 1 })
-	wire(parent, masterBus, "Output", roomFilter, "Input")
+	local duck = create("AudioCompressor", "DJ_Duck", parent, DJConfig.Mic.Duck)
+	duck.Bypass = true
+	wire(parent, masterBus, "Output", duck, "Input")
+	wire(parent, duck, "Output", roomFilter, "Input")
+	DJMic.start(parent, output, duck)
 	masterInput = masterBus
 	decks[1] = buildDeck(1, parent)
 	decks[2] = buildDeck(2, parent)

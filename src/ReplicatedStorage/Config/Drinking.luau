@@ -169,7 +169,14 @@ return {
 	},
 	EffectsEnabled = false,
 	Special = { everySeconds = 600 },
-	Orders = { counterReach = 8.5, endReach = 1, selfServeReach = 1, keepSeconds = 300, maxShown = 5 },
+	Orders = {
+		counterReach = 8.5,
+		endReach = 1,
+		selfServeReach = 1,
+		keepSeconds = 300,
+		maxShown = 5,
+		stool = "^BarStool_",
+	},
 	Effects = {
 		IceCold = {
 			name = "Ice Cold",

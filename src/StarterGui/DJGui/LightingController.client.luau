@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -24,6 +25,9 @@ end
 
 local function sendControl(key, value)
 	lastEditAt = os.clock()
+	if key ~= "auto" then
+		controls.auto = false
+	end
 	sendRequest(key, value)
 end
 
@@ -255,6 +259,43 @@ bindToggle(airPads, "ToggleBubbles", "bubbles")
 bindToggle(runPads, "ToggleStrobe", "strobe")
 bindToggle(runPads, "ToggleSequence", "sequence")
 bindToggle(runPads, "ToggleFlashAll", "flashAll")
+
+local AUTO_DOT_FADE = 0.85
+local autoButton = root:WaitForChild("TitleBar"):WaitForChild("Auto")
+local autoDot = autoButton:WaitForChild("Dot")
+local autoLabel = autoButton:WaitForChild("Label")
+local autoShown: boolean? = nil
+local beatBpm = 0
+local beatStart = 0
+
+local function styleAuto()
+	if controls.auto == autoShown then
+		return
+	end
+	autoShown = controls.auto
+	autoLabel.TextColor3 = if autoShown then BoothTheme.Colors.White else BoothTheme.Colors.Muted
+	autoDot.BackgroundTransparency = 0
+	if autoShown then
+		BoothTheme.accent(autoDot, "BackgroundColor3")
+	else
+		BoothTheme.plain(autoDot, "BackgroundColor3", BoothTheme.Colors.Faint)
+	end
+end
+styleAuto()
+
+autoButton:WaitForChild("Hit").Activated:Connect(function()
+	controls.auto = not controls.auto
+	styleAuto()
+	sendControl("auto", controls.auto)
+end)
+
+RunService.PreRender:Connect(function()
+	styleAuto()
+	if autoShown and root.Visible then
+		local beat = (Workspace:GetServerTimeNow() - beatStart) * beatBpm / 60
+		autoDot.BackgroundTransparency = beat % 1 * AUTO_DOT_FADE
+	end
+end)
 
 local function bindHold(button, key)
 	local hold = { held = false }
@@ -592,6 +633,8 @@ local function applyLatest()
 		BoothTheme.toggle(button, controls[key])
 	end
 
+	styleAuto()
+
 	if not blackoutHold.held then
 		BoothTheme.toggle(blackoutButton, controls.blackout)
 	end
@@ -616,6 +659,8 @@ lightingEvent.OnClientEvent:Connect(function(packet)
 	if type(packet) ~= "table" or packet.kind ~= "state" or not packet.controls then
 		return
 	end
+	beatBpm = packet.bpm
+	beatStart = packet.beatAnchor
 	latestControls = packet.controls
 	if not applyScheduled then
 		applyLatest()

@@ -111,4 +111,16 @@ function DrinkEffects.atBar(staffArea: BasePart, position: Vector3): boolean
 	return BarAreas.isAtCounter(staffArea, position, Drinking.Orders)
 end
 
+function DrinkEffects.onBarStool(player: Player): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	return seat ~= nil and string.find(seat.Name, Drinking.Orders.stool) ~= nil
+end
+
+function DrinkEffects.canOrder(player: Player, staffArea: BasePart, position: Vector3): boolean
+	return DrinkEffects.onBarStool(player)
+		or (player:GetAttribute("Order") ~= nil and DrinkEffects.atBar(staffArea, position))
+end
+
 return DrinkEffects

@@ -191,6 +191,7 @@ function LightingTypes.defaultControls()
 		tiltMin = -0.5,
 		tiltMax = 0.5,
 
+		auto = false,
 		blackout = false,
 
 		strobe = false,

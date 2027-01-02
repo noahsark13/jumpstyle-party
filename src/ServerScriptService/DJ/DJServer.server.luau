@@ -9,6 +9,7 @@ local AutoDJ = require(script.Parent.AutoDJ)
 local Cash = require(ServerScriptService.Cash.Cash)
 local Config = require(ReplicatedStorage.Config.DJ)
 local CrateStore = require(script.Parent.CrateStore)
+local DJMic = require(script.Parent.DJMic)
 local DJQueue = require(script.Parent.DJQueue)
 local DJSystem = require(script.Parent.DJSystem)
 local DJVote = require(script.Parent.DJVote)
@@ -42,6 +43,7 @@ local simple = false
 local liveDeck = 1
 local groupRanks: { [Player]: number } = {}
 local lastCrateRequestAt = {}
+local lastMicRequestAt = {}
 local lastQueueRequestAt = {}
 local lastSongRequestAt = {}
 local saveScheduled = {}
@@ -218,6 +220,7 @@ local function releaseBooth(player: Player)
 	end
 	currentDJ = nil
 	awaySince = nil
+	DJMic.set(nil)
 	DJSystem.SetBoothHolder(nil, false)
 	DJQueue.finish()
 	DJVote.setDJ(nil)
@@ -481,6 +484,7 @@ Players.PlayerRemoving:Connect(function(player)
 	DJVote.leave(player)
 	SkipVote.leave(player)
 	lastCrateRequestAt[player] = nil
+	lastMicRequestAt[player] = nil
 	lastQueueRequestAt[player] = nil
 	lastSongRequestAt[player] = nil
 	groupRanks[player] = nil
@@ -569,6 +573,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		sinceSync = 0
 		releaseIfGone()
+		DJMic.step()
 		if DJQueue.isSetOver() and currentDJ then
 			releaseBooth(currentDJ)
 		end
@@ -604,6 +609,12 @@ actionRemote.OnServerEvent:Connect(function(player, args)
 		return
 	end
 	if currentDJ ~= player then
+		return
+	end
+	if args.action == "SetMic" then
+		if type(args.on) == "boolean" and passesSpamGuard(lastMicRequestAt, player, Config.Mic.RequestGapSeconds) then
+			DJMic.set(if args.on then player else nil)
+		end
 		return
 	end
 	if simple then

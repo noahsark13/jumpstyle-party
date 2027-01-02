@@ -20,6 +20,8 @@ local player = Players.LocalPlayer
 local audioFolder = Workspace:WaitForChild("DJAudio")
 local roomFilter = audioFolder:WaitForChild("DJ_RoomFilter") :: AudioFilter
 local roomFader = audioFolder:WaitForChild("DJ_RoomFader") :: AudioFader
+local voiceFilter = audioFolder:WaitForChild("DJ_VoiceFilter") :: AudioFilter
+local voiceFader = audioFolder:WaitForChild("DJ_VoiceFader") :: AudioFader
 
 local clearZones: { BasePart } = {}
 local quietZones: { BasePart } = {}
@@ -92,12 +94,17 @@ local function apply()
 	local distance = (1 + (Config.DistantVolume - 1) * blend) * (1 + (Config.MuffledVolume - 1) * muffle)
 	local hush = 1 + (Config.QuietVolume - 1) * quiet
 	roomFader.Volume = DJConfig.MusicVolume * PlayerSettings.volume("Music") * distance * hush
+	voiceFilter.Bypass = roomFilter.Bypass
+	voiceFilter.Frequency = roomFilter.Frequency
+	local isMine = audioFolder:GetAttribute(DJConfig.Mic.Attribute) == player.UserId
+	voiceFader.Volume = if isMine then 0 else DJConfig.Mic.Volume * distance * hush
 end
 
 track(CLEAR_ZONE_TAG, clearZones)
 track(QUIET_ZONE_TAG, quietZones)
 
 PlayerSettings.observe("Music", apply)
+audioFolder:GetAttributeChangedSignal(DJConfig.Mic.Attribute):Connect(apply)
 player:GetAttributeChangedSignal(MUFFLE_ATTRIBUTE):Connect(apply)
 
 RunService.Heartbeat:Connect(function(deltaTime: number)

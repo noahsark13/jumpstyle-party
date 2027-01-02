@@ -155,6 +155,7 @@ local Validators = {
 	tiltMin = numberInRange(-1, 1),
 	tiltMax = numberInRange(-1, 1),
 
+	auto = boolean,
 	bpmSync = boolean,
 	unison = boolean,
 	blackout = boolean,
@@ -314,6 +315,21 @@ local function applyRange(prefix, value)
 	return true
 end
 
+local function applyAuto(value)
+	if type(value) ~= "boolean" or value == controls.auto then
+		return false
+	end
+	controls.auto = value
+	if value then
+		LightShow.Reset(LightingTypes.Palettes[controls.paletteIndex].name)
+	elseif not DJSystem.HolderHasFullLights() then
+		for name, group in defaultGroups do
+			controls.groups[name] = table.clone(group)
+		end
+	end
+	return true
+end
+
 local function applyControl(key, value)
 	if key == "group" then
 		return applyGroup(value)
@@ -325,6 +341,8 @@ local function applyControl(key, value)
 		return applyRange("tilt", value)
 	elseif key == "lightsOff" then
 		return applyLightsOff(value)
+	elseif key == "auto" then
+		return applyAuto(value)
 	end
 	return applyScalar(key, value)
 end
@@ -359,6 +377,12 @@ local function flushPending(player: Player)
 	end
 end
 
+local function stopAuto()
+	if controls.auto and applyAuto(false) then
+		broadcast()
+	end
+end
+
 lightingEvent.OnServerEvent:Connect(function(player, args)
 	if type(args) ~= "table" or args.kind ~= "control" then
 		return
@@ -373,6 +397,7 @@ lightingEvent.OnServerEvent:Connect(function(player, args)
 	local throttled = previous ~= nil and (now - previous) < MIN_CONTROL_INTERVAL
 
 	if args.key == "confetti" then
+		stopAuto()
 		if not throttled then
 			lastControlAt[player] = now
 			lightingEvent:FireAllClients({ kind = "confetti" })
@@ -383,6 +408,9 @@ lightingEvent.OnServerEvent:Connect(function(player, args)
 	local slot = pendingSlot(args.key, args.value)
 	if not slot or (FULL_LIGHTS_ONLY[args.key] and not DJSystem.HolderHasFullLights()) then
 		return
+	end
+	if args.key ~= "auto" then
+		stopAuto()
 	end
 
 	if throttled then
@@ -477,11 +505,12 @@ RunService.Heartbeat:Connect(function(dt)
 		local shownPalette = controls.paletteIndex
 		resetControls()
 		controls.paletteIndex = shownPalette
+		controls.auto = holder ~= nil
 		LightShow.Reset(LightingTypes.Palettes[shownPalette].name)
 		changed = true
 		lastHolder = holder
 	end
-	if LightShowConfig.Enabled and not holder and deckIndex and runLightShow(deckIndex) then
+	if LightShowConfig.Enabled and (not holder or controls.auto) and deckIndex and runLightShow(deckIndex) then
 		changed = true
 	end
 

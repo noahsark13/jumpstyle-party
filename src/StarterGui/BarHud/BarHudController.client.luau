@@ -64,6 +64,14 @@ local items = Workspace:WaitForChild("BarItems")
 
 local highlight = templates:WaitForChild("Parts"):WaitForChild("Hover"):Clone()
 highlight.Parent = hud
+local customerHighlight = Instance.new("Highlight")
+customerHighlight.Name = "CustomerHighlight"
+customerHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+customerHighlight.FillColor = Config.CustomerHighlight.color
+customerHighlight.FillTransparency = Config.CustomerHighlight.fill
+customerHighlight.OutlineColor = Config.CustomerHighlight.color
+customerHighlight.Enabled = false
+customerHighlight.Parent = hud
 local guide = RecipeGuide.new(player, stations, items, templates.Parts:WaitForChild("Needed"), hud)
 local making = RecipeCard.new(makingCard, rowTemplate)
 
@@ -91,6 +99,8 @@ local current = nil
 local secondary = nil
 local press = nil
 local orderRows = {}
+local rowCustomers = {}
+local takenCustomer: Player? = nil
 local meterGlass = nil
 local meterShare = 0
 local popAt = 0
@@ -648,9 +658,14 @@ local function setButton(button: GuiObject, visible: boolean, label: string?)
 	button.Key.Text = if kind == "Gamepad" then names.pad else names.key
 end
 
+local function isCompact(): boolean
+	return Headset.room(hud).Y < Config.SideCompact.below
+end
+
 local function drawMaking(glass: Instance?)
 	if pinned then
-		making:showRecipe(pinned, guide:vessels())
+		local glassInUse, shaker = guide:vessels()
+		making:showRecipe(pinned, glassInUse, shaker, if isCompact() then Config.SideCompact.steps else nil)
 	elseif glass and isMine(glass) and #contents(glass) > 0 then
 		making:showContents(glass)
 	else
@@ -686,6 +701,7 @@ local function orderRow(index: number)
 		row = orderTemplate:Clone()
 		row.LayoutOrder = index
 		row.Activated:Connect(function()
+			takenCustomer = rowCustomers[index]
 			if player:GetAttribute("Recipe") ~= row.Drink.Text then
 				send("Recipe", row.Drink.Text)
 			end
@@ -696,7 +712,29 @@ local function orderRow(index: number)
 	return row
 end
 
+local function customerFor(name: string): Player?
+	if takenCustomer and takenCustomer.Parent == Players and takenCustomer:GetAttribute("Order") == name then
+		return takenCustomer
+	end
+	local first, since = nil, math.huge
+	for _, customer in Players:GetPlayers() do
+		local at = customer:GetAttribute("OrderedAt") or 0
+		if customer:GetAttribute("Order") == name and at < since then
+			first, since = customer, at
+		end
+	end
+	return first
+end
+
+local function drawCustomer(customer: Player?)
+	local character = if customer then customer.Character else nil
+	customerHighlight.Adornee = character
+	customerHighlight.Enabled = character ~= nil
+end
+
 local function drawOrders(staff: boolean)
+	local taken = if staff and pinned then customerFor(pinned.name) else nil
+	drawCustomer(taken)
 	local waiting = {}
 	if staff then
 		for _, customer in Players:GetPlayers() do
@@ -716,24 +754,14 @@ local function drawOrders(staff: boolean)
 		local row = orderRow(index)
 		row.Visible = true
 		row.Drink.Text = name
+		rowCustomers[index] = customer
 		local waited = math.max(0, Workspace:GetServerTimeNow() - (customer:GetAttribute("OrderedAt") or 0))
 		row.Who.Text = `{customer.DisplayName}, {clock(waited)}`
-		row.BackgroundColor3 = if pinned and pinned.name == name then PINNED else UNPINNED
+		row.BackgroundColor3 = if customer == taken then PINNED else UNPINNED
 	end
 	for index = shown + 1, #orderRows do
 		orderRows[index].Visible = false
 	end
-end
-
-local function customerFor(name: string): Player?
-	local first, since = nil, math.huge
-	for _, customer in Players:GetPlayers() do
-		local at = customer:GetAttribute("OrderedAt") or 0
-		if customer:GetAttribute("Order") == name and at < since then
-			first, since = customer, at
-		end
-	end
-	return first
 end
 
 local function drawServe()
@@ -776,7 +804,7 @@ local function drawServe()
 	servePrompt.Key.Visible = kind ~= "Touch"
 	servePrompt.Key.Text = if kind == "Gamepad" then KEY_NAMES.Action.pad else KEY_NAMES.Action.key
 	servePrompt.BackgroundColor3 = if ready then Prompt.readyColor else Prompt.quietColor
-	servePrompt.Words.Title.Text = if ready then secondary.label else "Serve as It Is"
+	servePrompt.Words.Title.Text = "Serve"
 	servePrompt.Words.Title.TextColor3 = if ready then Prompt.readyText else Prompt.quietText
 	servePrompt.Words.Detail.Text = if customer then `{name} for {customer.DisplayName}` else name
 	servePrompt.Words.Detail.TextColor3 = if ready then Prompt.readyDetail else Prompt.quietDetail
@@ -853,6 +881,7 @@ end
 
 local function clear()
 	current, secondary = nil, nil
+	drawCustomer(nil)
 	highlight.Adornee = nil
 	highlight.Enabled = false
 	guide:hide()
@@ -886,7 +915,7 @@ local function step(dt: number)
 	updatePointer()
 	pinned = DrinkEffects.recipe(player:GetAttribute("Recipe"))
 	local staff = isStaff(root)
-	local atBar = staff or DrinkEffects.atBar(staffArea, root.Position)
+	local atBar = staff or DrinkEffects.canOrder(player, staffArea, root.Position)
 	setMenu("Staff", staff)
 	if not atBar then
 		setMenu("Open", false)
@@ -1017,7 +1046,9 @@ controls:WaitForChild("Recipes").Pressed:Connect(function()
 end)
 
 local function fitScreen()
-	sideScale.Scale = math.min(1, Headset.room(hud).Y / Config.SideFullHeight)
+	sideScale.Scale = if isCompact()
+		then Config.SideCompact.scale
+		else math.min(Config.SideMaxScale, Headset.room(hud).Y / Config.SideFullHeight)
 end
 
 hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScreen)
